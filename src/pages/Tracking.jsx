@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Loader2, AlertTriangle, LogOut, BookOpen, ArrowLeft } from 'lucide-react';
+import { Loader2, AlertTriangle, LogOut, BookOpen, ArrowLeft, RefreshCw } from 'lucide-react';
 import { session } from '../lib/session.js';
 import { anilistList, setScoreScale } from '../lib/anilist.js';
 import { lib } from '../lib/library.js';
@@ -14,6 +14,8 @@ import { settings } from '../lib/settings.js';
 import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
 import { useI18n } from '../lib/i18n.js';
 import ComickTracking from '../components/ComickTracking.jsx';
+import { attachHorizontalScrollFade, revealHorizontalScrollItem } from '../lib/horizontalScrollFade.js';
+import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 
 const STATUS_ES = {
   CURRENT: 'Leyendo',
@@ -52,11 +54,14 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
   const [auth, setAuth] = useState(null);
   const [viewer, setViewer] = useState(null);
   const [entries, setEntries] = useState(null);
+  const [selectedStatus, setSelectedStatus] = useState(null);
+  const statusTabsRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [coverSize, setCoverSize] = useState(() => settings.get().coverSize);
   const coverScale = useResponsiveCoverSize(coverSize) / 160;
   const scale = useScale();
+  const reduceMotion = usePerformanceMode();
   const scoreDenominator = SCORE_DENOMINATOR[viewer?.scoreFormat] || 10;
   const returnToSettings = () => embedded ? onBack?.() : navigate('/ajustes');
   const providerNav = (
@@ -112,6 +117,14 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
     status,
     items: (entries || []).filter((e) => e.status === status)
   })).filter((g) => g.items.length);
+  const selectedGroup = grouped.find((group) => group.status === selectedStatus) || grouped[0];
+
+  useEffect(() => attachHorizontalScrollFade(statusTabsRef.current), [grouped.length]);
+  useLayoutEffect(() => revealHorizontalScrollItem(
+    statusTabsRef.current,
+    statusTabsRef.current?.querySelector('[aria-pressed="true"]'),
+    { inset: px(16, scale, 12), behavior: reduceMotion ? 'auto' : 'smooth' }
+  ), [selectedGroup?.status, reduceMotion, scale]);
 
   if (auth && !auth.connected) {
     return (
@@ -177,7 +190,7 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
             {t(embedded ? 'Volver' : 'Ajustes')}
           </Button>
           <Button variant="secondary" size="sm" onClick={load} disabled={busy}>
-            <Loader2 className="w-4 h-4 mr-2" />
+            <RefreshCw className={cn('mr-2 h-4 w-4', busy && 'animate-spin')} />
             {t('Actualizar')}
           </Button>
           <Button
@@ -237,14 +250,34 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
         />
       )}
 
-      {grouped.map((g) => (
-        <section key={g.status} className="mb-8">
-          <div className="mb-3 flex items-center gap-2 border-b border-border/70 pb-2">
-            <h2 className="text-sm font-semibold tracking-tight">{t(STATUS_ES[g.status] || g.status)}</h2>
-            <Badge variant="outline">{g.items.length}</Badge>
-          </div>
+      {grouped.length > 0 && (
+        <div ref={statusTabsRef} className="mb-5 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-border/70 no-scrollbar" role="group" aria-label={t('Categorías')}>
+          {grouped.map((group) => (
+            <Button
+              key={group.status}
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-pressed={selectedGroup?.status === group.status}
+              onClick={() => setSelectedStatus(group.status)}
+              className={cn(
+                'h-auto shrink-0 whitespace-nowrap rounded-none border-b-2 px-2 py-1.5 first:pl-0 hover:bg-transparent',
+                selectedGroup?.status === group.status
+                  ? 'border-primary text-foreground hover:text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span className="font-semibold tracking-tight">{t(STATUS_ES[group.status] || group.status)}</span>
+              <Badge variant="outline" className="ml-2">{group.items.length}</Badge>
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {selectedGroup && (
+        <section className="mb-8" aria-label={t(STATUS_ES[selectedGroup.status] || selectedGroup.status)}>
           <div className="flex flex-col gap-2">
-            {g.items.map((e) => {
+            {selectedGroup.items.map((e) => {
               const local = localByAnilist.get(e.mediaId);
               const row = (
                 <>
@@ -297,7 +330,7 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
             })}
           </div>
         </section>
-      ))}
+      )}
     </div>
   );
 }

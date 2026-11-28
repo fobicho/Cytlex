@@ -10,6 +10,7 @@ import { api } from '../lib/api.js';
 import { anilist } from '../lib/anilist.js';
 import { consumeBrowserAuthError, consumeBrowserSettingsSection, session } from '../lib/session.js';
 import { consumeComickAuthError, comickSession } from '../lib/comickSession.js';
+import { comickList } from '../lib/comick.js';
 import { tracking } from '../lib/tracking.js';
 import { progress } from '../lib/progress.js';
 import { MODES, THEMES } from '../lib/themes.js';
@@ -22,6 +23,7 @@ import { extensions, isExtensionAllowed, isSourceConfigured } from '../lib/exten
 import { Button } from '../components/ui/button.jsx';
 import BackupProgress from '../components/BackupProgress.jsx';
 import LanguageToggle from '../components/LanguageToggle.jsx';
+import { TrackingProviderLogo } from '../components/TrackingProviderLogo.jsx';
 import { LanguageLayoutMotionProvider, useLanguageLayoutMotion } from '../lib/languageLayoutMotion.js';
 import { Dropdown } from '../components/ui/dropdown.jsx';
 import { Dialog } from '../components/ui/dialog.jsx';
@@ -424,24 +426,6 @@ function Row({ title, desc, right, first, last, className, stackOnMobile = false
   );
 }
 
-function TrackingProviderLogo({ provider }) {
-  if (provider === 'anilist') {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 40 40" className="h-10 w-10 shrink-0">
-        <path d="M5 33 17 6h6l12 27h-7l-2.4-5.9H14.3L12 33H5Zm11.8-11.2h6.4L20 13.9l-3.2 7.9Z" fill="currentColor" />
-        <path d="M27.5 26.2H35V33h-7.5z" fill="#02A9FF" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg aria-hidden="true" viewBox="0 0 40 40" className="h-10 w-10 shrink-0">
-      <path d="M28.5 11C25.8 8.2 22.1 6.5 18 6.5 10.7 6.5 5.5 12.6 5.5 20S10.7 33.5 18 33.5c4.1 0 7.8-1.7 10.5-4.5" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-      <path d="M25 15 32 11 25 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function ConnectHint({ open, hintRef, scale, reduceMotion, className, message = '¡Conecta tu cuenta primero!' }) {
   const { t } = useI18n();
   return (
@@ -615,7 +599,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const [cats, setCats] = useState(() => lib.cats());
   const [newCat, setNewCat] = useState('');
   const [repoInput, setRepoInput] = useState('');
-  const [linkedCount, setLinkedCount] = useState(() => tracking.linkedCount());
+  const [linkedCounts, setLinkedCounts] = useState(() => ({ anilist: tracking.linkedCount('anilist'), comick: tracking.linkedCount('comick') }));
   const [authState, setAuthState] = useState({ connected: false });
   const [authViewer, setAuthViewer] = useState(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -627,6 +611,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const [trackingProvidersOpen, setTrackingProvidersOpen] = useState(false);
   const [trackingListProvider, setTrackingListProvider] = useState(null);
   const [connectHintFor, setConnectHintFor] = useState(null);
+  const [trackingCacheBusy, setTrackingCacheBusy] = useState(false);
   const connectHintRef = useRef(null);
   const { toast, dismiss } = useToast();
   const [confirmAdultExtensions, setConfirmAdultExtensions] = useState(false);
@@ -666,6 +651,8 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const reduceMotion = usePerformanceMode();
   const isBrowserApp = typeof window !== 'undefined' && !window.cytlex;
   const tutorialImportRunning = Boolean(tutorialImportControls && (backupBusy || mihonBusy));
+  const settingsContentPadding = px(16, scale, 12);
+  const trackingScrollbarCompensation = section === 'seguimiento' && trackingListProvider ? 4 : 0;
 
   useLayoutEffect(() => {
     onTutorialImportBusyChange?.(tutorialImportRunning);
@@ -775,7 +762,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     setSection(nextSection);
     sessionSeccion = nextSection;
   }, [location.search, tutorialImportControls]);
-  useEffect(() => tracking.subscribe(() => setLinkedCount(tracking.linkedCount())), []);
+  useEffect(() => tracking.subscribe(() => setLinkedCounts({ anilist: tracking.linkedCount('anilist'), comick: tracking.linkedCount('comick') })), []);
   useEffect(() => {
     if (!connectHintFor) return;
     const timer = window.setTimeout(() => setConnectHintFor(null), 3000);
@@ -860,6 +847,44 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       setComickErr(String(error?.message || error));
     } finally {
       setComickBusy(false);
+    }
+  };
+
+  const refreshComickCovers = async ({ refresh = false } = {}) => {
+    if (refresh) comickList.clearLibrary();
+    const entries = await comickList.myLibrary({ fresh: refresh });
+    tracking.updateComickCovers(new Map(entries
+      .filter((entry) => entry.hid && entry.cover_url)
+      .map((entry) => [String(entry.hid), entry.cover_url])));
+  };
+
+  const refreshTrackingCache = async () => {
+    if (trackingCacheBusy) return;
+    setTrackingCacheBusy(true);
+    try {
+      if (authState.connected) anilist.clearCache();
+      if (comickState.connected) await refreshComickCovers({ refresh: true });
+      toast({ title: t('Caché actualizada'), variant: 'success' });
+    } catch (error) {
+      toast({ title: t('No se pudo actualizar la caché'), description: error?.message || t('Inténtalo de nuevo.'), variant: 'error' });
+    } finally {
+      setTrackingCacheBusy(false);
+    }
+  };
+
+  const toggleComickCover = (enabled) => {
+    if (!comickState.connected) {
+      setConnectHintFor('comick-cover');
+      return;
+    }
+    setConnectHintFor(null);
+    set({ comickCover: enabled });
+    if (enabled) {
+      void refreshComickCovers().catch((error) => toast({
+        title: t('No se pudieron actualizar las portadas de Comick'),
+        description: error?.message || t('Inténtalo de nuevo.'),
+        variant: 'error'
+      }));
     }
   };
 
@@ -1972,7 +1997,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
             </div>
           }
         />
-        <div style={{ marginTop: px(18, scale, 12) }}>
+        <div style={{ marginTop: px(14, scale, 10) }}>
           <div className="font-medium leading-tight mb-2" style={{ fontSize: fontPx(14, scale, 12) }}>
             {t('Repositorio de extensiones')}
           </div>
@@ -2076,13 +2101,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           scale={scale}
           first
           title="Apps de seguimiento"
-          desc={(
-            <>
-              {t('AniList')}: {authState.connected ? `${t('Conectado')}${authViewer?.name ? ` · ${authViewer.name}` : ''}` : t(authState.expired ? 'Sesión caducada, vuelve a conectarte' : 'Sin conectar')}
-              {' · '}
-              {t('Comick')}: {comickState.connected ? `${t('Conectado')}${comickProfile?.username ? ` · ${comickProfile.username}` : ''}` : t('Sin conectar')}
-            </>
-          )}
+          desc={`${t('Servicios vinculados')}: ${Number(authState.connected) + Number(comickState.connected)}`}
           right={(
             <Button
               size="sm"
@@ -2102,10 +2121,16 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           description="Elige qué cuenta quieres conectar o administrar."
           scale={scale}
           className="max-w-xl"
+          hideDivider
+          headerPaddingTop={16}
+          headerPaddingBottom={8}
+          descriptionMarginTop={2}
+          bodyPaddingTop={8}
+          bodyPaddingBottom={16}
         >
           <div className="grid gap-3">
-            <section className="rounded-xl border border-border bg-secondary/40 p-4">
-              <div className="flex min-w-0 items-center gap-3">
+            <section className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
+              <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-3">
                 <TrackingProviderLogo provider="anilist" />
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold">AniList</h3>
@@ -2116,10 +2141,9 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   </p>
                 </div>
               </div>
-              {authErr && <p role="alert" className="mt-3 text-sm text-destructive">{authErr}</p>}
-              <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
                 {authState.connected && (
-                  <Button variant="secondary" size="sm" onClick={() => { setTrackingProvidersOpen(false); setTrackingListProvider('anilist'); }}>
+                  <Button variant="secondary" size="sm" className="max-sm:px-2 max-sm:text-xs" onClick={() => { setTrackingProvidersOpen(false); setTrackingListProvider('anilist'); }}>
                     {t('Ver mi lista')}
                   </Button>
                 )}
@@ -2127,6 +2151,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   <Button
                     variant="destructive"
                     size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
                     onClick={async () => {
                       await session.logout();
                       anilist.clearCache();
@@ -2143,10 +2168,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   </Button>
                 )}
               </div>
+              {authErr && <p role="alert" className="basis-full text-sm text-destructive">{authErr}</p>}
             </section>
 
-            <section className="rounded-xl border border-border bg-secondary/40 p-4">
-              <div className="flex min-w-0 items-center gap-3">
+            <section className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
+              <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-3">
                 <TrackingProviderLogo provider="comick" />
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold">Comick</h3>
@@ -2157,10 +2183,9 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   </p>
                 </div>
               </div>
-              {comickErr && <p role="alert" className="mt-3 text-sm text-destructive">{comickErr}</p>}
-              <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
                 {comickState.connected && (
-                  <Button variant="secondary" size="sm" onClick={() => { setTrackingProvidersOpen(false); setTrackingListProvider('comick'); }}>
+                  <Button variant="secondary" size="sm" className="max-sm:px-2 max-sm:text-xs" onClick={() => { setTrackingProvidersOpen(false); setTrackingListProvider('comick'); }}>
                     {t('Ver mi lista')}
                   </Button>
                 )}
@@ -2168,6 +2193,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   <Button
                     variant="destructive"
                     size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
                     onClick={async () => {
                       await comickSession.logout();
                       setComickState(comickSession.status());
@@ -2177,18 +2203,14 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                     <LogOut className="mr-2 h-4 w-4" />{t('Desconectar')}
                   </Button>
                 ) : (
-                  <Button size="sm" onClick={connectComick} disabled={comickBusy}>
+                  <Button size="sm" className="max-sm:px-2 max-sm:text-xs" onClick={connectComick} disabled={comickBusy}>
                     {comickBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
                     {t('Conectar')}
                   </Button>
                 )}
               </div>
+              {comickErr && <p role="alert" className="basis-full text-sm text-destructive">{comickErr}</p>}
             </section>
-          </div>
-          <div className="mt-4 flex justify-end">
-            <Button variant="secondary" size="sm" onClick={() => setTrackingProvidersOpen(false)}>
-              {t('Cerrar')}
-            </Button>
           </div>
         </Dialog>
 
@@ -2223,73 +2245,67 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
         />
         <Row
           scale={scale}
+          title="Mostrar portada de Comick"
+          desc="Cambia las portadas de tus mangas guardados por las de Comick (solo mangas vinculados a Comick)"
+          right={
+            <div className="relative flex items-center">
+              <Switch
+                scale={scale}
+                on={s.comickCover}
+                onChange={toggleComickCover}
+                label="Mostrar portada de Comick"
+              />
+              <ConnectHint
+                open={connectHintFor === 'comick-cover'}
+                hintRef={connectHintRef}
+                scale={scale}
+                reduceMotion={reduceMotion}
+                message="¡Conecta tu cuenta de Comick primero!"
+                className="mt-2"
+              />
+            </div>
+          }
+        />
+        <Row
+          scale={scale}
           last
           stackOnMobile
-          title="Mangas vinculados con AniList"
+          title="Mangas vinculados con servicios"
           desc={
-            linkedCount
-              ? `${linkedCount} ${linkedCount === 1 ? 'manga vinculado' : 'mangas vinculados'}`
+            linkedCounts.anilist || linkedCounts.comick
+              ? `${t('AniList')}: ${linkedCounts.anilist} · Comick: ${linkedCounts.comick}`
               : 'Sin vínculos'
           }
           right={
-            <div className="flex items-center" style={{ gap: px(8, scale, 6) }}>
-              <div className="relative">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    if (!authState.connected) {
-                      setConnectHintFor('refresh');
-                      return;
-                    }
-                    setConnectHintFor(null);
-                    anilist.clearCache();
-                  }}
-                  style={{
-                    height: px(36, scale, 30),
-                    fontSize: fontPx(14, scale, 12),
-                    paddingLeft: px(12, scale, 9),
-                    paddingRight: px(12, scale, 9)
-                  }}
-                >
-                  <RefreshCw className="mr-2" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
-                  {t('Refrescar caché')}
-                </Button>
-                <ConnectHint
-                  open={connectHintFor === 'refresh'}
-                  hintRef={connectHintRef}
-                  scale={scale}
-                  reduceMotion={reduceMotion}
-                />
-              </div>
-              <div className="relative">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    if (!authState.connected) {
-                      setConnectHintFor('list');
-                      return;
-                    }
-                    setConnectHintFor(null);
-                    setTrackingListProvider('anilist');
-                  }}
-                  style={{
-                    height: px(36, scale, 30),
-                    fontSize: fontPx(14, scale, 12),
-                    paddingLeft: px(12, scale, 9),
-                    paddingRight: px(12, scale, 9)
-                  }}
-                >
-                  {t('Ver mi lista')}
-                </Button>
-                <ConnectHint
-                  open={connectHintFor === 'list'}
-                  hintRef={connectHintRef}
-                  scale={scale}
-                  reduceMotion={reduceMotion}
-                />
-              </div>
+            <div className="relative">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  if (!authState.connected && !comickState.connected) {
+                    setConnectHintFor('refresh');
+                    return;
+                  }
+                  setConnectHintFor(null);
+                  void refreshTrackingCache();
+                }}
+                disabled={trackingCacheBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(12, scale, 9),
+                  paddingRight: px(12, scale, 9)
+                }}
+              >
+                <RefreshCw className={cn('mr-2', trackingCacheBusy && 'animate-spin')} style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
+                {t('Refrescar caché')}
+              </Button>
+              <ConnectHint
+                open={connectHintFor === 'refresh'}
+                hintRef={connectHintRef}
+                scale={scale}
+                reduceMotion={reduceMotion}
+              />
             </div>
           }
         />
@@ -2551,11 +2567,17 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       <div
         key={section}
         className={cn('settings-section-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain', tutorialImportControls && 'hidden')}
+        style={section === 'seguimiento' && trackingListProvider ? { scrollbarGutter: 'stable' } : undefined}
         onScroll={handleSectionScroll}
       >
         <div
           className="min-w-0"
-          style={{ padding: px(16, scale, 12), paddingTop: px(12, scale, 10), paddingBottom: px(12, scale, 10) }}
+          style={{
+            padding: settingsContentPadding,
+            paddingRight: Math.max(0, settingsContentPadding - trackingScrollbarCompensation),
+            paddingTop: px(12, scale, 10),
+            paddingBottom: px(12, scale, 10)
+          }}
         >
           {content}
         </div>

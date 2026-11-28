@@ -59,15 +59,18 @@ export const tracking = {
     notify();
   },
 
-  linkComick(mangaUrl, sourceId, comickId) {
+  linkComick(mangaUrl, sourceId, comickId, cover) {
     if (!mangaUrl || !comickId) return;
     const data = read();
     const key = cap(mangaUrl, sourceId);
+    const previous = data[key];
     data[key] = {
-      ...(data[key] || {}),
+      ...(previous || {}),
       comickId: String(comickId),
-      comickLinkedAt: Date.now()
+      comickLinkedAt: Date.now(),
+      ...(cover ? { comickCover: cover } : {})
     };
+    if (!cover && previous?.comickId && previous.comickId !== String(comickId)) delete data[key].comickCover;
     write(data);
     notify();
   },
@@ -95,6 +98,21 @@ export const tracking = {
     notify();
   },
 
+  updateComickCovers(coversById) {
+    if (!(coversById instanceof Map) || !coversById.size) return;
+    const data = read();
+    let changed = false;
+    for (const entry of Object.values(data)) {
+      const cover = coversById.get(String(entry?.comickId || ''));
+      if (!entry?.comickId || !cover || entry.comickCover === cover) continue;
+      entry.comickCover = cover;
+      changed = true;
+    }
+    if (!changed) return;
+    write(data);
+    notify();
+  },
+
   unlink(mangaUrl, sourceId, provider) {
     if (!mangaUrl) return;
     const data = read();
@@ -104,6 +122,7 @@ export const tracking = {
     if (provider === 'comick') {
       delete current.comickId;
       delete current.comickLinkedAt;
+      delete current.comickCover;
     } else if (provider === 'anilist') {
       delete current.id;
       delete current.linkedAt;

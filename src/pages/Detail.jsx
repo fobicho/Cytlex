@@ -1,5 +1,5 @@
 import { MigrationSources } from '../components/MigrationSources.jsx';
-import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Play, Star, ChevronDown, ChevronsDown, ChevronsUp, ArrowUp, ArrowDown, AlertTriangle, BookOpen, Check, CheckCheck, Puzzle, Link2, ArrowRightLeft, Crosshair, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api.js';
@@ -25,7 +25,10 @@ import { Dropdown } from '../components/ui/dropdown.jsx';
 import { useToast } from '../components/Toast.jsx';
 import AniListPanel from '../components/AniListPanel.jsx';
 import ComickPanel from '../components/ComickPanel.jsx';
+import { TrackingProviderLogo } from '../components/TrackingProviderLogo.jsx';
 import { settings } from '../lib/settings.js';
+import { consumeBrowserAuthError, session } from '../lib/session.js';
+import { comickSession, consumeComickAuthError } from '../lib/comickSession.js';
 import { tracking } from '../lib/tracking.js';
 import { browserImageUrl, sourceErrorMessage } from '../lib/browserHttp.js';
 import Catalog from './Catalog.jsx';
@@ -42,6 +45,15 @@ const ACTIVE_DETAIL_CACHE_TTL = 24 * 60 * 60 * 1000;
 const ACTIVE_DETAIL_CACHE_LIMIT = 1_500_000;
 const ACTIVE_DETAIL_CACHE_TOTAL_LIMIT = 1_800_000;
 const ACTIVE_DETAIL_CACHE_COUNT = 10;
+const TRACKING_PICKER_RETURN_KEY = 'cytlex:tracking-picker-return:v1';
+
+async function readTrackingServices() {
+  const [aniListStatus, comickStatus] = await Promise.all([
+    session.status().catch(() => ({ connected: false })),
+    Promise.resolve(comickSession.status())
+  ]);
+  return { anilist: !!aniListStatus.connected, comick: !!comickStatus.connected };
+}
 
 const activeDetailStorageKey = (key) => `${ACTIVE_DETAIL_CACHE_PREFIX}${encodeURIComponent(key)}`;
 const activeDetailCacheIndex = () => {
@@ -366,11 +378,90 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const chapterScrollFrame = useRef(null);
   const chapterScrollCleanup = useRef(null);
   const chapterJumpContext = useRef(null);
+  const [trackingPickerOpen, setTrackingPickerOpen] = useState(false);
+  const [trackingServices, setTrackingServices] = useState(null);
+  const [trackingFlowBusy, setTrackingFlowBusy] = useState(false);
+  const [trackingConnectBusy, setTrackingConnectBusy] = useState('');
+  const [trackingConnectError, setTrackingConnectError] = useState('');
   const [aniListOpen, setAniListOpen] = useState(false);
   const [comickOpen, setComickOpen] = useState(false);
-  const [aniLinked, setAniLinked] = useState(() => !!tracking.get(mangaUrl, sourceId)?.id);
-  const [comickLinked, setComickLinked] = useState(() => !!tracking.get(mangaUrl, sourceId)?.comickId);
   const [anilistCover, setAnilistCover] = useState(() => !!settings.get().anilistCover);
+  const [comickCover, setComickCover] = useState(() => !!settings.get().comickCover);
+
+  const applyTrackingServices = useCallback((services) => {
+    setTrackingServices(services);
+    const connected = Object.keys(services).filter((provider) => services[provider]);
+    if (connected.length === 1) {
+      setTrackingPickerOpen(false);
+      setAniListOpen(connected[0] === 'anilist');
+      setComickOpen(connected[0] === 'comick');
+      return;
+    }
+    setAniListOpen(false);
+    setComickOpen(false);
+    setTrackingPickerOpen(true);
+  }, []);
+
+  const openTrackingFlow = useCallback(async () => {
+    setTrackingFlowBusy(true);
+    setTrackingConnectError('');
+    try {
+      applyTrackingServices(await readTrackingServices());
+    } catch (error) {
+      applyTrackingServices({ anilist: false, comick: false });
+      setTrackingConnectError(String(error?.message || error));
+    } finally {
+      setTrackingFlowBusy(false);
+    }
+  }, [applyTrackingServices]);
+
+  useEffect(() => {
+    let pending;
+    try {
+      pending = JSON.parse(window.sessionStorage.getItem(TRACKING_PICKER_RETURN_KEY) || 'null');
+      if (pending) window.sessionStorage.removeItem(TRACKING_PICKER_RETURN_KEY);
+    } catch {
+      return;
+    }
+    const currentPath = `${window.location.pathname}${window.location.search}`;
+    const pendingAge = Date.now() - Number(pending?.createdAt);
+    if (!pending || pending.path !== currentPath || !Number.isFinite(pendingAge) || pendingAge < 0 || pendingAge > 30 * 60_000) return;
+    setTrackingConnectError(pending.provider === 'anilist' ? consumeBrowserAuthError() : consumeComickAuthError());
+    let alive = true;
+    readTrackingServices()
+      .then((services) => { if (alive) applyTrackingServices(services); })
+      .catch((error) => {
+        if (!alive) return;
+        applyTrackingServices({ anilist: false, comick: false });
+        setTrackingConnectError(String(error?.message || error));
+      });
+    return () => { alive = false; };
+  }, [applyTrackingServices]);
+
+  const connectTrackingService = async (provider) => {
+    const returnPath = `${window.location.pathname}${window.location.search}`;
+    let redirecting = false;
+    setTrackingConnectBusy(provider);
+    setTrackingConnectError('');
+    try {
+      try {
+        window.sessionStorage.setItem(TRACKING_PICKER_RETURN_KEY, JSON.stringify({ provider, path: returnPath, createdAt: Date.now() }));
+      } catch {}
+      const result = provider === 'anilist'
+        ? await session.login('seguimiento')
+        : await comickSession.login(returnPath);
+      redirecting = !!result?.redirecting;
+      if (redirecting) return;
+      try { window.sessionStorage.removeItem(TRACKING_PICKER_RETURN_KEY); } catch {}
+      if (result?.cancelled) return;
+      applyTrackingServices(await readTrackingServices());
+    } catch (error) {
+      try { window.sessionStorage.removeItem(TRACKING_PICKER_RETURN_KEY); } catch {}
+      setTrackingConnectError(String(error?.message || error));
+    } finally {
+      if (!redirecting) setTrackingConnectBusy('');
+    }
+  };
 
   const scale = useScale();
   const coverSize = Math.round(COVER_BASE * scale);
@@ -396,24 +487,26 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     const t = tracking.get(mangaUrl, sourceId);
     const tLocal = t?.coverLocal;
     const tCover = t?.cover;
+    if (comickCover && t?.comickCover) return getLibraryCover(t.comickCover) || t.comickCover;
     if (anilistCover && tLocal) return tLocal;
     if (anilistCover && tCover) return getLibraryCover(tCover) || tCover;
     if (typeof local === 'string' && local.startsWith('data:')) return local;
     const recalled = recallCover(mangaUrl, sourceId);
     const remoteCover = (valid && savedManga?.cover) || (isMangaCover(recalled, mangaUrl) ? recalled : '');
     return getLibraryCover(remoteCover) || getSearchCover(remoteCover) || remoteCover || '';
-  }, [mangaUrl, sourceId, anilistCover, savedManga]);
+  }, [mangaUrl, sourceId, anilistCover, comickCover, savedManga]);
 
   const coverSrc = useMemo(() => {
     const t = tracking.get(mangaUrl, sourceId);
     const tLocal = t?.coverLocal;
     const tCover = t?.cover;
+    if (comickCover && t?.comickCover) return t.comickCover;
     if (anilistCover && tCover) return tCover;
     if (anilistCover && tLocal) return tLocal;
     if (knownCover) return knownCover;
     if (d?.cover && isMangaCover(d.cover, mangaUrl)) return d.cover;
     return '';
-  }, [d?.cover, knownCover, mangaUrl, sourceId, anilistCover, coverTick]);
+  }, [d?.cover, knownCover, mangaUrl, sourceId, anilistCover, comickCover, coverTick]);
 
   const [coverError, setCoverError] = useState(false);
   const coverKey = `${sourceId}|${mangaUrl}`;
@@ -514,12 +607,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   );
 
   useEffect(() => tracking.subscribe(() => {
-    const linked = tracking.get(mangaUrl, sourceId);
-    setAniLinked(!!linked?.id);
-    setComickLinked(!!linked?.comickId);
     setCoverTick((t) => t + 1);
   }), [mangaUrl, sourceId]);
   useEffect(() => settings.subscribe((s) => setAnilistCover(!!s.anilistCover)), []);
+  useEffect(() => settings.subscribe((s) => setComickCover(!!s.comickCover)), []);
   useEffect(() => settings.subscribe((s) => setShowAdultExtensions(!!s.showAdultExtensions)), []);
   useEffect(() => settings.subscribe((s) => setCoverSetting(s.coverSize)), []);
   useEffect(() => settings.subscribe((s) => {
@@ -573,8 +664,6 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     setAsc(chapterOrder.get(mangaUrl));
     const isFavorite = lib.isFav(mangaUrl, sourceId);
     setFav(isFavorite);
-    setAniLinked(!!tracking.get(mangaUrl, sourceId)?.id);
-    setComickLinked(!!tracking.get(mangaUrl, sourceId)?.comickId);
 
     let cached = api.peekDetail(mangaUrl, sourceId) || api.peekStaleDetail(mangaUrl, sourceId);
     setDetailState((current) => current.key === detailKey && current.data === cached
@@ -1262,7 +1351,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
                 params.set('migrationQuery', saved.title);
                 params.set('migrationSearchId', String(Date.now()));
                 navigate({ pathname: loc.pathname, search: params.toString() });
-              }}>{t('Migrar fuente')}</Button>
+              }}>{t('Migrar')}</Button>
             )}
             <Button variant="secondary" onClick={() => navigate(backTo)}>{t('Volver')}</Button>
           </div>
@@ -1526,28 +1615,6 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
             )}
           </Button>
         ) : null}
-        {fav && (
-          <Button
-            type="button"
-            variant="secondary"
-            className="detail-square-control"
-            disabled={refreshingDetail}
-            title={t('Actualizar detalle desde la fuente')}
-            aria-label={t('Actualizar detalle desde la fuente')}
-            onClick={(event) => { event.currentTarget.blur(); void refreshLibraryDetail(); }}
-            style={{
-              height: px(40, scale, 33),
-              minHeight: px(40, scale, 33),
-              flexShrink: 0,
-              paddingLeft: px(12, scale, 10),
-              paddingRight: px(12, scale, 10),
-              fontSize: fontPx(14, scale, 12)
-            }}
-          >
-            <RefreshCw className={cn('mr-2 shrink-0', refreshingDetail && 'animate-spin')} style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
-            {refreshingDetail ? 'Actualizando' : 'Actualizar'}
-          </Button>
-        )}
         <div className="relative" ref={catMenuRef}>
           <Button
             variant="secondary"
@@ -1682,6 +1749,48 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
           )}
 
         </div>
+        {fav && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="detail-square-control"
+            disabled={refreshingDetail}
+            title={t('Actualizar detalle desde la fuente')}
+            aria-label={t('Actualizar detalle desde la fuente')}
+            onClick={(event) => { event.currentTarget.blur(); void refreshLibraryDetail(); }}
+            style={{
+              height: px(40, scale, 33),
+              minHeight: px(40, scale, 33),
+              flexShrink: 0,
+              paddingLeft: px(12, scale, 10),
+              paddingRight: px(12, scale, 10),
+              fontSize: fontPx(14, scale, 12)
+            }}
+          >
+            <RefreshCw className={cn('mr-2 shrink-0', refreshingDetail && 'animate-spin')} style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
+            {refreshingDetail ? 'Actualizando' : 'Actualizar'}
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          className="active:scale-100"
+          onClick={() => { void openTrackingFlow(); }}
+          disabled={trackingFlowBusy}
+          title={t('Seguimiento')}
+          style={{
+            height: px(40, scale, 33),
+            minHeight: px(40, scale, 33),
+            flexShrink: 0,
+            paddingLeft: px(16, scale, 13),
+            paddingRight: px(16, scale, 13),
+            fontSize: fontPx(14, scale, 12)
+          }}
+        >
+          {trackingFlowBusy
+            ? <RefreshCw className="mr-2 shrink-0 animate-spin" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
+            : <Link2 className="mr-2 shrink-0" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />}
+          {t('Seguimiento')}
+        </Button>
         {fav && migrationTargets.length > 0 && (
           <Button
             variant="secondary"
@@ -1703,50 +1812,89 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
             }}
           >
             <ArrowRightLeft className="mr-2 shrink-0" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
-            {t('Migrar fuente')}
+            {t('Migrar')}
           </Button>
         )}
-        <Button
-          variant="secondary"
-          className="active:scale-100"
-          onClick={() => setAniListOpen(true)}
-          title="Vincular con AniList"
-          style={{
-            height: px(40, scale, 33),
-            minHeight: px(40, scale, 33),
-            flexShrink: 0,
-            paddingLeft: px(16, scale, 13),
-            paddingRight: px(16, scale, 13),
-            fontSize: fontPx(14, scale, 12)
-          }}
-        >
-          <Link2
-            className={cn('mr-2 shrink-0', aniLinked && 'text-primary')}
-            style={{ width: px(16, scale, 14), height: px(16, scale, 14) }}
-          />
-          AniList
-        </Button>
-        <Button
-          variant="secondary"
-          className="active:scale-100"
-          onClick={() => setComickOpen(true)}
-          title="Vincular con Comick"
-          style={{
-            height: px(40, scale, 33),
-            minHeight: px(40, scale, 33),
-            flexShrink: 0,
-            paddingLeft: px(16, scale, 13),
-            paddingRight: px(16, scale, 13),
-            fontSize: fontPx(14, scale, 12)
-          }}
-        >
-          <Link2
-            className={cn('mr-2 shrink-0', comickLinked && 'text-primary')}
-            style={{ width: px(16, scale, 14), height: px(16, scale, 14) }}
-          />
-          Comick
-        </Button>
       </div>
+
+      <Dialog
+        open={trackingPickerOpen}
+        onClose={() => setTrackingPickerOpen(false)}
+        scale={scale}
+        title="Seguimiento"
+        description="Elige el servicio que quieres usar para este manga."
+        hideDivider
+        dialogStyle={{ maxWidth: px(360, scale, 320) }}
+        headerPaddingTop={16}
+        headerPaddingBottom={0}
+        descriptionMarginTop={2}
+        bodyPaddingTop={10}
+        bodyPaddingBottom={16}
+        bodyPaddingX={20}
+      >
+        {trackingServices === null ? (
+          <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
+            <RefreshCw className="h-4 w-4 animate-spin" />
+            {t('Comprobando servicios…')}
+          </div>
+        ) : (
+          <>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                className="min-w-0 flex-1 justify-start gap-2 px-3 text-left"
+                title={t(trackingServices.anilist ? 'Buscar en AniList' : 'Conectar AniList')}
+                aria-label={t(trackingServices.anilist ? 'Buscar en AniList' : 'Conectar AniList')}
+                disabled={!!trackingConnectBusy}
+                onClick={() => {
+                  if (trackingServices.anilist) {
+                    setTrackingPickerOpen(false);
+                    setAniListOpen(true);
+                  } else {
+                    void connectTrackingService('anilist');
+                  }
+                }}
+                style={{ height: px(52, scale, 44), fontSize: fontPx(14, scale, 12) }}
+              >
+                {trackingConnectBusy === 'anilist'
+                  ? <RefreshCw className="h-4 w-4 animate-spin" />
+                  : <TrackingProviderLogo provider="anilist" className="h-5 w-5" />}
+                <span className="flex min-w-0 flex-col items-start leading-tight">
+                  <span>AniList</span>
+                  <span className="text-xs text-muted-foreground">{trackingServices.anilist ? t('Buscar') : t('Conectar')}</span>
+                </span>
+              </Button>
+              <Button
+                variant="secondary"
+                className="min-w-0 flex-1 justify-start gap-2 px-3 text-left"
+                title={t(trackingServices.comick ? 'Buscar en Comick' : 'Conectar Comick')}
+                aria-label={t(trackingServices.comick ? 'Buscar en Comick' : 'Conectar Comick')}
+                disabled={!!trackingConnectBusy}
+                onClick={() => {
+                  if (trackingServices.comick) {
+                    setTrackingPickerOpen(false);
+                    setComickOpen(true);
+                  } else {
+                    void connectTrackingService('comick');
+                  }
+                }}
+                style={{ height: px(52, scale, 44), fontSize: fontPx(14, scale, 12) }}
+              >
+                {trackingConnectBusy === 'comick'
+                  ? <RefreshCw className="h-4 w-4 animate-spin" />
+                  : <TrackingProviderLogo provider="comick" className="h-5 w-5" />}
+                <span className="flex min-w-0 flex-col items-start leading-tight">
+                  <span>Comick</span>
+                  <span className="text-xs text-muted-foreground">{trackingServices.comick ? t('Buscar') : t('Conectar')}</span>
+                </span>
+              </Button>
+            </div>
+            {trackingConnectError && (
+              <p role="alert" className="mt-3 text-center text-sm text-destructive">{trackingConnectError}</p>
+            )}
+          </>
+        )}
+      </Dialog>
 
       <AniListPanel
         mangaUrl={mangaUrl}

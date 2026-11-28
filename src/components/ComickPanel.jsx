@@ -23,8 +23,8 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
   const { t } = useI18n();
   const navigate = useNavigate();
   const scale = useScale();
-  const [connected, setConnected] = useState(false);
-  const [canWrite, setCanWrite] = useState(false);
+  const [connected, setConnected] = useState(() => comickSession.status().connected);
+  const [canWrite, setCanWrite] = useState(() => comickSession.status().canWrite);
   const [library, setLibrary] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);

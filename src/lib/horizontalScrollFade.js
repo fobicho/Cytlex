@@ -1,3 +1,19 @@
+export function revealHorizontalScrollItem(element, item, { inset = 16, behavior = 'smooth' } = {}) {
+  if (!element || !item) return;
+
+  const safeInset = Number.parseFloat(inset) || 0;
+  const containerBounds = element.getBoundingClientRect();
+  const itemBounds = item.getBoundingClientRect();
+  const leftEdge = containerBounds.left + safeInset;
+  const rightEdge = containerBounds.right - safeInset;
+
+  if (itemBounds.left < leftEdge) {
+    element.scrollBy({ behavior, left: itemBounds.left - leftEdge });
+  } else if (itemBounds.right > rightEdge) {
+    element.scrollBy({ behavior, left: itemBounds.right - rightEdge });
+  }
+}
+
 export function attachHorizontalScrollFade(element) {
   if (!element) return () => {};
 
@@ -5,7 +21,7 @@ export function attachHorizontalScrollFade(element) {
   const update = () => {
     const maxScroll = element.scrollWidth - element.clientWidth;
     const bounds = element.getBoundingClientRect();
-    const activeBounds = element.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    const activeBounds = element.querySelector('[aria-current="page"], [aria-pressed="true"], [aria-selected="true"]')?.getBoundingClientRect();
     const activeAtLeft = activeBounds && activeBounds.left < bounds.left + 18 && activeBounds.right > bounds.left;
     const activeAtRight = activeBounds && activeBounds.right > bounds.right - 18 && activeBounds.left < bounds.right;
     const hasLeftOverflow = maxScroll > 1 && element.scrollLeft > 1 && !activeAtLeft;
@@ -24,7 +40,7 @@ export function attachHorizontalScrollFade(element) {
 
   resizeObserver?.observe(element);
   Array.from(element.children).forEach((child) => resizeObserver?.observe(child));
-  mutationObserver?.observe(element, { attributes: true, attributeFilter: ['class', 'aria-current'], characterData: true, childList: true, subtree: true });
+  mutationObserver?.observe(element, { attributes: true, attributeFilter: ['class', 'aria-current', 'aria-pressed', 'aria-selected'], characterData: true, childList: true, subtree: true });
   element.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
   update();

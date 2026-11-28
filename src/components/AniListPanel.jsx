@@ -306,6 +306,13 @@ function SearchDialog({ open, onClose, mangaTitle, onPick, coverScale = 1 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [srcLogo, setSrcLogo] = useState(() => settings.get().trackingLogo || ANILIST_ICON);
+  const genreBadgeStyle = {
+    fontSize: fontPx(12, scale, 10),
+    paddingLeft: px(10, scale, 8),
+    paddingRight: px(10, scale, 8),
+    paddingTop: px(2, scale, 1),
+    paddingBottom: px(2, scale, 1)
+  };
 
   useEffect(() => () => clearTimeout(scrollTimerRef.current), []);
 
@@ -422,18 +429,29 @@ function SearchDialog({ open, onClose, mangaTitle, onPick, coverScale = 1 }) {
               className="flex w-full items-start gap-3 rounded-md py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
               {m.cover ? (
-                <img src={m.cover} alt="" referrerPolicy="no-referrer" className="manga-cover-corners object-cover rounded-sm bg-black shrink-0" style={{ width: px(84 * coverScale, scale, 60), height: px(112 * coverScale, scale, 80) }} />
+                <img src={m.cover} alt="" referrerPolicy="no-referrer" className="manga-cover-corners object-cover rounded-sm bg-black shrink-0" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />
               ) : (
-                <div className="manga-cover-corners rounded-sm bg-secondary shrink-0" style={{ width: px(84 * coverScale, scale, 60), height: px(112 * coverScale, scale, 80) }} />
+                <div className="manga-cover-corners rounded-sm bg-secondary shrink-0" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />
               )}
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-sm truncate">{m.title}</div>
                 {m.author && <div className="text-xs text-muted-foreground truncate">{m.author}</div>}
-                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                  {m.status && <Badge>{t(STATUS_ES[m.status] || m.status)}</Badge>}
-                  {m.format && <Badge variant="outline">{t(FORMAT_ES[m.format] || m.format)}</Badge>}
-                  {m.startDate && <span className="text-xs text-muted-foreground">{m.startDate}</span>}
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs text-muted-foreground">
+                  {m.format && <span>{t(FORMAT_ES[m.format] || m.format)}</span>}
+                  {m.format && m.status && <span aria-hidden="true">·</span>}
+                  {m.status && <span className="font-semibold text-primary">{t(STATUS_ES[m.status] || m.status)}</span>}
+                  {(m.status || m.format) && m.startDate && <span aria-hidden="true">·</span>}
+                  {m.startDate && <span>{m.startDate}</span>}
                 </div>
+                {!!m.genres?.length && (
+                  <div role="group" aria-label={t('Géneros')} className="mt-2 flex flex-wrap" style={{ gap: px(7, scale, 5) }}>
+                    {m.genres.slice(0, 6).map((genre) => (
+                      <Badge key={genre} variant="outline" className="rounded-none border-border/60 bg-secondary/30 px-2 py-0.5 text-secondary-foreground" style={genreBadgeStyle}>
+                        {genre}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="shrink-0 text-right">
                 <div className="text-sm font-semibold" title={t(m.averageScore == null ? 'Sin valoración' : 'Puntuación media de los usuarios en AniList, de 0 a 100')} aria-label={t(m.averageScore == null ? 'Sin valoración' : `Valoración ${m.averageScore} sobre 100`)}>

@@ -49,6 +49,9 @@ function anilistClientId() {
     if (!LOCAL_CLIENT_ID) {
       throw new Error('Configura VITE_ANILIST_LOCAL_CLIENT_ID con el ID de una app AniList registrada para http://localhost:5174/.');
     }
+    if (!/^\d+$/.test(LOCAL_CLIENT_ID)) {
+      throw new Error('VITE_ANILIST_LOCAL_CLIENT_ID debe contener el número del campo ID de AniList, no el marcador de ejemplo ni el campo Secret.');
+    }
     return LOCAL_CLIENT_ID;
   }
   return CLIENT_ID;

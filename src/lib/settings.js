@@ -30,6 +30,7 @@ const defaults = {
   extIndexUrl: '',
   anilistSynopsisLang: 'romaji',
   anilistCover: false,
+  comickCover: false,
   notifyBaseline: {},
   tutorialSeen: false,
   donationSeen: false,

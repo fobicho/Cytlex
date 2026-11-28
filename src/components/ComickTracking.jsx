@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BookOpen, ExternalLink, Loader2, LogOut, RefreshCw, Settings2 } from 'lucide-react';
 import { Badge } from './ui/badge.jsx';
@@ -13,6 +13,8 @@ import { useScale, px, fontPx } from '../lib/useScale.js';
 import { settings } from '../lib/settings.js';
 import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
 import { useI18n } from '../lib/i18n.js';
+import { attachHorizontalScrollFade, revealHorizontalScrollItem } from '../lib/horizontalScrollFade.js';
+import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 
 function titleOf(entry) {
   return entry?.title || entry?.titles?.find((item) => item.is_default)?.title || entry?.titles?.[0]?.title || 'Título sin nombre';
@@ -29,10 +31,13 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
   const [auth, setAuth] = useState(() => comickSession.status());
   const [profile, setProfile] = useState(null);
   const [entries, setEntries] = useState(null);
+  const [selectedStatus, setSelectedStatus] = useState(null);
+  const statusTabsRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [coverSize, setCoverSize] = useState(() => settings.get().coverSize);
   const scale = useScale();
+  const reduceMotion = usePerformanceMode();
   const coverScale = useResponsiveCoverSize(coverSize) / 160;
   const returnToSettings = () => embedded ? onBack?.() : navigate('/ajustes?section=seguimiento');
 
@@ -44,6 +49,7 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
     setErr('');
     try {
       const [who, list] = await Promise.all([comickSession.profile(), comickList.myLibrary({ fresh: true })]);
+      tracking.updateComickCovers(new Map(list.filter((entry) => entry.hid && entry.cover_url).map((entry) => [String(entry.hid), entry.cover_url])));
       setProfile(who);
       setEntries(list);
     } catch (error) {
@@ -74,6 +80,14 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
     label,
     items: (entries || []).filter((entry) => Number(entry.status) === Number(id))
   })).filter((group) => group.items.length);
+  const selectedGroup = groups.find((group) => group.id === selectedStatus) || groups[0];
+
+  useEffect(() => attachHorizontalScrollFade(statusTabsRef.current), [groups.length]);
+  useLayoutEffect(() => revealHorizontalScrollItem(
+    statusTabsRef.current,
+    statusTabsRef.current?.querySelector('[aria-pressed="true"]'),
+    { inset: px(16, scale, 12), behavior: reduceMotion ? 'auto' : 'smooth' }
+  ), [selectedGroup?.id, reduceMotion, scale]);
 
   const providerNav = (
     <div className="flex gap-2 mb-5" role="tablist" aria-label={t('Apps de seguimiento')}>
@@ -128,14 +142,34 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
       {busy && !entries && <div className="grid place-items-center text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" /></div>}
       {!busy && !entries && !err && <EmptyState face="（・_・）" tone="error" title={t('No se pudo cargar tu lista')} action={<Button variant="secondary" onClick={load}>{t('Reintentar')}</Button>} />}
       {entries?.length === 0 && !busy && <EmptyState face="（　´_ゝ`）" tone="prompt" title={t('Tu lista de manga está vacía')} />}
-      {groups.map((group) => (
-        <section key={group.id} className="mb-8">
-          <div className="mb-3 flex items-center gap-2 border-b border-border/70 pb-2">
-            <h2 className="text-sm font-semibold tracking-tight">{t(group.label)}</h2>
-            <Badge variant="outline">{group.items.length}</Badge>
-          </div>
+      {groups.length > 0 && (
+        <div ref={statusTabsRef} className="mb-5 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-border/70 no-scrollbar" role="group" aria-label={t('Categorías')}>
+          {groups.map((group) => (
+            <Button
+              key={group.id}
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-pressed={selectedGroup?.id === group.id}
+              onClick={() => setSelectedStatus(group.id)}
+              className={cn(
+                'h-auto shrink-0 whitespace-nowrap rounded-none border-b-2 px-2 py-1.5 first:pl-0 hover:bg-transparent',
+                selectedGroup?.id === group.id
+                  ? 'border-primary text-foreground hover:text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span className="font-semibold tracking-tight">{t(group.label)}</span>
+              <Badge variant="outline" className="ml-2">{group.items.length}</Badge>
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {selectedGroup && (
+        <section className="mb-8" aria-label={t(selectedGroup.label)}>
           <div className="flex flex-col gap-2">
-            {group.items.map((entry) => {
+            {selectedGroup.items.map((entry) => {
               const local = localByComick.get(entry.hid);
               const row = (
                 <>
@@ -185,7 +219,7 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
             })}
           </div>
         </section>
-      ))}
+      )}
     </div>
   );
 }
