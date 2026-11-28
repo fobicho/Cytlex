@@ -1,5 +1,4 @@
 import { useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Check, Loader2, RefreshCw, X } from 'lucide-react';
 import { Button } from './ui/button.jsx';
 import { Dialog } from './ui/dialog.jsx';
@@ -29,9 +28,8 @@ function formatCLP(value) {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(value);
 }
 
-export default function SubscriptionPanel() {
+export default function SubscriptionPanel({ onGoToAccount }) {
   const { t } = useI18n();
-  const navigate = useNavigate();
   const account = useSyncExternalStore(cloudSync.subscribe, cloudSync.getState, cloudSync.getState);
   const subscription = useSyncExternalStore(billing.subscribe, billing.getState, billing.getState);
   const { toast } = useToast();
@@ -169,7 +167,7 @@ export default function SubscriptionPanel() {
                     : t('La suscripción estará disponible cuando se configure una cuenta de Cytlex.')}
                 </p>
                 {account.configured && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => navigate('/ajustes?section=cuenta')}>
+                  <Button type="button" variant="outline" size="sm" onClick={onGoToAccount}>
                     {t('Ir a Cuenta')}
                   </Button>
                 )}

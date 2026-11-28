@@ -1323,6 +1323,57 @@ img.manga-cover-corners {
   font-family: 'Absans', system-ui, sans-serif;
 }
 
+.subroute-tab-label .subroute-tab-label__premium {
+  color: #e7c35e;
+}
+
+.subroute-tab-label__premium-title {
+  position: relative;
+  display: inline-block;
+  text-shadow: 0 0 9px rgb(231 195 94 / 18%);
+}
+
+.subroute-tab-label__effects {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.subroute-tab-label__particle {
+  position: absolute;
+  color: #ffe9a3;
+  pointer-events: none;
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 4px currentColor;
+  animation-name: cytlex-plus-particle;
+}
+
+.subroute-tab-label__particle.is-pale {
+  color: #fff2c7;
+}
+
+@keyframes cytlex-plus-particle {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  14% { opacity: 0.9; }
+  80% { opacity: 0.65; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--particle-dx)), calc(-50% + var(--particle-dy))) scale(0.2); }
+}
+
+@keyframes cytlex-plus-particle-reduced {
+  0%, 100% { opacity: 0; }
+  14% { opacity: 0.7; }
+  80% { opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subroute-tab-label__particle {
+    animation-name: cytlex-plus-particle-reduced;
+  }
+}
+
 .subroute-back-button {
   font-family: 'Absans', system-ui, sans-serif;
 }

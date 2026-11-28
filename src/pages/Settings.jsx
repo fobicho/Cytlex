@@ -558,10 +558,6 @@ const SECTIONS = [
   { id: 'plus', label: 'Cytlex Plus', icon: Crown },
   { id: 'respaldo', label: 'Respaldo', icon: Database }
 ];
-const VISIBLE_SECTIONS = cloudSync.getState().configured
-  ? SECTIONS
-  : SECTIONS.filter(({ id }) => id !== 'cuenta');
-
 const READER_MODES = [
   { value: 'vertical', label: 'Vertical' },
   { value: 'paginado', label: 'Paginado (ID)' },
@@ -588,6 +584,8 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const location = useLocation();
   const navigate = useNavigate();
   const [s, setS] = useState(settings.get());
+  const cloudAccount = useSyncExternalStore(cloudSync.subscribe, cloudSync.getState, cloudSync.getState);
+  const visibleSections = cloudAccount.configured ? SECTIONS : SECTIONS.filter(({ id }) => id !== 'cuenta');
   const subscription = useSyncExternalStore(billing.subscribe, billing.getState, billing.getState);
   const [languageLayoutMotion, setLanguageLayoutMotion] = useState(false);
   const languageLayoutTimerRef = useRef(null);
@@ -595,7 +593,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const [section, setSection] = useState(() => {
     const requestedSection = new URLSearchParams(window.location.search).get('section');
     const restoredSection = tutorialImportControls ? 'respaldo' : requestedSection || consumeBrowserSettingsSection() || sessionSeccion;
-    return VISIBLE_SECTIONS.some(({ id }) => id === restoredSection) ? restoredSection : 'apariencia';
+    return SECTIONS.some(({ id }) => id === restoredSection) ? restoredSection : 'apariencia';
   });
   const [libraryUnreadTipOpen, setLibraryUnreadTipOpen] = useState(false);
   const libraryUnreadTipRef = useRef(null);
@@ -764,7 +762,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     const params = new URLSearchParams(location.search);
     const nextSection = params.get('section');
     if (!nextSection) return;
-    if (!VISIBLE_SECTIONS.some(({ id }) => id === nextSection)) return;
+    if (!SECTIONS.some(({ id }) => id === nextSection)) return;
     setSection(nextSection);
     sessionSeccion = nextSection;
   }, [location.search, tutorialImportControls]);
@@ -2341,7 +2339,10 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   } else if (section === 'cuenta') {
     content = <CloudSyncPanel />;
   } else if (section === 'plus') {
-    content = <SubscriptionPanel />;
+    content = <SubscriptionPanel onGoToAccount={() => {
+      setSection('cuenta');
+      sessionSeccion = 'cuenta';
+    }} />;
   } else if (section === 'respaldo') {
     content = (
       <div className="flex flex-col">
@@ -2561,7 +2562,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
             paddingRight: px(16, scale, 12)
           }}
         >
-        {VISIBLE_SECTIONS.map((sec) => {
+        {visibleSections.map((sec) => {
           const on = sec.id === section;
           return (
             <motion.button
@@ -2586,7 +2587,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               className="group relative shrink-0 p-0 transition-colors"
               style={{ fontSize: fontPx(14, scale), scrollMarginInline: px(16, scale, 12) }}
             >
-              <SubrouteTabLabel active={on}>{t(sec.label)}</SubrouteTabLabel>
+              <SubrouteTabLabel active={on} premium={sec.id === 'plus'} reduceMotion={reduceMotion}>{t(sec.label)}</SubrouteTabLabel>
             </motion.button>
           );
         })}
