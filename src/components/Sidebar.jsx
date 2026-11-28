@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UsersRound } from 'lucide-react';
+import { BookOpen, ChevronsRight, Compass, Download, Settings as SettingsIcon, UsersRound } from 'lucide-react';
 import { RESET_PAGE_EVENT } from '../App.jsx';
 import { cn } from '../lib/utils.js';
 import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
@@ -15,6 +15,7 @@ import CytlexLogoMark from './CytlexLogoMark.jsx';
 const navItems = [
   { to: '/biblioteca', label: 'Biblioteca', icon: BookOpen },
   { to: '/explorar', label: 'Explorar', icon: Compass },
+  { to: '/descargas', label: 'Descargas', icon: Download },
   { to: '/ajustes', label: 'Ajustes', icon: SettingsIcon }
 ];
 
@@ -92,10 +93,15 @@ function routeSection(location) {
 export default function Sidebar({ tutorialNavOnly = false }) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(settings.get().sidebarCollapsed);
+  const activeUsersEnabled = useSyncExternalStore(
+    cloudSync.subscribe,
+    () => cloudSync.getState().configured,
+    () => false
+  );
   const activeUsersCount = useSyncExternalStore(
     cloudSync.subscribe,
-    () => cloudSync.getState().activeUsersCount,
-    () => null
+    () => cloudSync.getState().activeUsersCount ?? 0,
+    () => 0
   );
   const activeUsersStatus = activeUsersCount === 1 ? t('conectado') : t('conectados');
   const location = useLocation();
@@ -287,7 +293,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         })}
 
         <div className="mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
-          {activeUsersCount !== null && (
+          {activeUsersEnabled && (
             <div
               title={`${activeUsersCount} ${activeUsersStatus}`}
               className="flex min-w-0 items-center text-muted-foreground"

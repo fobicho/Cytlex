@@ -43,7 +43,7 @@ let state = {
   ageConfirmation: null,
   warning: '',
   restoreProgress: null,
-  activeUsersCount: null
+  activeUsersCount: 0
 };
 let started = false;
 let stopAuth = null;
@@ -88,7 +88,6 @@ async function joinActiveUsersChannel(userId = '') {
   const previousChannel = activeUsersChannel;
   activeUsersChannel = null;
   activeUsersUserId = userId;
-  updateState({ activeUsersCount: null });
   if (previousChannel) await client.removeChannel(previousChannel);
   if (!started || generation !== activeUsersGeneration) return;
 
@@ -112,8 +111,6 @@ async function joinActiveUsersChannel(userId = '') {
         if (userId) {
           try { await channel.track({}); } catch {}
         }
-      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-        updateState({ activeUsersCount: null });
       }
     });
 }
@@ -418,6 +415,12 @@ async function fetchRemote(userId, signal) {
   return data ? { payload: normalizeSnapshot(data.payload), revision: data.revision } : null;
 }
 
+async function hasActiveSubscription() {
+  const { data, error } = await client.rpc('cytlex_has_active_subscription');
+  if (error) throw error;
+  return data === true;
+}
+
 async function fetchRemoteRevision(userId) {
   const { data, error } = await client.from(TABLE)
     .select('revision')
@@ -648,14 +651,20 @@ async function persistSnapshot(payload, expectedRevision, retries = 3) {
   }
 }
 
-async function initializeUser(user) {
-  if (user.id === activeUserId && (initialized || initializingUserId === user.id)) return;
+async function initializeUser(user, force = false) {
+  if (!force && user.id === activeUserId && (initialized || initializingUserId === user.id)) return;
   activeUserId = user.id;
   initializingUserId = user.id;
   initialized = false;
   revision = 0;
   updateState({ email: user.email || '', status: 'loading', error: '', warning: '', pendingChoice: null, ageConfirmation: null });
   try {
+    if (!await hasActiveSubscription()) {
+      if (activeUserId !== user.id) return;
+      localChangesPending = false;
+      updateState({ status: 'subscription-required', revision: 0, localChanges: [], error: '', warning: '', restoreProgress: null });
+      return;
+    }
     const [remote, local] = await Promise.all([fetchRemote(user.id), Promise.resolve(localSnapshot())]);
     if (activeUserId !== user.id) return;
     revision = remote?.revision || 0;
@@ -732,6 +741,21 @@ function onStorageChange(event) {
 
 export const cloudSync = {
   getState() { return state; },
+  async getAccessToken() {
+    if (!client) return '';
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    return data.session?.access_token || '';
+  },
+  async refreshSubscriptionAccess() {
+    if (!client) return false;
+    const { data, error } = await client.auth.getUser();
+    if (error) throw error;
+    if (!data.user) return false;
+    initializingUserId = '';
+    await initializeUser(data.user, true);
+    return state.status !== 'subscription-required';
+  },
   setRestoreProgress(restoreProgress) { updateState({ restoreProgress: restoreProgress || null }); },
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   cancelAccountViewSync() {
@@ -788,7 +812,6 @@ export const cloudSync = {
       const channel = activeUsersChannel;
       activeUsersChannel = null;
       activeUsersUserId = '';
-      updateState({ activeUsersCount: null });
       if (channel) void client.removeChannel(channel);
       started = false;
     };
@@ -824,6 +847,16 @@ export const cloudSync = {
     if (!activeUserId || !initialized || state.pendingChoice) return;
     if (syncPromise) return syncPromise;
     const userId = activeUserId;
+    try {
+      if (!await hasActiveSubscription()) {
+        initialized = false;
+        updateState({ status: 'subscription-required', pendingChoice: null, localChanges: [], error: '', restoreProgress: null });
+        return;
+      }
+    } catch (error) {
+      updateState({ status: 'error', error: error.message, restoreProgress: null });
+      throw error;
+    }
     const localRevision = localChangeRevision;
     const hasLocalChanges = localChangesPending;
     const controller = new AbortController();
@@ -885,6 +918,16 @@ export const cloudSync = {
       return;
     }
     const userId = activeUserId;
+    try {
+      if (!await hasActiveSubscription()) {
+        initialized = false;
+        updateState({ status: 'subscription-required', pendingChoice: null, localChanges: [], error: '', restoreProgress: null });
+        return;
+      }
+    } catch (error) {
+      updateState({ status: 'error', error: error.message, restoreProgress: null });
+      throw error;
+    }
     updateState({ status: 'syncing', pendingChoice: null, error: '' });
     try {
       const currentRevision = await fetchRemoteRevision(userId);

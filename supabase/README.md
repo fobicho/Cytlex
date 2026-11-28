@@ -17,3 +17,22 @@ Nunca incluyas una clave `service_role` ni una clave secreta en estas variables 
 La aplicación consulta los datos de la cuenta al iniciar y permite cargarlos o guardar los datos locales desde Cuenta. Los cambios locales no se envían automáticamente. Las solicitudes a las fuentes de manga siguen usando el flujo existente de fuentes y proxy de Cytlex.
 
 El contador de usuarios activos de la sidebar usa Realtime Presence y no guarda pulsos en tablas. En proyectos existentes, aplica también la última migración para permitir leer esa presencia y limitar su publicación a cuentas autenticadas.
+
+## Suscripciones de Cytlex Plus
+
+La migración `202611280002_subscription_entitlements.sql` crea el registro de suscripciones y restringe la lectura y escritura de `cytlex_sync_state` a cuentas con un plan activo. Ejecútala antes de desplegar la nueva versión: desde ese momento, las cuentas sin una suscripción activa conservan sus datos locales, pero no pueden leer ni guardar la copia remota.
+
+Los precios configurados son **$2.000 CLP mensuales** y **$15.000 CLP anuales**. Mercado Pago administra los cobros recurrentes; Cytlex crea el checkout desde Pages Functions y activa el acceso después de verificar el estado directamente con Mercado Pago y reflejarlo en Supabase.
+
+En Cloudflare Pages configura estos bindings/secrets de runtime (no uses prefijo `VITE_`):
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `MP_ACCESS_TOKEN`
+- `MP_WEBHOOK_SECRET`
+- `CYTLEX_SITE_URL` con `https://cytlex.dev`
+
+El endpoint de notificaciones es `https://cytlex.dev/api/billing/webhook`. En Mercado Pago configura los eventos **subscription_preapproval**, **subscription_authorized_payment** y **Pagos** para ese endpoint y usa la clave secreta del webhook como `MP_WEBHOOK_SECRET`. Cytlex activa el acceso solo después de comprobar un pago aprobado; el estado y el período pagado se confirman contra la API de Mercado Pago. Se recomienda probar primero con credenciales y URL de prueba de Mercado Pago en un entorno separado.
+
+Para la app local, `VITE_CYTLEX_BILLING_API_URL` puede apuntar a un backend de pruebas de Pages Functions. No la apuntes a producción mientras uses credenciales de producción, porque la autorización se aplica a la cuenta real. La URL base termina en `/api/billing`; el checkout regresa al origen local permitido o a `CYTLEX_SITE_URL`.

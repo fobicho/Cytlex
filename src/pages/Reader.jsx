@@ -10,8 +10,11 @@ import { tracking } from '../lib/tracking.js';
 import { chapterOrder, detailScroll } from '../lib/searchState.js';
 import { sync } from '../lib/sync.js';
 import { appWindow } from '../lib/appWindow.js';
-import { browserImageUrl, fetchAchyChapter, fetchImage, fetchImageBlob, fetchImageBlobBatch, fetchInmangaChapter, fetchKomiwaChapter, fetchLeerCapituloChapter, fetchMangaDexChapter, fetchMangaLectChapter, fetchMangaOniChapter, fetchOlympusChapter, fetchOnfChapter, fetchZonaTmoChapter, sourceErrorMessage } from '../lib/browserHttp.js';
+import { browserImageUrl, fetchImage, fetchImageBlob, fetchImageBlobBatch, fetchLeerCapituloChapter, fetchMangaDexChapter, sourceErrorMessage } from '../lib/browserHttp.js';
 import { readRecentChapter, writeRecentChapter } from '../lib/recentChapters.js';
+import { offlineChapterKey, readOfflineChapter } from '../lib/offlineChapters.js';
+import { fetchChapterPages } from '../lib/chapterLoader.js';
+import { unscramble4x4 } from '../lib/imageTransforms.js';
 import { Button, buttonVariants } from '../components/ui/button.jsx';
 import { Dropdown } from '../components/ui/dropdown.jsx';
 import { EmptyState } from '../components/ui/empty-state.jsx';
@@ -69,38 +72,6 @@ async function imageSize(blob) {
     return { area: bitmap.width * bitmap.height, small: bitmap.width <= 256 && bitmap.height <= 256 };
   } catch {
     return null;
-  } finally {
-    bitmap?.close();
-  }
-}
-
-async function unscramble4x4(blob) {
-  if (typeof createImageBitmap !== 'function') return blob;
-  let bitmap;
-  try {
-    bitmap = await createImageBitmap(blob);
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d');
-    if (!context) return blob;
-    context.drawImage(bitmap, 0, 0);
-
-    const permutation = [11, 6, 13, 0, 14, 3, 8, 5, 1, 15, 4, 10, 9, 2, 7, 12];
-    const cellWidth = 8 * Math.floor(bitmap.width / 32);
-    const cellHeight = 8 * Math.floor(bitmap.height / 32);
-    if (!cellWidth || !cellHeight) return blob;
-    for (let index = 0; index < permutation.length; index += 1) {
-      const sourceX = (index % 4) * cellWidth;
-      const sourceY = Math.floor(index / 4) * cellHeight;
-      const targetIndex = permutation[index];
-      const targetX = (targetIndex % 4) * cellWidth;
-      const targetY = Math.floor(targetIndex / 4) * cellHeight;
-      context.drawImage(bitmap, sourceX, sourceY, cellWidth, cellHeight, targetX, targetY, cellWidth, cellHeight);
-    }
-    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')) || blob;
-  } catch {
-    return blob;
   } finally {
     bitmap?.close();
   }
@@ -420,6 +391,7 @@ export default function Reader() {
   const mangaUrl = params.get('m') || '';
   const sourceId = params.get('s') || 'leercapitulo';
   const mangaTitleParam = params.get('t') || '';
+  const localChapterKey = offlineChapterKey(sourceId, chapterUrl);
   const recentChapterKey = JSON.stringify(sourceId === 'komiwa'
     ? [sourceId, extensions.manifest(sourceId)?.version || '0', 'complete-page-list-v5', chapterUrl]
     : [sourceId, extensions.manifest(sourceId)?.version || '0', chapterUrl]);
@@ -431,8 +403,12 @@ export default function Reader() {
   const detailBack = params.get('back') || '';
   const detailBackQS = detailBack.startsWith('/manga?')
     ? `&back=${encodeURIComponent(detailBack)}`
-    : '';
-  const backPath = `/manga?u=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}${fromQS}${detailBackQS}`;
+    : detailBack === 'settings' ? '&back=settings' : detailBack === 'descargas' ? '&back=descargas' : '';
+  const backPath = detailBack === 'settings'
+    ? '/ajustes?section=lector'
+    : detailBack === 'descargas'
+      ? '/descargas'
+      : `/manga?u=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}${fromQS}${detailBackQS}`;
   const goBack = useCallback(() => {
     detailScroll.requestRestore();
     navigate(backPath);
@@ -618,52 +594,18 @@ export default function Reader() {
     pendingScrollRef.current = null;
     (async () => {
       try {
-        let r = extensions.isInstalled(sourceId) && !adultExtensionDisabled ? await readRecentChapter(recentChapterKey) : null;
-        let combinedError = null;
+        let r = await readOfflineChapter(localChapterKey);
         if (!active) return;
-        if (!r && sourceId.startsWith('mangadex') && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchMangaDexChapter(chapterUrl, combinedController.signal); }
-          catch (error) {
-            if (!active) return;
-            throw error;
-          }
+        if (!r && extensions.isInstalled(sourceId) && !adultExtensionDisabled) r = await readRecentChapter(recentChapterKey);
+        if (!active) return;
+        if (!r) {
+          r = adultExtensionDisabled
+            ? await api.chapter(chapterUrl, sourceId)
+            : await fetchChapterPages(chapterUrl, sourceId, combinedController.signal, { retryFresh: false });
         }
-        if (!r && sourceId === 'achymanga' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchAchyChapter(chapterUrl, combinedController.signal); } catch (error) { if (!active) return; combinedError = error; }
-        }
-        if (!r && sourceId === 'olympusscanlation' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchOlympusChapter(chapterUrl, combinedController.signal); } catch (error) { if (!active) return; combinedError = error; }
-        }
-        if (!r && sourceId === 'onfmangas' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchOnfChapter(chapterUrl, combinedController.signal); } catch (error) { if (!active) return; combinedError = error; }
-        }
-        if (!r && sourceId === 'zonatmo' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchZonaTmoChapter(chapterUrl, combinedController.signal); } catch (error) { if (!active) return; combinedError = error; }
-        }
-        if (!r && sourceId === 'inmanga' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchInmangaChapter(chapterUrl, combinedController.signal); } catch (error) { if (!active) return; combinedError = error; }
-        }
-        if (!r && sourceId === 'mangalect' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchMangaLectChapter(chapterUrl, combinedController.signal); } catch (error) { if (!active) return; combinedError = error; }
-        }
-        if (!r && sourceId === 'leercapitulo' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchLeerCapituloChapter(chapterUrl, combinedController.signal); }
-          catch (error) {
-            if (!active) return;
-            if (![404, 405].includes(error?.status)) throw error;
-          }
-        }
-        if (!r && sourceId === 'mangaoni' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          try { r = await fetchMangaOniChapter(chapterUrl, combinedController.signal); } catch (error) { if (!active) return; combinedError = error; }
-        }
-        if (!r && sourceId === 'komiwa' && extensions.isInstalled(sourceId) && !adultExtensionDisabled && !window.cytlex?.httpGet) {
-          r = await fetchKomiwaChapter(chapterUrl, combinedController.signal);
-        }
-        if (!r) r = await api.chapter(chapterUrl, sourceId);
         if (!r?.pages?.length) r = await api.chapter(chapterUrl, sourceId, { fresh: true });
         if (!active) return;
         if (!r?.pages?.length) {
-          if (combinedError) throw combinedError;
           setErr('La extensión no encontró páginas para este capítulo.');
           return;
         }
@@ -693,7 +635,7 @@ export default function Reader() {
     })();
     scrollToTop();
     return () => { active = false; combinedController.abort(); };
-  }, [chapterUrl, sourceId, sourceName, showAdultExtensions, retryTick, recentChapterKey, toast]);
+  }, [chapterUrl, localChapterKey, sourceId, sourceName, showAdultExtensions, retryTick, recentChapterKey, toast]);
 
   const updateVerticalEnd = useCallback(() => {
     const mainEl = verticalScrollerRef.current;
@@ -824,7 +766,7 @@ export default function Reader() {
           pageSources.forEach((pageSrc, index) => {
             if (pageSrc === src && !cachedImages[index]) { cachedImages[index] = blob; cachedImageCount += 1; }
           });
-          if (!ch?.fromRecentCache && !cacheWritten && cachedImageCount === pageSources.length) {
+          if (!ch?.fromRecentCache && !ch?.fromOfflineDownload && !cacheWritten && cachedImageCount === pageSources.length) {
             cacheWritten = true;
             void writeRecentChapter(recentChapterKey, ch, cachedImages);
           }
@@ -1110,6 +1052,7 @@ export default function Reader() {
   };
 
   useEffect(() => {
+    if (detailBack === 'settings' || detailBack === 'descargas') return;
     if (!currentMangaUrl || adultExtensionDisabled) return;
     if (sourceId.startsWith('mangadex') && extensions.isInstalled(sourceId) && !window.cytlex?.httpGet) return;
     if (sourceId === 'leercapitulo' && (mangaTitleParam || api.peekDetail(currentMangaUrl, sourceId)?.title)) return;
@@ -1120,7 +1063,7 @@ export default function Reader() {
       if (alive) setMangaDetail({ key: mangaKey, value });
     }).catch(() => {});
     return () => { alive = false; };
-  }, [adultExtensionDisabled, currentMangaUrl, mangaKey, mangaTitleParam, sourceId]);
+  }, [adultExtensionDisabled, currentMangaUrl, detailBack, mangaKey, mangaTitleParam, sourceId]);
 
   const goPage = (p) => {
     if (useDouble) p = p - (p % 2);
@@ -1344,14 +1287,14 @@ export default function Reader() {
         }}
       >
         <h1
-          className="reader-back-title relative col-start-1 row-start-1 min-w-0"
+          className="reader-back-title relative col-start-1 row-start-1 flex min-w-0 items-center justify-between gap-1"
           title={mangaTitle}
           style={{ '--reader-detail-inset': `${detailInset}px`, '--reader-back-offset-y': `${readerBackOffsetY}px` }}
         >
           <Button
             variant="ghost"
             size="sm"
-            className="-ml-3 min-w-0 max-w-full justify-start hover:bg-transparent hover:text-foreground"
+            className="-ml-3 min-w-0 max-w-full flex-1 justify-start hover:bg-transparent hover:text-foreground"
             title={t('Volver al detalle')}
             aria-label={`Volver al detalle de ${mangaTitle}`}
             onClick={goBack}

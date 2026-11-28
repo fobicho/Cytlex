@@ -40,6 +40,13 @@ export const THEMES = [
     name: 'Océano',
     desc: 'Cian',
     swatch: { dark: ['#11191d', '#22a3c3'], light: ['#f0f7f9', '#2283a0'] }
+  },
+  {
+    id: 'matrix',
+    name: 'Matrix',
+    desc: 'Verde digital',
+    premium: true,
+    swatch: { dark: ['#050d08', '#00ff66'], light: ['#eaf7ee', '#078c3c'] }
   }
 ];
 

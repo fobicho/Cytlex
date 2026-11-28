@@ -39,6 +39,12 @@ consumeBrowserOAuthCallback();
 const comickOAuthCallback = consumeComickOAuthCallback();
 migrateLegacyStorage();
 
+if ('serviceWorker' in navigator && !window.cytlex) {
+  const registerOfflineApp = () => navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (document.readyState === 'complete') registerOfflineApp();
+  else window.addEventListener('load', registerOfflineApp, { once: true });
+}
+
 const boot = settings.get();
 if (Router === BrowserRouter && !boot.tutorialSeen && window.location.pathname !== '/') {
   window.history.replaceState(window.history.state, '', '/');

@@ -10,6 +10,7 @@ import Detail from './pages/Detail.jsx';
 import Reader from './pages/Reader.jsx';
 import Settings from './pages/Settings.jsx';
 import Tracking from './pages/Tracking.jsx';
+import Downloads from './pages/Downloads.jsx';
 import { resolveMode, settings } from './lib/settings.js';
 import { extensions } from './lib/extensions.js';
 import { lastSearch, resultsScroll, catalogScroll, sourceCatalogState, rememberExploreLocation, rememberLibraryLocation } from './lib/searchState.js';
@@ -22,6 +23,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { usePerformanceMode } from './lib/usePerformanceMode.js';
 import { useI18n } from './lib/i18n.js';
 import { cloudSync } from './lib/cloudSync.js';
+import { billing } from './lib/billing.js';
+import { THEMES } from './lib/themes.js';
 import { progress } from './lib/progress.js';
 import { Button } from './components/ui/button.jsx';
 import { Dialog } from './components/ui/dialog.jsx';
@@ -114,6 +117,7 @@ function useResetPage(onReset) {
 export default function App({ tutorialMode = false }) {
   const { t } = useI18n();
   const { toast, dismiss } = useToast();
+  const subscription = useSyncExternalStore(billing.subscribe, billing.getState, billing.getState);
   const [theme, setTheme] = useState(() => settings.get().theme);
   const [mode, setMode] = useState(() => resolveMode(settings.get().mode));
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -133,8 +137,13 @@ export default function App({ tutorialMode = false }) {
   const quickSearchPanel = useRef(null);
   const pointerPosition = useRef({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
   const progressWarning = useRef(null);
+  const hadPlusAccess = useRef(subscription.active);
 
-  useEffect(() => cloudSync.start(), []);
+  useEffect(() => {
+    const stopCloudSync = cloudSync.start();
+    const stopBilling = billing.start();
+    return () => { stopBilling(); stopCloudSync(); };
+  }, []);
   useEffect(() => {
     const warn = () => {
       if (progressWarning.current) return;
@@ -245,6 +254,15 @@ export default function App({ tutorialMode = false }) {
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-mode', mode);
   }, [theme, mode]);
+
+  useEffect(() => {
+    const premiumThemeSelected = THEMES.some((item) => item.id === theme && item.premium);
+    const entitlementChecked = subscription.status !== 'unknown' && !subscription.loading;
+    if (premiumThemeSelected && !subscription.active && (hadPlusAccess.current || entitlementChecked)) {
+      settings.set({ theme: 'default' });
+    }
+    hadPlusAccess.current = subscription.active;
+  }, [subscription.active, subscription.loading, subscription.status, theme]);
 
   useEffect(
     () =>
@@ -390,6 +408,7 @@ export default function App({ tutorialMode = false }) {
                   path="/ajustes"
                   element={<Settings key={`set-${resetTick}`} tutorialPreview={tutorialPreview} />}
                 />
+                <Route path="/descargas" element={<Downloads />} />
                 <Route path="/seguimiento" element={<Tracking />} />
                 <Route path="/manga/*" element={null} />
                 <Route path="/leer/*" element={<Reader />} />

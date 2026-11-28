@@ -19,6 +19,7 @@ const STATUS_LABELS = {
   error: 'Error de sincronización',
   'needs-choice': 'Elige cómo combinar los datos',
   'age-confirmation': 'Confirmación de edad pendiente',
+  'subscription-required': 'Suscripción requerida para sincronizar',
   'signed-out': 'Sin vincular',
   unconfigured: 'Falta configurar Supabase'
 };
@@ -141,7 +142,7 @@ export default function CloudSyncPanel() {
               <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setBusy(true); void cloudSync.signOut().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
                 {t('Desconectar')}
               </Button>
-              <Button type="button" variant="outline" size="sm" disabled={busy || state.status === 'loading' || state.status === 'syncing' || (state.status === 'needs-choice' && showSyncPreview) || state.status === 'age-confirmation' || Boolean(state.restoreProgress)} onClick={() => { manualSyncRef.current = true; setShowSyncPreview(true); setFormError(''); if (state.pendingChoice) return; setBusy(true); void cloudSync.syncNow().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
+              <Button type="button" variant="outline" size="sm" disabled={busy || state.status === 'loading' || state.status === 'syncing' || state.status === 'subscription-required' || (state.status === 'needs-choice' && showSyncPreview) || state.status === 'age-confirmation' || Boolean(state.restoreProgress)} onClick={() => { manualSyncRef.current = true; setShowSyncPreview(true); setFormError(''); if (state.pendingChoice) return; setBusy(true); void cloudSync.syncNow().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
                 {t('Sincronizar ahora')}
               </Button>
             </div>
@@ -188,7 +189,9 @@ export default function CloudSyncPanel() {
 
           {(state.warning || state.error) && (
             <p className={cn('rounded-lg border p-3 text-sm', state.error ? 'border-destructive/40 text-destructive' : 'border-border text-muted-foreground')} role={state.error ? 'alert' : 'status'}>
-              {state.error || state.warning}
+              {state.error?.includes('cytlex_has_active_subscription') && state.error?.includes('schema cache')
+                ? t('Supabase aún no reconoce la función de suscripciones. Aplica la migración 202611280002_subscription_entitlements.sql; si ya la ejecutaste, recarga el esquema de PostgREST.')
+                : state.error || state.warning}
             </p>
           )}
 

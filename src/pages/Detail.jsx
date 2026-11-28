@@ -1,7 +1,7 @@
 import { MigrationSources } from '../components/MigrationSources.jsx';
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Play, Star, ChevronDown, ChevronsDown, ChevronsUp, ArrowUp, ArrowDown, AlertTriangle, BookOpen, Check, CheckCheck, Puzzle, Link2, ArrowRightLeft, Crosshair, RefreshCw } from 'lucide-react';
+import { ChevronLeft, Play, Star, ChevronDown, ChevronsDown, ChevronsUp, ArrowUp, ArrowDown, AlertTriangle, BookOpen, Check, CheckCheck, Download, Loader2, Puzzle, Link2, ArrowRightLeft, Crosshair, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { isMangaCover, lib, mangaSourceUrl, storedCoverThumbnail } from '../lib/library.js';
 import { progress } from '../lib/progress.js';
@@ -33,6 +33,9 @@ import { tracking } from '../lib/tracking.js';
 import { browserImageUrl, sourceErrorMessage } from '../lib/browserHttp.js';
 import Catalog from './Catalog.jsx';
 import { useI18n } from '../lib/i18n.js';
+import { offlineDownloadQueue } from '../lib/offlineDownloadQueue.js';
+import { deleteOfflineChapter, listOfflineChapters, OFFLINE_CHAPTERS_CHANGE_EVENT, offlineChapterKey } from '../lib/offlineChapters.js';
+import { billing } from '../lib/billing.js';
 
 const SYNOPSIS_CONTROL_SIZE = 24;
 const SYNOPSIS_CONTROL_GAP = 4;
@@ -374,6 +377,11 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const [highlightedChapter, setHighlightedChapter] = useState('');
   const chapterRefs = useRef(new Map());
   const chapterRows = useRef(new Map());
+  const [offlineChapterKeys, setOfflineChapterKeys] = useState(() => new Set());
+  const [offlineChaptersLoaded, setOfflineChaptersLoaded] = useState(false);
+  const downloadQueueState = useSyncExternalStore(offlineDownloadQueue.subscribe, offlineDownloadQueue.getState, offlineDownloadQueue.getState);
+  const subscriptionState = useSyncExternalStore(billing.subscribe, billing.getState, billing.getState);
+  const [batchDownloadBusy, setBatchDownloadBusy] = useState(false);
   const chapterHighlightTimer = useRef(null);
   const chapterScrollFrame = useRef(null);
   const chapterScrollCleanup = useRef(null);
@@ -387,6 +395,24 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const [comickOpen, setComickOpen] = useState(false);
   const [anilistCover, setAnilistCover] = useState(() => !!settings.get().anilistCover);
   const [comickCover, setComickCover] = useState(() => !!settings.get().comickCover);
+
+  useEffect(() => {
+    let active = true;
+    const refreshOfflineChapters = () => {
+      listOfflineChapters().then((items) => {
+        if (active) {
+          setOfflineChapterKeys(new Set(items.map((item) => item.key)));
+          setOfflineChaptersLoaded(true);
+        }
+      }).catch(() => {});
+    };
+    refreshOfflineChapters();
+    window.addEventListener(OFFLINE_CHAPTERS_CHANGE_EVENT, refreshOfflineChapters);
+    return () => {
+      active = false;
+      window.removeEventListener(OFFLINE_CHAPTERS_CHANGE_EVENT, refreshOfflineChapters);
+    };
+  }, []);
 
   const applyTrackingServices = useCallback((services) => {
     setTrackingServices(services);
@@ -1207,6 +1233,84 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     });
   }, [asc, chapterSort, chaptersOldestFirst, d?.chapters, selectedGroup]);
 
+  const handleChapterDownload = useCallback(async (event, chapter) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const key = offlineChapterKey(sourceId, chapter.url);
+    const queued = offlineDownloadQueue.getTask(key);
+    if (queued?.status === 'queued' || queued?.status === 'downloading') {
+      offlineDownloadQueue.cancel(key);
+      return;
+    }
+    if (queued?.status === 'failed' || queued?.status === 'cancelled') {
+      offlineDownloadQueue.retry(key);
+      return;
+    }
+    const savedLocally = offlineChapterKeys.has(key)
+      || (!offlineChaptersLoaded && queued?.status === 'completed');
+    if (queued?.status === 'completed' && offlineChaptersLoaded && !offlineChapterKeys.has(key)) {
+      offlineDownloadQueue.remove(key);
+    }
+    if (savedLocally) {
+      try {
+        await deleteOfflineChapter(key);
+        offlineDownloadQueue.remove(key);
+        setOfflineChapterKeys((keys) => {
+          const next = new Set(keys);
+          next.delete(key);
+          return next;
+        });
+        toast({ title: t('Descarga eliminada'), variant: 'success', duration: 2200 });
+      } catch (error) {
+        toast({ title: t('No se pudo eliminar la descarga'), description: error?.message, variant: 'error' });
+      }
+      return;
+    }
+    try {
+      const result = await offlineDownloadQueue.enqueue({
+        sourceId,
+        sourceName: sourceName || sourceId,
+        chapterUrl: chapter.url,
+        chapterTitle: chapter.title,
+        mangaUrl,
+        mangaTitle: d?.title || previewTitle || savedManga?.title || t('Manga'),
+      });
+      if (result.saved) setOfflineChapterKeys((keys) => new Set(keys).add(key));
+    } catch (error) {
+      toast({ title: t('No se pudo guardar el capítulo'), description: error?.message, variant: 'error' });
+    }
+  }, [d?.title, mangaUrl, offlineChapterKeys, offlineChaptersLoaded, previewTitle, savedManga?.title, sourceId, sourceName, t, toast]);
+
+  const handleBatchDownload = useCallback(async () => {
+    if (!subscriptionState.active) {
+      navigate('/ajustes?section=cuenta');
+      return;
+    }
+    const mangaChapters = (d?.chapters || []).filter((chapter) => chapter.url);
+    if (!mangaChapters.length) return;
+    setBatchDownloadBusy(true);
+    try {
+      const result = await offlineDownloadQueue.enqueueMany(mangaChapters.map((chapter) => ({
+        sourceId,
+        sourceName: sourceName || sourceId,
+        chapterUrl: chapter.url,
+        chapterTitle: chapter.title,
+        mangaUrl,
+        mangaTitle: d?.title || previewTitle || savedManga?.title || t('Manga'),
+      })));
+      toast({
+        title: result.queued
+          ? t('{count} capítulos añadidos a Descargas', { count: result.queued })
+          : t('Todos los capítulos ya están descargados o en la cola.'),
+        variant: 'success',
+      });
+    } catch (error) {
+      toast({ title: t('No se pudieron añadir los capítulos a Descargas'), description: error.message, variant: 'error' });
+    } finally {
+      setBatchDownloadBusy(false);
+    }
+  }, [d?.chapters, d?.title, mangaUrl, navigate, previewTitle, savedManga?.title, sourceId, sourceName, subscriptionState.active, t, toast]);
+
   const chapterList = useMemo(() => (
       <div
         className={cn('chapter-list', chaptersPerRow > 1 ? 'grid gap-2 max-md:flex max-md:flex-col' : 'flex flex-col gap-2', chaptersPerRow === 3 && 'chapter-grid-three')}
@@ -1216,8 +1320,17 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
           const cap = progress.get(c.url, sourceId);
           const read = !!cap?.read;
           const inCourse = !read && cap && Number.isInteger(cap?.page) && cap.page > 0;
+          const offlineKey = offlineChapterKey(sourceId, c.url);
+          const downloadTask = offlineDownloadQueue.getTask(offlineKey);
+          const locallySaved = offlineChapterKeys.has(offlineKey)
+            || (!offlineChaptersLoaded && downloadTask?.status === 'completed');
+          const downloadBusy = downloadTask?.status === 'queued' || downloadTask?.status === 'downloading';
+          const downloadTitle = locallySaved ? t('Eliminar descarga local')
+            : downloadBusy ? t('Cancelar descarga')
+              : downloadTask?.status === 'failed' || downloadTask?.status === 'cancelled' ? t('Reintentar descarga') : t('Descargar capítulo');
           const rowKey = JSON.stringify([read, cap?.page, cap?.total, highlightedChapter === c.url,
-            scale, sourceId, mangaUrl, fromParam, readerBackParam]);
+            locallySaved, downloadTask?.status, downloadTask?.percent, scale, sourceId, sourceName, mangaUrl,
+            d?.title, previewTitle, savedManga?.title, language, fromParam, readerBackParam]);
           const cachedRow = chapterRows.current.get(c.url);
           if (cachedRow?.chapter === c && cachedRow.key === rowKey) return cachedRow.element;
           const element = (
@@ -1258,7 +1371,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
                     : ''}
                 </span>
               </span>
-              <span className="shrink-0 grid grid-cols-[auto_auto] items-center gap-0.5">
+              <span className="shrink-0 grid grid-cols-[auto_auto_auto] items-center gap-0.5">
                 <span className="relative">
                   <button
                     type="button"
@@ -1305,6 +1418,19 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
                     <CheckCheck className="w-4 h-4" />
                   </span>
                 )}
+                <button
+                  type="button"
+                  title={downloadTitle}
+                  aria-label={t('{action}: {title}', { action: downloadTitle, title: c.title })}
+                  aria-pressed={locallySaved}
+                  disabled={!locallySaved && (!extensions.isInstalled(sourceId) || adultExtensionDisabled)}
+                  className={cn('flex size-8 shrink-0 items-center justify-center text-muted-foreground/80 group-hover:text-foreground opacity-60 group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-25 max-md:size-11 max-md:opacity-100', CHAPTER_ACTION_HOVER, locallySaved && 'text-primary opacity-100')}
+                  onClick={(event) => void handleChapterDownload(event, c)}
+                >
+                  {downloadBusy && downloadTask?.status === 'downloading'
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : locallySaved ? <Check className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+                </button>
               </span>
             </Link>
           );
@@ -1312,7 +1438,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
           return element;
         })}
       </div>
-  ), [chapters, renderedChapterCount, chaptersPerRow, highlightedChapter, scale, sourceId, mangaUrl, fromParam, readerBackParam, progressTick, progressRevision]);
+  ), [chapters, renderedChapterCount, chaptersPerRow, highlightedChapter, scale, sourceId, mangaUrl, fromParam, readerBackParam, progressTick, progressRevision, offlineChapterKeys, offlineChaptersLoaded, downloadQueueState, handleChapterDownload, adultExtensionDisabled, t]);
 
   if (migrationSearchMode)
     return (
@@ -2026,6 +2152,18 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
               style={{ width: `min(100%, ${px(200, scale, 160)})`, maxWidth: '100%' }}
             />
           )}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={batchDownloadBusy || !d?.chapters?.length}
+            title={subscriptionState.active ? t('Añadir todos los capítulos a Descargas') : t('Disponible con Cytlex Plus')}
+            onClick={() => void handleBatchDownload()}
+            style={{ height: px(32, scale, 27), fontSize: fontPx(13, scale, 11), paddingLeft: px(10, scale, 8), paddingRight: px(10, scale, 8) }}
+          >
+            {batchDownloadBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+            {subscriptionState.active ? t('Descargar todos') : t('Descargar todos · Plus')}
+          </Button>
         </div>
       </div>}
 

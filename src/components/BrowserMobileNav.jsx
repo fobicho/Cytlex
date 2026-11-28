@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
-import { BookOpen, Compass, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpen, Compass, Download, Settings as SettingsIcon } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { useI18n } from '../lib/i18n.js';
 import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, MANGA_CATALOG_HOME_EVENT, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
@@ -12,6 +12,7 @@ const RESET_PAGE_EVENT = 'cytlex:reset-page';
 const items = [
   { to: '/biblioteca', label: 'Biblioteca', icon: BookOpen },
   { to: '/explorar', label: 'Explorar', icon: Compass },
+  { to: '/descargas', label: 'Descargas', icon: Download },
   { to: '/ajustes', label: 'Ajustes', icon: SettingsIcon }
 ];
 const ICON_EASE = [0.23, 1, 0.32, 1];
@@ -52,6 +53,19 @@ function AnimatedNavIcon({ to, Icon, animate }) {
     );
   }
 
+  if (to === '/descargas') {
+    return (
+      <motion.span
+        initial={animate ? { y: -2, opacity: 0.7 } : false}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.22, ease: ICON_EASE }}
+        className="grid h-full w-full place-items-center"
+      >
+        <Icon className={cn('browser-mobile-nav__glyph', animate && 'is-entering')} />
+      </motion.span>
+    );
+  }
+
   return (
     <motion.span
       initial={animate ? { transform: 'rotate(-90deg)' } : false}
@@ -68,6 +82,7 @@ function activeSection(location) {
   if (location.pathname === '/biblioteca') return '/biblioteca';
   if (location.pathname === '/explorar' || location.pathname === '/resultados') return '/explorar';
   if (location.pathname === '/ajustes') return '/ajustes';
+  if (location.pathname === '/descargas') return '/descargas';
   if (location.pathname.startsWith('/manga')) {
     const from = new URLSearchParams(location.search).get('from');
     if (from === 'biblioteca') return '/biblioteca';

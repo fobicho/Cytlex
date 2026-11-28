@@ -462,6 +462,82 @@
     --warning: 38 78% 50%;
   }
 
+  [data-theme='matrix'] {
+    --background: 150 35% 5%;
+    --foreground: 135 25% 92%;
+    --card: 150 30% 8%;
+    --card-foreground: 135 25% 92%;
+    --popover: 150 30% 8%;
+    --popover-foreground: 135 25% 92%;
+    --primary: 140 100% 45%;
+    --primary-foreground: 145 70% 6%;
+    --secondary: 150 25% 14%;
+    --secondary-foreground: 135 25% 92%;
+    --muted: 150 25% 14%;
+    --muted-foreground: 140 18% 62%;
+    --accent: 150 25% 14%;
+    --accent-foreground: 135 25% 92%;
+    --destructive: 0 55% 55%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 145 28% 20%;
+    --input: 145 28% 20%;
+    --ring: 140 100% 45%;
+
+    --sidebar-background: 150 35% 5%;
+    --sidebar-foreground: 140 18% 62%;
+    --sidebar-accent: 150 25% 14%;
+    --sidebar-accent-foreground: 135 25% 92%;
+    --sidebar-border: 145 28% 20%;
+    --sidebar-ring: 140 100% 45%;
+
+    --chart-1: 140 100% 45%;
+    --chart-2: 155 65% 42%;
+    --chart-3: 95 70% 52%;
+    --chart-4: 180 55% 45%;
+    --chart-5: 125 35% 72%;
+
+    --success: 140 100% 45%;
+    --warning: 38 85% 55%;
+  }
+
+  [data-theme='matrix'][data-mode='light'] {
+    --background: 130 24% 96%;
+    --foreground: 145 35% 14%;
+    --card: 130 30% 99%;
+    --card-foreground: 145 35% 14%;
+    --popover: 130 30% 99%;
+    --popover-foreground: 145 35% 14%;
+    --primary: 140 90% 30%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 135 24% 89%;
+    --secondary-foreground: 145 35% 16%;
+    --muted: 135 24% 91%;
+    --muted-foreground: 145 18% 38%;
+    --accent: 135 24% 89%;
+    --accent-foreground: 145 35% 16%;
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 140 20% 82%;
+    --input: 140 20% 82%;
+    --ring: 140 90% 30%;
+
+    --sidebar-background: 130 24% 94%;
+    --sidebar-foreground: 145 18% 38%;
+    --sidebar-accent: 135 24% 88%;
+    --sidebar-accent-foreground: 145 35% 16%;
+    --sidebar-border: 140 20% 82%;
+    --sidebar-ring: 140 90% 30%;
+
+    --chart-1: 140 90% 30%;
+    --chart-2: 155 55% 38%;
+    --chart-3: 95 65% 38%;
+    --chart-4: 180 48% 36%;
+    --chart-5: 125 32% 48%;
+
+    --success: 140 90% 30%;
+    --warning: 38 78% 48%;
+  }
+
   [data-theme='monocromatico'] {
     --background: 0 0% 8%;
     --foreground: 0 0% 94%;
@@ -973,7 +1049,7 @@ img.manga-cover-corners {
   z-index: 50;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   min-height: calc(56px + env(safe-area-inset-bottom));
   padding: 2px var(--nav-padding-x) calc(2px + env(safe-area-inset-bottom));
   border-top: 1px solid hsl(var(--border));
@@ -1034,7 +1110,7 @@ img.manga-cover-corners {
   position: absolute;
   bottom: calc(5px + env(safe-area-inset-bottom));
   left: var(--nav-padding-x);
-  width: calc((100% - 2 * var(--nav-padding-x)) / 3);
+  width: calc((100% - 2 * var(--nav-padding-x)) / 4);
   pointer-events: none;
 }
 
