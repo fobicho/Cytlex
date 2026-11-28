@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UsersRound } from 'lucide-react';
 import { RESET_PAGE_EVENT } from '../App.jsx';
 import { cn } from '../lib/utils.js';
 import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
 import { settings, SIDEBAR_WIDTH } from '../lib/settings.js';
 import { useI18n } from '../lib/i18n.js';
+import { cloudSync } from '../lib/cloudSync.js';
 import { useScale, px, fontPx } from '../lib/useScale.js';
 import CytlexLogoMark from './CytlexLogoMark.jsx';
 
@@ -91,6 +92,12 @@ function routeSection(location) {
 export default function Sidebar({ tutorialNavOnly = false }) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(settings.get().sidebarCollapsed);
+  const activeUsersCount = useSyncExternalStore(
+    cloudSync.subscribe,
+    () => cloudSync.getState().activeUsersCount,
+    () => null
+  );
+  const activeUsersStatus = activeUsersCount === 1 ? t('conectado') : t('conectados');
   const location = useLocation();
   const navigate = useNavigate();
   const scale = useScale(SIDEBAR_SCALE_MIN);
@@ -279,14 +286,27 @@ export default function Sidebar({ tutorialNavOnly = false }) {
           );
         })}
 
-        <div
-          inert={tutorialNavOnly}
-          className="shrink-0"
-          style={{
-            marginTop: 'auto',
-            padding: '0px'
-          }}
-        >
+        <div className="mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
+          {activeUsersCount !== null && (
+            <div
+              title={`${activeUsersCount} ${activeUsersStatus}`}
+              className="flex min-w-0 items-center text-muted-foreground"
+              style={{
+                justifyContent: collapsed ? 'center' : 'flex-start',
+                gap: `${Math.max(4, Math.round(7 * scale))}px`,
+                paddingLeft: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
+                paddingRight: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
+                minHeight: `${Math.max(28, Math.round(32 * scale))}px`,
+                fontSize: fontPx(12, scale, 10)
+              }}
+            >
+              <UsersRound aria-hidden="true" className="shrink-0" style={{ width: `${Math.max(14, Math.round(16 * scale))}px`, height: `${Math.max(14, Math.round(16 * scale))}px` }} />
+              {collapsed && <span className="sr-only">{activeUsersCount} {activeUsersStatus}</span>}
+              <span aria-hidden={collapsed} className="shrink-0 font-medium tabular-nums">{activeUsersCount}</span>
+              {!collapsed && <span className="min-w-0 truncate">{activeUsersStatus}</span>}
+            </div>
+          )}
+          <div inert={tutorialNavOnly} className="shrink-0" style={{ padding: '0px' }}>
           <button
             type="button"
             onClick={() => {
@@ -348,6 +368,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
               <ActiveRouteLabel label={supportLabel} active={!collapsed} centered />
             </span>
           </button>
+          </div>
         </div>
       </nav>
 

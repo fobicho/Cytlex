@@ -16,6 +16,7 @@ const TABLE = 'cytlex_sync_state';
 const ACCOUNT_KEY = 'cytlex:cloud-sync-account:v1';
 const BACKUP_PENDING_KEY = 'cytlex:cloud-sync-backup-pending:v1';
 const TOMBSTONES_KEY = 'cytlex:cloud-sync-tombstones:v1';
+const ACTIVE_USERS_TOPIC = 'cytlex:active-users';
 const DEFAULT_REPOSITORY = 'https://fobicho.github.io/Cytlex/index.json';
 const SYNCED_SETTINGS = ['theme', 'mode', 'language', 'readerMode', 'readerZoom', 'readerDoublePage', 'libraryView', 'coverSize', 'libraryShowUnread', 'hideSavedManga', 'chaptersPerRow', 'sidebarCollapsed', 'extIndexUrl', 'anilistSynopsisLang', 'anilistCover', 'comickCover', 'performanceMode'];
 const SETTINGS_LABELS = { theme: 'Tema', mode: 'Modo', language: 'Idioma', readerMode: 'Modo de lectura', readerZoom: 'Zoom del lector', readerDoublePage: 'Página doble', libraryView: 'Vista de biblioteca', coverSize: 'Tamaño de portadas', libraryShowUnread: 'Mostrar capítulos sin leer', hideSavedManga: 'Ocultar mangas guardados', chaptersPerRow: 'Capítulos por fila', sidebarCollapsed: 'Barra lateral', extIndexUrl: 'Repositorio de extensiones', anilistSynopsisLang: 'Idioma de sinopsis', anilistCover: 'Portada de AniList', comickCover: 'Portada de Comick', performanceMode: 'Modo rendimiento' };
@@ -41,10 +42,14 @@ let state = {
   localChanges: [],
   ageConfirmation: null,
   warning: '',
-  restoreProgress: null
+  restoreProgress: null,
+  activeUsersCount: null
 };
 let started = false;
 let stopAuth = null;
+let activeUsersChannel = null;
+let activeUsersGeneration = 0;
+let activeUsersUserId = '';
 let activeUserId = '';
 let initializingUserId = '';
 let revision = 0;
@@ -67,6 +72,51 @@ const updateState = (patch) => {
   state = { ...state, ...patch };
   emit();
 };
+
+async function activeUsersPresenceKey(userId) {
+  try {
+    const bytes = new TextEncoder().encode(`cytlex:active-user:${userId}`);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return userId;
+  }
+}
+
+async function joinActiveUsersChannel(userId = '') {
+  const generation = ++activeUsersGeneration;
+  const previousChannel = activeUsersChannel;
+  activeUsersChannel = null;
+  activeUsersUserId = userId;
+  updateState({ activeUsersCount: null });
+  if (previousChannel) await client.removeChannel(previousChannel);
+  if (!started || generation !== activeUsersGeneration) return;
+
+  const config = { private: true };
+  if (userId) config.presence = { key: await activeUsersPresenceKey(userId) };
+  if (!started || generation !== activeUsersGeneration) return;
+
+  const channel = client.channel(ACTIVE_USERS_TOPIC, { config });
+  activeUsersChannel = channel;
+  const syncCount = () => {
+    if (generation !== activeUsersGeneration) return;
+    updateState({ activeUsersCount: Object.keys(channel.presenceState()).length });
+  };
+
+  channel
+    .on('presence', { event: 'sync' }, syncCount)
+    .subscribe(async (status) => {
+      if (generation !== activeUsersGeneration) return;
+      if (status === 'SUBSCRIBED') {
+        syncCount();
+        if (userId) {
+          try { await channel.track({}); } catch {}
+        }
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        updateState({ activeUsersCount: null });
+      }
+    });
+}
 
 function readJson(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -694,9 +744,11 @@ export const cloudSync = {
     window.addEventListener(CLOUD_SYNC_LOCAL_CHANGE_EVENT, onLocalChange);
     window.addEventListener('cytlex:settings', onLocalChange);
     window.addEventListener('storage', onStorageChange);
+    void joinActiveUsersChannel();
     const auth = client.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
         const user = session.user;
+        if (activeUsersUserId !== user.id) void joinActiveUsersChannel(user.id);
         const isNewUser = user.id !== activeUserId;
         if (isNewUser) {
           activeUserId = user.id;
@@ -709,6 +761,7 @@ export const cloudSync = {
         updateState({ email: session.user.email || '', status: 'loading', error: '' });
         window.setTimeout(() => { void initializeUser(user); }, 0);
       } else if (event === 'SIGNED_OUT') {
+        if (activeUsersUserId) void joinActiveUsersChannel();
         if (localChangeSyncTimer) window.clearTimeout(localChangeSyncTimer);
         localChangeSyncTimer = null;
         localChangeSyncDelay = 0;
@@ -731,6 +784,12 @@ export const cloudSync = {
       window.removeEventListener('storage', onStorageChange);
       stopAuth?.();
       stopAuth = null;
+      activeUsersGeneration += 1;
+      const channel = activeUsersChannel;
+      activeUsersChannel = null;
+      activeUsersUserId = '';
+      updateState({ activeUsersCount: null });
+      if (channel) void client.removeChannel(channel);
       started = false;
     };
   },

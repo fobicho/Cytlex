@@ -652,7 +652,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const isBrowserApp = typeof window !== 'undefined' && !window.cytlex;
   const tutorialImportRunning = Boolean(tutorialImportControls && (backupBusy || mihonBusy));
   const settingsContentPadding = px(16, scale, 12);
-  const trackingScrollbarCompensation = section === 'seguimiento' && trackingListProvider ? 4 : 0;
+  const settingsScrollbarCompensation = section === 'cuenta' || (section === 'seguimiento' && trackingListProvider) ? 4 : 0;
 
   useLayoutEffect(() => {
     onTutorialImportBusyChange?.(tutorialImportRunning);
@@ -2567,14 +2567,14 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       <div
         key={section}
         className={cn('settings-section-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain', tutorialImportControls && 'hidden')}
-        style={section === 'seguimiento' && trackingListProvider ? { scrollbarGutter: 'stable' } : undefined}
+        style={settingsScrollbarCompensation ? { scrollbarGutter: 'stable' } : undefined}
         onScroll={handleSectionScroll}
       >
         <div
           className="min-w-0"
           style={{
             padding: settingsContentPadding,
-            paddingRight: Math.max(0, settingsContentPadding - trackingScrollbarCompensation),
+            paddingRight: Math.max(0, settingsContentPadding - settingsScrollbarCompensation),
             paddingTop: px(12, scale, 10),
             paddingBottom: px(12, scale, 10)
           }}
