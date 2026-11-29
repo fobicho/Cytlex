@@ -47,8 +47,51 @@ async function request(path, method = 'GET', body) {
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'No se pudo conectar con la facturación.');
+  if (!response.ok) {
+    const error = new Error(result.error || 'No se pudo conectar con la facturación.');
+    error.status = response.status;
+    throw error;
+  }
   return result;
+}
+
+const BILLING_ERRORS = new Set([
+  'Inicia sesión para administrar tu suscripción.',
+  'No se pudo conectar con la facturación.',
+  'La facturación todavía no está configurada.',
+  'Inicia sesión para suscribirte.',
+  'El plan seleccionado no es válido.',
+  'No se pudo consultar la suscripción.',
+  'No se pudo guardar el estado de la suscripción.',
+  'La suscripción no corresponde a esta cuenta.',
+  'La suscripción cambió mientras se procesaba. Actualiza su estado e inténtalo de nuevo.',
+  'Mercado Pago autorizó la suscripción; Cytlex está esperando la confirmación del primer pago.',
+  'Tu suscripción ya está activa.',
+  'Mercado Pago no devolvió el enlace de pago.',
+  'No hay una suscripción para cancelar.',
+  'Mercado Pago no pudo procesar la solicitud.',
+]);
+
+export function getBillingErrorMessage(error, t) {
+  const message = String(error?.message || '');
+  const normalized = message.toLowerCase();
+  let friendlyMessage;
+
+  if (error?.status === 429 || normalized.includes('local_rate_limited') || normalized.includes('rate limit')) {
+    friendlyMessage = 'Mercado Pago está recibiendo muchas solicitudes. Espera un momento y vuelve a intentarlo.';
+  } else if (normalized.includes('both payer and collector must be real or test users')) {
+    friendlyMessage = 'No se pudieron validar las cuentas de pago. Comprueba que las cuentas de prueba sean del mismo país e inténtalo de nuevo.';
+  } else if (normalized.includes('payer is associated with a different site')) {
+    friendlyMessage = 'Mercado Pago no pudo usar esta cuenta para el país de la compra. Comprueba que corresponda a Chile e inténtalo de nuevo.';
+  } else if (normalized.includes('invalid preapproval status param')) {
+    friendlyMessage = 'No se pudo actualizar el estado de la suscripción. Actualiza el estado e inténtalo de nuevo.';
+  } else if (BILLING_ERRORS.has(message)) {
+    friendlyMessage = message;
+  } else {
+    friendlyMessage = 'No se pudo completar la operación de pago. Inténtalo de nuevo más tarde.';
+  }
+
+  return t(friendlyMessage);
 }
 
 async function refresh() {

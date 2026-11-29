@@ -248,9 +248,14 @@ async function checkout(request, env) {
         if (previous.status !== 'pending') return json({ error: 'Tu suscripción ya está activa.' }, 409);
       }
       if (previous.status === 'pending') {
-        await mercadoPago(`/preapproval/${encodeURIComponent(previous.provider_subscription_id)}`, env, {
-          method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
-        });
+        try {
+          await mercadoPago(`/preapproval/${encodeURIComponent(previous.provider_subscription_id)}`, env, {
+            method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+          });
+        } catch (error) {
+          const latest = await mercadoPago(`/preapproval/${encodeURIComponent(previous.provider_subscription_id)}`, env);
+          if (latest.external_reference !== user.id || !['canceled', 'cancelled'].includes(String(latest.status || '').toLowerCase())) throw error;
+        }
       }
     } catch (error) {
       return json({ error: error.message }, 502);
@@ -336,9 +341,11 @@ async function cancel(request, env) {
     if (!current?.provider_subscription_id) return json({ error: 'No hay una suscripción para cancelar.' }, 404);
     const existing = await mercadoPago(`/preapproval/${encodeURIComponent(current.provider_subscription_id)}`, env);
     if (existing.external_reference !== user.id) return json({ error: 'La suscripción no corresponde a esta cuenta.' }, 403);
-    const updated = await mercadoPago(`/preapproval/${encodeURIComponent(current.provider_subscription_id)}`, env, {
-      method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
-    });
+    const updated = ['canceled', 'cancelled'].includes(String(existing.status || '').toLowerCase())
+      ? existing
+      : await mercadoPago(`/preapproval/${encodeURIComponent(current.provider_subscription_id)}`, env, {
+        method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+      });
     const row = await savePreapproval(updated, user.id, env);
     if (!row) return json({ error: 'La suscripción cambió mientras se procesaba. Actualiza su estado e inténtalo de nuevo.' }, 409);
     return json({ active: hasAccess(row), plan: row.plan_code, status: row.status, nextPaymentAt: row.next_payment_at, paidThroughAt: row.paid_through_at });

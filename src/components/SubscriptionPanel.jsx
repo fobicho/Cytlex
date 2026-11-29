@@ -3,7 +3,7 @@ import { Check, Loader2, RefreshCw, X } from 'lucide-react';
 import { Button } from './ui/button.jsx';
 import { Dialog } from './ui/dialog.jsx';
 import { useToast } from './Toast.jsx';
-import { billing } from '../lib/billing.js';
+import { billing, getBillingErrorMessage } from '../lib/billing.js';
 import { cloudSync } from '../lib/cloudSync.js';
 import { useI18n } from '../lib/i18n.js';
 
@@ -44,7 +44,7 @@ export default function SubscriptionPanel({ onGoToAccount }) {
       if (!result.checkoutUrl) throw new Error(t('Mercado Pago no devolvió un enlace de pago.'));
       window.location.assign(result.checkoutUrl);
     } catch (error) {
-      toast({ title: t('No se pudo iniciar el pago'), description: error.message, variant: 'error' });
+      toast({ title: t('No se pudo iniciar el pago'), description: getBillingErrorMessage(error, t), variant: 'error' });
     } finally {
       setBusyPlan('');
     }
@@ -57,7 +57,7 @@ export default function SubscriptionPanel({ onGoToAccount }) {
       setCancelOpen(false);
       toast({ title: t('Suscripción actualizada'), variant: 'success' });
     } catch (error) {
-      toast({ title: t('No se pudo cancelar la suscripción'), description: error.message, variant: 'error' });
+      toast({ title: t('No se pudo cancelar la suscripción'), description: getBillingErrorMessage(error, t), variant: 'error' });
     } finally {
       setBusyPlan('');
     }
@@ -172,7 +172,7 @@ export default function SubscriptionPanel({ onGoToAccount }) {
           </>
         )}
 
-        {subscription.error && <p className="plus-error" role="alert">{subscription.error}</p>}
+        {subscription.error && <p className="plus-error" role="alert">{getBillingErrorMessage({ message: subscription.error }, t)}</p>}
       </section>
 
       <section className="plus-comparison" aria-labelledby="subscription-comparison-title">
