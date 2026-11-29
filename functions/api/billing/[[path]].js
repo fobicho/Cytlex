@@ -18,9 +18,13 @@ function json(body, status = 200, headers = {}) {
   });
 }
 
+function missingConfiguration(env) {
+  return ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET']
+    .filter((name) => !String(env[name] || '').trim());
+}
+
 function isConfigured(env) {
-  return Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY && env.SUPABASE_SERVICE_ROLE_KEY
-    && env.MP_ACCESS_TOKEN && env.MP_WEBHOOK_SECRET);
+  return missingConfiguration(env).length === 0;
 }
 
 function corsHeaders(request, env) {
@@ -284,7 +288,8 @@ async function checkout(request, env) {
 }
 
 async function status(request, env) {
-  if (!isConfigured(env)) return json({ available: false, active: false });
+  const missing = missingConfiguration(env);
+  if (missing.length) return json({ available: false, active: false, missing });
   const user = await authenticatedUser(request, env);
   if (!user) return json({ error: 'Inicia sesión para consultar la suscripción.' }, 401);
   try {
