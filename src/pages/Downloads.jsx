@@ -1,8 +1,10 @@
 import { useEffect, useSyncExternalStore, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Check, Database, Download, Loader2, RotateCw, Trash2, X } from 'lucide-react';
 import { Button } from '../components/ui/button.jsx';
+import { Dropdown } from '../components/ui/dropdown.jsx';
 import { EmptyState } from '../components/ui/empty-state.jsx';
+import SubrouteTabLabel from '../components/SubrouteTabLabel.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { useI18n } from '../lib/i18n.js';
 import { offlineDownloadQueue } from '../lib/offlineDownloadQueue.js';
@@ -27,13 +29,20 @@ function queueStatus(item, t) {
 export default function Downloads() {
   const { language, t } = useI18n();
   const scale = useScale();
+  const isBrowserApp = typeof window !== 'undefined' && !window.cytlex;
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { toast } = useToast();
   const queueState = useSyncExternalStore(offlineDownloadQueue.subscribe, offlineDownloadQueue.getState, offlineDownloadQueue.getState);
   const subscriptionState = useSyncExternalStore(billing.subscribe, billing.getState, billing.getState);
   const [chapters, setChapters] = useState([]);
   const [storage, setStorage] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [downloadConcurrency, setDownloadConcurrency] = useState(() => billing.getDownloadConcurrency());
+
+  useEffect(() => {
+    if (subscriptionState.active) setDownloadConcurrency(billing.getDownloadConcurrency());
+  }, [subscriptionState.active]);
 
   useEffect(() => {
     let active = true;
@@ -61,6 +70,7 @@ export default function Downloads() {
   const activeCount = queue.filter((item) => item.status === 'queued' || item.status === 'downloading').length;
   const finishedTaskCount = queueState.items.filter((item) => !['queued', 'downloading'].includes(item.status)).length;
   const savedBytes = chapters.reduce((total, chapter) => total + (chapter.bytes || 0), 0);
+  const activeTab = searchParams.get('tab') === 'cola' ? 'cola' : 'descargados';
 
   const removeSaved = async (chapter) => {
     try {
@@ -77,12 +87,67 @@ export default function Downloads() {
 
   return (
     <div
-      className="min-h-full py-5 md:py-6"
-      style={{
-        marginInline: 'calc(0px - var(--web-page-padding, 16px))',
-        paddingInline: px(16, scale, 12),
-      }}
+      className={isBrowserApp ? 'min-h-full flex flex-col' : 'min-h-full py-5 md:py-6'}
+      style={isBrowserApp
+        ? {
+            paddingTop: 'var(--web-page-padding, 16px)',
+            paddingLeft: px(16, scale, 12),
+            paddingRight: px(16, scale, 12),
+            paddingBottom: 0
+          }
+        : {
+            marginInline: 'calc(0px - var(--web-page-padding, 16px))',
+            paddingInline: px(16, scale, 12)
+          }}
     >
+      <div
+        className={`library-toolbar ${isBrowserApp ? '' : '-mt-5 md:-mt-6'} flex min-w-0 shrink-0 flex-col border-b border-border/70 bg-sidebar`}
+        style={{
+          marginBottom: isBrowserApp ? px(6, scale, 4) : `${Math.max(8, Math.round(12 * scale))}px`,
+          marginTop: isBrowserApp ? 'calc(-1 * var(--web-page-padding, 0px))' : undefined,
+          marginLeft: `-${px(16, scale, 12)}`,
+          marginRight: `-${px(16, scale, 12)}`
+        }}
+      >
+        <div
+          className="library-toolbar-row flex shrink-0 min-w-0 flex-nowrap items-center"
+          style={{
+            height: `calc(${px(38, scale, 34)} - 1px)`,
+            minHeight: `calc(${px(38, scale, 34)} - 1px)`,
+            maxHeight: `calc(${px(38, scale, 34)} - 1px)`,
+            boxSizing: 'border-box',
+            overflow: 'hidden',
+            paddingLeft: px(16, scale, 12),
+            paddingRight: px(16, scale, 12)
+          }}
+        >
+          <nav aria-label={t('Secciones de Descargas')} className="flex min-w-0 flex-1 items-center overflow-x-auto overscroll-x-contain whitespace-nowrap no-scrollbar" style={{ height: `calc(${px(38, scale, 34)} - 1px)`, minWidth: 0 }}>
+            <div className="flex w-max min-w-max items-center whitespace-nowrap" style={{ gap: `${Math.max(16, Math.round(24 * scale))}px`, height: '100%' }}>
+              {[
+                { id: 'descargados', label: 'Descargados' },
+                { id: 'cola', label: 'Cola de descargas' }
+              ].map((tab) => {
+                const active = activeTab === tab.id;
+                const count = tab.id === 'descargados' ? chapters.length : queue.length;
+                return (
+                  <Link
+                    key={tab.id}
+                    to={tab.id === 'cola' ? '/descargas?tab=cola' : '/descargas'}
+                    aria-current={active ? 'page' : undefined}
+                    className="group relative shrink-0 p-0 transition-colors"
+                    style={{ fontSize: fontPx(14, scale, 12), scrollMarginInline: px(16, scale, 12) }}
+                  >
+                    <SubrouteTabLabel active={active}>
+                      {t(tab.label)} <span className="ml-1 tabular-nums opacity-75">{count}</span>
+                    </SubrouteTabLabel>
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        </div>
+      </div>
+
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display font-bold tracking-tight" style={{ fontSize: fontPx(24, scale, 20) }}>{t('Descargas')}</h1>
@@ -92,17 +157,26 @@ export default function Downloads() {
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
           {subscriptionState.active && (
-            <label className="flex items-center gap-2 text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>
+            <div className="flex items-center gap-2 text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>
               <span>{t('Descargas simultáneas')}</span>
-              <select
-                aria-label={t('Descargas simultáneas')}
-                value={billing.getDownloadConcurrency()}
-                onChange={(event) => billing.setDownloadConcurrency(event.target.value)}
-                className="h-9 border border-border bg-card px-2 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                {[5, 10, 30].map((count) => <option key={count} value={count}>{count}</option>)}
-              </select>
-            </label>
+              <Dropdown
+                scale={scale}
+                className="shrink-0"
+                buttonClassName="w-auto rounded-md"
+                buttonStyle={{ width: px(68, scale, 58), height: px(36, scale, 30), paddingLeft: px(12, scale, 10), paddingRight: px(10, scale, 8) }}
+                menuClassName="rounded-md shadow-xl"
+                value={downloadConcurrency}
+                onChange={(value) => {
+                  billing.setDownloadConcurrency(value);
+                  setDownloadConcurrency(Number(value));
+                }}
+                ariaLabel="Descargas simultáneas"
+                portal
+                menuWidth
+                scrollToSelectedOnOpen={false}
+                options={[5, 10, 30].map((count) => ({ value: count, label: String(count) }))}
+              />
+            </div>
           )}
           {storage?.quota > 0 && (
             <div className="flex items-center gap-2 text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>
@@ -110,26 +184,29 @@ export default function Downloads() {
               <span>{t('Almacenamiento usado en este navegador')}: {formatBytes(storage.usage || 0, language)} / {formatBytes(storage.quota, language)}</span>
             </div>
           )}
-          {finishedTaskCount > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => offlineDownloadQueue.clearFinished()}>
-              <Trash2 className="mr-1.5 h-4 w-4" />{t('Limpiar historial de tareas')}
-            </Button>
-          )}
         </div>
       </header>
 
-      {queue.length > 0 && (
+      {activeTab === 'cola' && (
         <section className="mb-8" aria-labelledby="downloads-queue-title">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 id="downloads-queue-title" className="font-semibold" style={{ fontSize: fontPx(17, scale, 14) }}>{t('Cola de descargas')} <span className="ml-1 text-muted-foreground">{queue.length}</span></h2>
+            {finishedTaskCount > 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => offlineDownloadQueue.clearFinished()}>
+                <Trash2 className="mr-1.5 h-4 w-4" />{t('Limpiar historial de tareas')}
+              </Button>
+            )}
           </div>
-          <div className="space-y-2">
-            {queue.map((item) => {
-              const active = item.status === 'downloading';
-              const canCancel = item.status === 'queued' || active;
-              const canRetry = item.status === 'failed' || item.status === 'cancelled';
-              const percent = active ? item.percent || 0 : 0;
-              return (
+          {queue.length === 0 ? (
+            <p className="border border-dashed border-border/70 px-4 py-6 text-center text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11) }}>{t('La cola de descargas está vacía.')}</p>
+          ) : (
+            <div className="space-y-2">
+              {queue.map((item) => {
+                const active = item.status === 'downloading';
+                const canCancel = item.status === 'queued' || active;
+                const canRetry = item.status === 'failed' || item.status === 'cancelled';
+                const percent = active ? item.percent || 0 : 0;
+                return (
                 <article key={item.key} className="flex min-w-0 flex-wrap items-center gap-3 border border-border/70 bg-card p-3 sm:flex-nowrap sm:px-4">
                   <span className="grid size-9 shrink-0 place-items-center bg-secondary text-primary">
                     {active ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
@@ -159,13 +236,14 @@ export default function Downloads() {
                     {!active && !canCancel && <Button type="button" variant="ghost" size="icon" onClick={() => offlineDownloadQueue.remove(item.key)} aria-label={t('Quitar de la cola')}><Trash2 className="h-4 w-4" /></Button>}
                   </div>
                 </article>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
-      <section aria-labelledby="downloads-saved-title">
+      {activeTab === 'descargados' && <section aria-labelledby="downloads-saved-title">
         <h2 id="downloads-saved-title" className="mb-3 font-semibold" style={{ fontSize: fontPx(17, scale, 14) }}>{t('Descargados')} <span className="ml-1 text-muted-foreground">{chapters.length}</span></h2>
         {loading ? (
           <p role="status" className="border border-dashed border-border/70 px-4 py-6 text-center text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11) }}>{t('Cargando…')}</p>
@@ -196,7 +274,7 @@ export default function Downloads() {
         ) : (
           <EmptyState face="（・_・）" tone="prompt" title={t('Todavía no hay descargas.')} description={t('Descarga capítulos desde el detalle de un manga para leerlos sin conexión.')} />
         )}
-      </section>
+      </section>}
       {storage?.quota > 0 && (
         <p className="mt-4 text-right text-muted-foreground" style={{ fontSize: fontPx(11, scale, 10) }}>
           {t('Tamaño de descargas')}: {formatBytes(savedBytes, language)}

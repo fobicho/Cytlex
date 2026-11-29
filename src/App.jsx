@@ -188,6 +188,7 @@ export default function App({ tutorialMode = false }) {
   }, [isMangaPage, isMigrationSearchPage, location.pathname, location.search]);
   const isExplorePage = location.pathname === '/explorar';
   const isSettingsPage = location.pathname === '/ajustes';
+  const isDownloadsPage = location.pathname === '/descargas';
   const currentDetailOrigin = isMangaPage ? detailOrigin(location) : '';
   const detailActivityRefs = useRef(Object.fromEntries(DETAIL_ORIGINS.map((origin) => [origin, { current: false }])));
   DETAIL_ORIGINS.forEach((origin) => {
@@ -351,20 +352,21 @@ export default function App({ tutorialMode = false }) {
           <main
             ref={mainRef}
             inert={tutorialMode}
-            className={`min-h-0 min-w-0 flex-1 overflow-y-auto [overflow-anchor:none]${isMangaPage && !isMigrationSearchPage ? ' detail-main [scrollbar-gutter:stable]' : ''}${isElectronApp && isLibraryPage ? ' no-scrollbar' : ''}${isElectronApp && isMigrationSearchPage ? ' browser-main--subroutes' : ''}${isReader || isSettingsPage || isExplorePage || isLibraryPage || isMangaPage ? '' : ' [scrollbar-gutter:stable]'}${isElectronApp ? '' : ` browser-main${isReader ? ' browser-main--reader' : ''}${isSettingsPage ? ' browser-main--settings' : ''}${isExplorePage || isLibraryPage || isMigrationSearchPage ? ' browser-main--subroutes' : ''}`}`}
+            className={`min-h-0 min-w-0 flex-1 overflow-y-auto [overflow-anchor:none]${isMangaPage && !isMigrationSearchPage ? ' detail-main [scrollbar-gutter:stable]' : ''}${isElectronApp && isLibraryPage ? ' no-scrollbar' : ''}${isElectronApp && isMigrationSearchPage ? ' browser-main--subroutes' : ''}${isReader || isSettingsPage || isExplorePage || isLibraryPage || isDownloadsPage || isMangaPage ? '' : ' [scrollbar-gutter:stable]'}${isElectronApp ? '' : ` browser-main${isReader ? ' browser-main--reader' : ''}${isSettingsPage ? ' browser-main--settings' : ''}${isDownloadsPage ? ' browser-main--downloads' : ''}${isExplorePage || isLibraryPage || isMigrationSearchPage ? ' browser-main--subroutes' : ''}`}`}
             style={isReader
               ? { display: 'flex', flexDirection: 'column', overflow: 'hidden' }
               : isMigrationSearchPage
               ? { padding: 0, overflowY: 'hidden', '--web-page-padding': `${Math.max(14, Math.round(24 * scale))}px` }
               : isElectronApp
               ? { padding: `${isMangaPage || isResultsPage ? Math.max(12, Math.round(16 * scale)) : Math.max(16, Math.round(24 * scale))}px`, ...((isMangaPage || isResultsPage) ? { paddingTop: 0 } : {}), ...(isMangaPage ? { paddingRight: `${Math.max(0, Math.max(12, Math.round(16 * scale)) - detailScrollbarWidth)}px`, '--detail-right-padding': `${Math.max(0, Math.max(12, Math.round(16 * scale)) - detailScrollbarWidth)}px` } : {}) }
-              : isSettingsPage || isExplorePage || isLibraryPage
+              : isSettingsPage || isExplorePage || isLibraryPage || isDownloadsPage
                 ? {
                     padding: 0,
-                    overflowY: 'hidden',
+                    ...(isDownloadsPage ? { paddingBottom: 'var(--web-page-padding, 16px)' } : {}),
+                    ...(isDownloadsPage ? {} : { overflowY: 'hidden' }),
                     ...(isExplorePage || isLibraryPage
                       ? { '--web-page-padding': `${Math.max(14, Math.round(24 * scale))}px` }
-                      : {})
+                      : isDownloadsPage ? { '--web-page-padding': `${Math.max(14, Math.round(24 * scale))}px` } : {})
                   }
               : {
                   '--web-page-padding': `${isMangaPage || isResultsPage ? Math.max(12, Math.round(16 * scale)) : Math.max(14, Math.round(24 * scale))}px`,

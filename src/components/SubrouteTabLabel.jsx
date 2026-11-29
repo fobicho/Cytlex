@@ -27,8 +27,8 @@ export default function SubrouteTabLabel({ children, active, premium = false }) 
                   style={{
                     left: particle.left,
                     top: particle.top,
-                    width: particle.size,
-                    height: particle.size,
+                    width: '2px',
+                    height: '2px',
                     '--particle-dx': particle.dx,
                     '--particle-dy': particle.dy,
                     animationDuration: particle.duration,

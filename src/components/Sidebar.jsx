@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, ChevronsRight, Compass, Download, Settings as SettingsIcon, UsersRound } from 'lucide-react';
@@ -23,13 +23,121 @@ const SIDEBAR_GLYPHS = '彼らのすべての機器と器具はまるで命が�
 const randomSidebarGlyphs = () => Array.from({ length: 12 }, () =>
   SIDEBAR_GLYPHS[Math.floor(Math.random() * SIDEBAR_GLYPHS.length)]
 ).join('');
+const randomBinaryGlyphs = () => Array.from({ length: 28 }, () => Math.random() < 0.5 ? '0' : '1').join('');
+const MATRIX_GLYPHS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#$%&*+-=<>?{}[]/\\|~';
+const MATRIX_CODE_LANES = [4, 18, 30, 45, 59, 73, 87, 97];
+const MATRIX_CODE_STREAMS = MATRIX_CODE_LANES.map((position, index) => {
+  const depth = [0, 2, 1, 0, 2, 1, 0, 2][index];
+  const sizeRange = [[6, 8], [8, 10], [10, 13]][depth];
+  const glitchIndex = depth > 0 ? 4 + Math.floor(Math.random() * 56) : -1;
+  return {
+    left: `${position}%`,
+    duration: `${[30, 24, 18][depth] + (index % 3) * 1.5}s`,
+    delay: `${-((index * 7 + 3) % 23)}s`,
+    opacity: [0.075, 0.11, 0.16][depth],
+    glyphs: Array.from({ length: 64 }, (_, glyphIndex) => ({
+      character: MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)],
+      size: sizeRange[0] + Math.floor(Math.random() * (sizeRange[1] - sizeRange[0] + 1)),
+      opacity: Number((0.35 + Math.random() * 0.5).toFixed(2)),
+      glitch: glyphIndex === glitchIndex,
+      glitchDelay: `${-(Math.random() * 8).toFixed(2)}s`,
+      glitchDuration: `${(7 + Math.random() * 4).toFixed(2)}s`
+    }))
+  };
+});
 
-const EASE = [0.25, 0.1, 0.25, 1];
-const DURATION = 0.3;
+function MatrixCodeRain({ reducedMotion, top }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('sidebar-matrix-rain', reducedMotion && 'sidebar-matrix-rain-static')}
+      style={{ top }}
+    >
+      {MATRIX_CODE_STREAMS.map((stream, index) => (
+        <span
+          key={index}
+          className="sidebar-matrix-rain-stream"
+          style={{
+            left: stream.left,
+            opacity: stream.opacity,
+            animationDuration: stream.duration,
+            animationDelay: stream.delay
+          }}
+        >
+          {[0, 1].flatMap((copy) => stream.glyphs.map((glyph, glyphIndex) => (
+            <span key={`${copy}-${glyphIndex}`} style={{ fontSize: `${glyph.size}px`, opacity: glyph.opacity }}>
+              {glyph.glitch ? (
+                <span
+                  className={cn('sidebar-matrix-glyph-glitch', reducedMotion && 'sidebar-matrix-glyph-static')}
+                  style={{ animationDelay: glyph.glitchDelay, animationDuration: glyph.glitchDuration }}
+                >
+                  {glyph.character}
+                </span>
+              ) : glyph.character}
+            </span>
+          )))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const CONTENT_EASE = [0.23, 1, 0.32, 1];
+const SIDEBAR_TRANSITION = { type: 'spring', duration: 0.38, bounce: 0 };
 const SIDEBAR_SCALE_MIN = 0.72;
 function ActiveRouteLabel({ label, active, centered = false }) {
   const [glyphs] = useState(randomSidebarGlyphs);
-  const reduceMotion = usePerformanceMode();
+  const [binaryGlyphs] = useState(randomBinaryGlyphs);
+  const [glitchBurst, setGlitchBurst] = useState('');
+  const performanceMode = usePerformanceMode();
+  const systemReducedMotion = useReducedMotion();
+  const reduceMotion = performanceMode || systemReducedMotion;
+
+  useEffect(() => {
+    if (!active || reduceMotion) {
+      setGlitchBurst('');
+      return undefined;
+    }
+
+    let burstTimer;
+    let resetTimer;
+    let burstQueue = [];
+    let previousBurst = '';
+    let stopped = false;
+
+    const nextBurst = () => {
+      if (burstQueue.length === 0) {
+        burstQueue = ['upper', 'lower', 'center'];
+        for (let index = burstQueue.length - 1; index > 0; index -= 1) {
+          const swapIndex = Math.floor(Math.random() * (index + 1));
+          [burstQueue[index], burstQueue[swapIndex]] = [burstQueue[swapIndex], burstQueue[index]];
+        }
+        if (burstQueue[0] === previousBurst) {
+          [burstQueue[0], burstQueue[1]] = [burstQueue[1], burstQueue[0]];
+        }
+      }
+      previousBurst = burstQueue.shift();
+      return previousBurst;
+    };
+
+    const scheduleBurst = () => {
+      burstTimer = window.setTimeout(() => {
+        if (stopped) return;
+        setGlitchBurst(nextBurst());
+        resetTimer = window.setTimeout(() => {
+          setGlitchBurst('');
+          scheduleBurst();
+        }, 180);
+      }, 700 + Math.random() * 2700);
+    };
+
+    scheduleBurst();
+    return () => {
+      stopped = true;
+      window.clearTimeout(burstTimer);
+      window.clearTimeout(resetTimer);
+    };
+  }, [active, reduceMotion]);
 
   useEffect(() => {
     if (!document.getElementById('cytlex-sidebar-noto-jp')) {
@@ -42,7 +150,7 @@ function ActiveRouteLabel({ label, active, centered = false }) {
   }, []);
 
   return (
-    <span className="sidebar-active-route-label">
+    <span className={cn('sidebar-active-route-label', centered && 'justify-center')}>
       <AnimatePresence initial={false}>
         {active && (
           <motion.span
@@ -59,8 +167,11 @@ function ActiveRouteLabel({ label, active, centered = false }) {
               }
             }}
           >
-            <span className={cn('sidebar-glyph-track', reduceMotion && 'sidebar-glyph-track-static')}>
+            <span className={cn('sidebar-glyph-track sidebar-glyph-track-japanese', reduceMotion && 'sidebar-glyph-track-static')}>
               {[0, 1, 2, 3].map((copy) => <span key={copy}>{glyphs}</span>)}
+            </span>
+            <span className={cn('sidebar-glyph-track sidebar-glyph-track-binary', reduceMotion && 'sidebar-glyph-track-static')}>
+              {[0, 1, 2, 3].map((copy) => <span key={copy}>{binaryGlyphs}</span>)}
             </span>
           </motion.span>
         )}
@@ -68,9 +179,15 @@ function ActiveRouteLabel({ label, active, centered = false }) {
       {active && <span key="leading" aria-hidden="true" className="sidebar-glyph-leading" style={centered ? { flex: '1 1 0', minWidth: 0 } : undefined} />}
       <motion.span
         key="route-name"
-        layout={reduceMotion ? false : 'position'}
+        layout={reduceMotion || centered ? false : 'position'}
         transition={{ layout: { duration: 0.24, ease: [0.23, 1, 0.32, 1] } }}
-        className={cn('sidebar-active-route-name', active && 'sidebar-active-route-name-selected')}
+        className={cn(
+          'sidebar-active-route-name',
+          active && 'sidebar-active-route-name-selected',
+          active && glitchBurst && `sidebar-route-glitch-${glitchBurst}`,
+          active && reduceMotion && 'sidebar-active-route-name-static'
+        )}
+        data-label={label}
       >
         {label}
       </motion.span>
@@ -107,13 +224,18 @@ export default function Sidebar({ tutorialNavOnly = false }) {
   const location = useLocation();
   const navigate = useNavigate();
   const scale = useScale(SIDEBAR_SCALE_MIN);
-  const reduceMotion = usePerformanceMode();
+  const performanceMode = usePerformanceMode();
+  const systemReducedMotion = useReducedMotion();
+  const reduceMotion = performanceMode || systemReducedMotion;
   const navIconCenter = Math.max(6, Math.round(12 * scale))
     + Math.max(6, Math.round(8 * scale))
     + Math.max(20, Math.round(32 * scale)) / 2;
   const ribbonLogoSize = Math.max(22, Math.round(30 * scale));
   const ribbonLogoOffset = navIconCenter - ribbonLogoSize / 2;
   const headerHeight = px(38, scale, 34);
+  const sidebarTransition = reduceMotion
+    ? { duration: 0 }
+    : SIDEBAR_TRANSITION;
   const supportLabel = t('Donaciones');
   const renderLogoMark = (size) => (
     <CytlexLogoMark
@@ -149,30 +271,53 @@ export default function Sidebar({ tutorialNavOnly = false }) {
     <motion.aside
       initial={false}
       animate={{ width: Math.round((collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.default) * scale) }}
-      transition={{ duration: DURATION, ease: EASE }}
+      transition={sidebarTransition}
       className="relative z-20 h-full flex flex-col border-r border-sidebar-border/70 bg-sidebar overflow-visible"
     >
       <div className="relative flex shrink-0 items-center overflow-hidden border-b border-border/70" style={{ height: headerHeight, minHeight: headerHeight, maxHeight: headerHeight }}>
-        {collapsed ? (
-          <div className="sidebar-ribbon-brand flex shrink-0 items-center" style={{ paddingLeft: ribbonLogoOffset }}>
-            {renderLogoMark(ribbonLogoSize)}
-          </div>
-        ) : reduceMotion ? (
-          <span role="img" aria-label="Cytlex" className="flex items-center" style={{ paddingLeft: ribbonLogoOffset }}>
-            {renderBrand('static')}
-          </span>
-        ) : (
-          <div className="sidebar-ribbon-viewport" style={{ paddingLeft: ribbonLogoOffset }}>
-            <div className="sidebar-ribbon-track" role="img" aria-label="Cytlex">
-              {[0, 1].map(renderRibbonSegment)}
-            </div>
-          </div>
-        )}
+        <AnimatePresence initial={false} mode="sync">
+          {collapsed ? (
+            <motion.div
+              key="sidebar-brand-mark"
+              initial={{ opacity: 0, transform: 'translateX(-2px)' }}
+              animate={{ opacity: 1, transform: 'translateX(0)' }}
+              exit={{ opacity: 0, transform: 'translateX(2px)' }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: CONTENT_EASE }}
+              className="sidebar-ribbon-brand absolute inset-y-0 left-0 flex shrink-0 items-center"
+              style={{ paddingLeft: ribbonLogoOffset }}
+            >
+              {renderLogoMark(ribbonLogoSize)}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="sidebar-brand-ribbon"
+              initial={{ opacity: 0, transform: 'translateX(-2px)' }}
+              animate={{ opacity: 1, transform: 'translateX(0)' }}
+              exit={{ opacity: 0, transform: 'translateX(2px)' }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: 0.04 }}
+              className="absolute inset-y-0 left-0 flex min-w-0 items-center"
+              style={{ right: 0 }}
+            >
+              {reduceMotion ? (
+                <span role="img" aria-label="Cytlex" className="flex items-center" style={{ paddingLeft: ribbonLogoOffset }}>
+                  {renderBrand('static')}
+                </span>
+              ) : (
+                <div className="sidebar-ribbon-viewport" style={{ paddingLeft: ribbonLogoOffset }}>
+                  <div className="sidebar-ribbon-track" role="img" aria-label="Cytlex">
+                    {[0, 1].map(renderRibbonSegment)}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
+      <MatrixCodeRain reducedMotion={reduceMotion} top={headerHeight} />
       <nav
         aria-label={t('Navegación principal')}
         inert={tutorialNavOnly}
-        className="sidebar-navigation flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
+        className="sidebar-navigation relative z-[1] isolate flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
         style={{
           gap: `${Math.max(2, Math.round(4 * scale))}px`,
           padding: `${Math.max(6, Math.round(12 * scale))}px`
@@ -186,21 +331,17 @@ export default function Sidebar({ tutorialNavOnly = false }) {
               ? libraryReturnRoute()
             : item.to;
           const Icon = item.icon;
-          const collapsedEnter = reduceMotion ? 'translateX(0)' : 'translateX(-3px)';
-          const collapsedExit = reduceMotion ? 'translateX(0)' : 'translateX(3px)';
-          const expandedEnter = reduceMotion ? 'translateX(0)' : 'translateX(-3px)';
-          const expandedExit = reduceMotion ? 'translateX(0)' : 'translateX(3px)';
           const routeIconSize = Math.max(16, Math.round(20 * scale));
           const routeVerticalPadding = Math.max(7, Math.round(10 * scale));
           const routeHeight = routeIconSize + routeVerticalPadding * 2;
-          const transition = { duration: 0.18, ease: [0.23, 1, 0.32, 1] };
+          const routeLabelDelay = collapsed ? 0 : 0.08;
           return (
             <NavLink
               key={item.to}
               aria-current={isActive ? 'page' : undefined}
               aria-label={t(item.label)}
               title={collapsed ? t(item.label) : undefined}
-              className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="relative z-[1] block w-full rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               to={tutorialNavOnly && item.to === '/explorar'
                 ? '/explorar?tab=mangas'
                 : tutorialNavOnly && item.to === '/ajustes'
@@ -239,18 +380,23 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             >
               <div
                 className={cn(
-                  'relative flex items-center rounded-md transition-[gap,color,background-color,border-color] duration-200',
+                  'relative flex items-center overflow-hidden rounded-md',
+                  isActive && 'sidebar-active-route-ribbon',
+                  isActive
+                    ? 'transition-[gap,padding,color,background-color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]'
+                    : 'transition-[color,background-color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]',
                   isActive
                     ? 'bg-primary/10 font-semibold text-primary ring-1 ring-inset ring-primary/25'
                     : 'font-medium text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50'
                 )}
                 style={{
-                  gap: collapsed ? 0 : `${Math.max(7, Math.round(12 * scale))}px`,
                   paddingTop: `${routeVerticalPadding}px`,
                   paddingBottom: `${routeVerticalPadding}px`,
-                  paddingLeft: collapsed ? '0px' : `${Math.max(6, Math.round(8 * scale))}px`,
-                  paddingRight: '0px',
-                  minHeight: `${routeHeight}px`,
+                  justifyContent: 'center',
+                  gap: isActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
+                  paddingLeft: isActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
+                  paddingRight: isActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
+                  height: `${routeHeight}px`,
                   fontSize: fontPx(14, scale, 11)
                 }}
               >
@@ -260,43 +406,81 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                     className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary"
                   />
                 )}
-                <AnimatePresence initial={false} mode="sync">
-                  {collapsed ? (
+                {isActive ? (
+                  <>
+                    <AnimatePresence initial={false}>
+                      {collapsed && (
+                        <motion.div
+                          key="active-route-icon"
+                          aria-hidden="true"
+                          className="absolute inset-0 grid place-items-center"
+                          initial={{ opacity: 0, transform: 'translateX(-10px)' }}
+                          animate={{ opacity: 1, transform: 'translateX(0)' }}
+                          exit={{ opacity: 0, transform: 'translateX(-10px)', transition: reduceMotion ? { duration: 0 } : { duration: 0.16, ease: CONTENT_EASE } }}
+                          transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE }}
+                        >
+                          <Icon className="shrink-0" aria-hidden="true" strokeWidth={1.9} style={{ width: `${routeIconSize}px`, height: `${routeIconSize}px` }} />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                     <motion.span
-                      key="collapsed-icon"
-                      aria-hidden="true"
-                      className="absolute inset-0 grid place-items-center leading-none"
-                      initial={{ opacity: 0, transform: collapsedEnter }}
-                      animate={{ opacity: 1, transform: 'translateX(0) scale(1)' }}
-                      exit={{ opacity: 0, transform: collapsedExit }}
-                      transition={transition}
+                      animate={{
+                        opacity: collapsed ? 0 : 1,
+                        transform: collapsed ? 'translateX(-2px)' : 'translateX(0)'
+                      }}
+                      transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 }}
+                      className="min-w-0 whitespace-nowrap overflow-hidden leading-normal"
+                      style={{
+                        flex: collapsed ? '0 1 0px' : '1 1 0px',
+                        transitionProperty: 'flex',
+                        transitionDuration: reduceMotion ? '0ms' : '320ms',
+                        transitionTimingFunction: 'cubic-bezier(0.77, 0, 0.175, 1)'
+                      }}
                     >
-                      <Icon className="shrink-0" aria-hidden="true" strokeWidth={1.9} style={{ width: `${routeIconSize}px`, height: `${routeIconSize}px` }} />
+                      <ActiveRouteLabel label={t(item.label)} active={!collapsed} centered />
                     </motion.span>
-                  ) : (
-                    <motion.span
-                      key="expanded-label"
-                      className="absolute inset-y-0 right-0 flex min-w-0 items-center overflow-hidden"
-                      initial={{ opacity: 0, transform: expandedEnter }}
-                      animate={{ opacity: 1, transform: 'translateX(0) scale(1)' }}
-                      exit={{ opacity: 0, transform: expandedExit }}
-                      transition={transition}
-                      style={{ left: `${Math.max(6, Math.round(8 * scale))}px` }}
-                    >
-              <ActiveRouteLabel label={t(item.label)} active={isActive} />
-                    </motion.span>
-                  )}
-                </AnimatePresence>
+                  </>
+                ) : (
+                  <>
+                    <AnimatePresence initial={false}>
+                      {collapsed && (
+                        <motion.div
+                          key="collapsed-icon"
+                          aria-hidden="true"
+                          className="absolute inset-0 grid place-items-center"
+                          initial={{ opacity: 0, transform: 'translateX(-10px)' }}
+                          animate={{ opacity: 1, transform: 'translateX(0)' }}
+                          exit={{ opacity: 0, transform: 'translateX(-10px)', transition: reduceMotion ? { duration: 0 } : { duration: 0.16, ease: CONTENT_EASE } }}
+                          transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE }}
+                        >
+                          <Icon className="shrink-0" aria-hidden="true" strokeWidth={1.9} style={{ width: `${routeIconSize}px`, height: `${routeIconSize}px` }} />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                    <span className="absolute inset-y-0 flex min-w-0 items-center overflow-hidden" style={{ left: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`, right: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px` }}>
+                      <motion.span
+                        animate={{ opacity: collapsed ? 0 : 1, transform: collapsed && !reduceMotion ? 'translateX(10px)' : 'translateX(0)' }}
+                        transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: routeLabelDelay }}
+                        className="min-w-0 whitespace-nowrap leading-normal"
+                      >
+                        <ActiveRouteLabel label={t(item.label)} active={false} />
+                      </motion.span>
+                    </span>
+                  </>
+                )}
               </div>
             </NavLink>
           );
         })}
 
-        <div className="mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
+        <div className="relative z-[1] mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
           {activeUsersEnabled && (
             <div
               title={`${activeUsersCount} ${activeUsersStatus}`}
-              className="flex min-w-0 items-center text-muted-foreground"
+              className={cn(
+                'sidebar-active-users flex min-w-0 items-center text-muted-foreground',
+                collapsed ? 'sidebar-active-users-collapsed' : 'sidebar-active-users-expanded'
+              )}
               style={{
                 justifyContent: collapsed ? 'center' : 'flex-start',
                 gap: `${Math.max(4, Math.round(7 * scale))}px`,
@@ -306,10 +490,13 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                 fontSize: fontPx(12, scale, 10)
               }}
             >
-              <UsersRound aria-hidden="true" className="shrink-0" style={{ width: `${Math.max(14, Math.round(16 * scale))}px`, height: `${Math.max(14, Math.round(16 * scale))}px` }} />
+              <span className="sidebar-active-users-icon grid shrink-0 place-items-center">
+                <UsersRound aria-hidden="true" style={{ width: `${Math.max(14, Math.round(16 * scale))}px`, height: `${Math.max(14, Math.round(16 * scale))}px` }} />
+              </span>
               {collapsed && <span className="sr-only">{activeUsersCount} {activeUsersStatus}</span>}
-              <span aria-hidden={collapsed} className="shrink-0 font-medium tabular-nums">{activeUsersCount}</span>
-              {!collapsed && <span className="min-w-0 truncate">{activeUsersStatus}</span>}
+              <span aria-hidden={collapsed} className="sidebar-active-users-count shrink-0 font-semibold tabular-nums">{activeUsersCount}</span>
+              {!collapsed && <span className="sidebar-active-users-label min-w-0 truncate">{activeUsersStatus}</span>}
+              {!collapsed && <span aria-hidden="true" className="sidebar-active-users-indicator ml-auto shrink-0" />}
             </div>
           )}
           <div inert={tutorialNavOnly} className="shrink-0" style={{ padding: '0px' }}>
@@ -323,12 +510,12 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             title={supportLabel}
             aria-label={supportLabel}
             className={cn(
-              'relative w-full flex items-center rounded-md font-semibold',
-              'transition-[gap,color,background-color,border-color,text-decoration-color,fill,stroke] duration-300 [transition-timing-function:cubic-bezier(0.25,0.1,0.25,1)]',
+              'sidebar-donations-ribbon relative w-full flex items-center overflow-hidden rounded-md font-semibold',
+              'transition-[gap,padding,color,background-color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]',
               'bg-primary/10 text-primary ring-1 ring-inset ring-primary/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
             )}
             style={{
-              justifyContent: collapsed ? 'center' : 'flex-start',
+              justifyContent: 'center',
               gap: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
               paddingTop: `${Math.max(7, Math.round(10 * scale))}px`,
               paddingBottom: `${Math.max(7, Math.round(10 * scale))}px`,
@@ -338,14 +525,16 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             }}
           >
             <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary" />
-            {collapsed && (
-              <div
-                className="shrink-0 grid place-items-center"
-                style={{
-                  width: `${Math.max(16, Math.round(20 * scale))}px`,
-                  height: `${Math.max(16, Math.round(20 * scale))}px`
-                }}
-              >
+            <AnimatePresence initial={false}>
+              {collapsed && (
+                <motion.div
+                  key="support-icon"
+                  initial={{ opacity: 0, transform: 'translateX(-10px)' }}
+                  animate={{ opacity: 1, transform: 'translateX(0)' }}
+                  exit={{ opacity: 0, transform: 'translateX(-10px)', transition: reduceMotion ? { duration: 0 } : { duration: 0.16, ease: CONTENT_EASE } }}
+                  transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE }}
+                  className="absolute inset-0 grid place-items-center"
+                >
                 <svg
                   viewBox="0 0 24 24"
                   fill="currentColor"
@@ -354,25 +543,28 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                     width: `${Math.max(14, Math.round(20 * scale))}px`,
                     height: `${Math.max(14, Math.round(20 * scale))}px`
                   }}
-                >
+              >
                   <path d="M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298" />
                 </svg>
-              </div>
-            )}
-            <span
-              className={cn(
-                'min-w-0 whitespace-nowrap overflow-hidden leading-normal transition-[max-width,opacity,transform,margin-left] duration-300 [transition-timing-function:cubic-bezier(0.25,0.1,0.25,1)]',
-                collapsed ? 'max-w-0 opacity-0 -translate-x-2' : 'opacity-100 translate-x-0'
+              </motion.div>
               )}
+            </AnimatePresence>
+            <motion.span
+              animate={{
+                opacity: collapsed ? 0 : 1,
+                transform: collapsed ? 'translateX(-2px)' : 'translateX(0)'
+              }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 }}
+              className="min-w-0 whitespace-nowrap overflow-hidden leading-normal"
               style={{
-                flex: collapsed ? '0 1 0' : '1 1 0',
-                maxWidth: collapsed ? 0 : 'none',
-                marginLeft: 0,
-                transitionDuration: collapsed ? '180ms' : '300ms'
+                flex: collapsed ? '0 1 0px' : '1 1 0px',
+                transitionProperty: 'flex',
+                transitionDuration: reduceMotion ? '0ms' : '320ms',
+                transitionTimingFunction: 'cubic-bezier(0.77, 0, 0.175, 1)'
               }}
             >
               <ActiveRouteLabel label={supportLabel} active={!collapsed} centered />
-            </span>
+            </motion.span>
           </button>
           </div>
         </div>
@@ -380,7 +572,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
 
       <div
         inert={tutorialNavOnly}
-        className="shrink-0"
+        className="relative z-[1] shrink-0"
         style={{ padding: `0 ${Math.max(6, Math.round(12 * scale))}px ${Math.max(6, Math.round(12 * scale))}px` }}
       >
         <motion.button
@@ -399,8 +591,8 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         >
           <motion.span
             className="flex items-center justify-center"
-            animate={{ rotate: collapsed ? 0 : 180 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 26, mass: 0.7 }}
+            animate={{ transform: `rotate(${collapsed ? 0 : 180}deg)` }}
+            transition={reduceMotion ? { duration: 0 } : SIDEBAR_TRANSITION}
           >
             <ChevronsRight
               style={{ width: `${Math.max(15, Math.round(18 * scale))}px`, height: `${Math.max(15, Math.round(18 * scale))}px` }}

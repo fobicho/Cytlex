@@ -1324,6 +1324,94 @@ img.manga-cover-corners {
   font-family: 'Absans', system-ui, sans-serif;
 }
 
+.sidebar-active-users-expanded .sidebar-active-users-count {
+  color: hsl(var(--foreground));
+}
+
+.sidebar-active-users-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: hsl(var(--primary));
+}
+
+.sidebar-matrix-rain {
+  display: none;
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  color: hsl(var(--primary));
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 15px 15px at 50% calc(100% - 32px), transparent 0%, transparent 84%, #000 100%);
+  mask-image: radial-gradient(ellipse 15px 15px at 50% calc(100% - 32px), transparent 0%, transparent 84%, #000 100%);
+}
+
+:root[data-theme='matrix'] .sidebar-matrix-rain {
+  display: block;
+}
+
+:root[data-theme='matrix'][data-mode='light'] .sidebar-matrix-rain {
+  opacity: 0.48;
+}
+
+.sidebar-matrix-rain-stream {
+  position: absolute;
+  top: 0;
+  display: block;
+  width: 13px;
+  height: max-content;
+  overflow: hidden;
+  color: currentColor;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.13em;
+  text-shadow: 0 0 6px hsl(var(--primary) / 55%);
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  transform: translate3d(-50%, -50%, 0);
+  animation-name: cx-matrix-code-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.sidebar-matrix-rain-static .sidebar-matrix-rain-stream {
+  top: 0;
+  transform: translate3d(-50%, 0, 0);
+  animation: none;
+  will-change: auto;
+}
+
+.sidebar-matrix-glyph-glitch {
+  display: inline-block;
+  animation-name: cx-matrix-glyph-glitch;
+  animation-timing-function: steps(1, end);
+  animation-iteration-count: infinite;
+  transform-origin: center;
+}
+
+.sidebar-matrix-glyph-static {
+  animation: none;
+}
+
+:root[data-theme='matrix'] .sidebar-glyph-track-binary {
+  display: flex;
+  color: hsl(var(--primary));
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 1em;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 7px hsl(var(--primary) / 55%);
+}
+
+:root[data-theme='matrix'] .sidebar-glyph-track-japanese {
+  display: none;
+}
+
 .plus-page {
   --plus-gold: #e7c35e;
   --plus-gold-light: #ffe9a3;
@@ -1616,10 +1704,8 @@ img.manga-cover-corners {
 
 .subroute-tab-label__particle {
   position: absolute;
-  width: 2px;
-  height: 2px;
+  border-radius: 50%;
   color: #ffe9a3;
-  border-radius: 9999px;
   background: currentColor;
   box-shadow: 0 0 3px 1px rgb(255 233 163 / 55%);
   animation: cytlex-plus-particle 3.2s linear infinite;
@@ -1778,6 +1864,193 @@ img.manga-cover-corners {
   isolation: isolate;
 }
 
+:root[data-theme='matrix'] .sidebar-active-route-ribbon,
+:root[data-theme='matrix'] .sidebar-donations-ribbon {
+  --matrix-ribbon-surface: color-mix(in srgb, hsl(var(--primary)) 14%, hsl(var(--sidebar-background)));
+  background-color: var(--matrix-ribbon-surface);
+  box-shadow: inset 0 0 0 1px hsl(var(--primary) / 42%);
+}
+
+:root[data-theme='matrix'][data-mode='light'] .sidebar-active-route-ribbon,
+:root[data-theme='matrix'][data-mode='light'] .sidebar-donations-ribbon {
+  --matrix-ribbon-surface: color-mix(in srgb, hsl(var(--primary)) 16%, hsl(var(--sidebar-background)));
+  background-color: var(--matrix-ribbon-surface);
+  box-shadow: inset 0 0 0 1px hsl(var(--primary) / 38%);
+}
+
+:root[data-theme='matrix'] .sidebar-active-route-name-selected {
+  color: hsl(var(--primary));
+  text-shadow: 0 0 7px hsl(var(--primary) / 38%);
+}
+
+:root[data-theme='matrix'] .sidebar-active-route-name-selected::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  color: hsl(var(--foreground));
+  content: attr(data-label);
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 1px 0 hsl(var(--primary) / 72%);
+  clip-path: inset(50% 0 50% 0);
+}
+
+:root[data-theme='matrix'] .sidebar-active-route-name-selected.sidebar-route-glitch-upper::after {
+  animation: cx-matrix-route-glitch-upper 180ms steps(1, end) both;
+}
+
+:root[data-theme='matrix'] .sidebar-active-route-name-selected.sidebar-route-glitch-lower::after {
+  animation: cx-matrix-route-glitch-lower 180ms steps(1, end) both;
+}
+
+:root[data-theme='matrix'] .sidebar-active-route-name-selected.sidebar-route-glitch-center::after {
+  animation: cx-matrix-route-glitch-center 180ms steps(1, end) both;
+}
+
+.sidebar-active-route-name-static::after {
+  animation: none !important;
+}
+
+@keyframes cx-matrix-code-fall {
+  from { transform: translate3d(-50%, -50%, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes cx-matrix-glyph-glitch {
+  0%, 93.5%, 100% {
+    clip-path: inset(0);
+    opacity: 1;
+    transform: none;
+  }
+  93.7% {
+    clip-path: inset(8% 0 48% 10%);
+    opacity: 0.72;
+    transform: skewX(16deg) scaleX(0.58);
+  }
+  93.95% {
+    clip-path: inset(45% 12% 12% 0);
+    opacity: 0.92;
+    transform: translateX(1px) skewX(-18deg) scaleX(1.18);
+  }
+  94.2% {
+    clip-path: inset(14% 0 34% 20%);
+    opacity: 0.65;
+    transform: skewX(9deg) scaleY(0.78);
+  }
+  94.45% {
+    clip-path: inset(0);
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cx-matrix-route-glitch-upper {
+  0%, 100% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+  12% {
+    opacity: 0.88;
+    transform: translateX(1px) skewX(-2deg);
+    clip-path: inset(9% 42% 75% 0);
+  }
+  31% {
+    opacity: 0.72;
+    transform: translateX(-2px);
+    clip-path: inset(5% 0 82% 48%);
+  }
+  51% {
+    opacity: 0.92;
+    transform: translateX(1px) skewX(3deg);
+    clip-path: inset(22% 24% 70% 36%);
+  }
+  70% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+}
+
+@keyframes cx-matrix-route-glitch-lower {
+  0%, 100% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+  12% {
+    opacity: 0.88;
+    transform: translateX(-1px);
+    clip-path: inset(63% 52% 17% 0);
+  }
+  31% {
+    opacity: 0.76;
+    transform: translateX(2px) skewX(-2deg);
+    clip-path: inset(68% 0 14% 44%);
+  }
+  51% {
+    opacity: 0.92;
+    transform: translateX(-1px) skewX(2deg);
+    clip-path: inset(59% 26% 25% 22%);
+  }
+  70% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+}
+
+@keyframes cx-matrix-route-glitch-center {
+  0%, 100% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+  12% {
+    opacity: 0.9;
+    transform: translateX(-2px) skewX(3deg);
+    clip-path: inset(35% 0 43% 0);
+  }
+  31% {
+    opacity: 0.74;
+    transform: translateX(2px) skewX(-3deg);
+    clip-path: inset(38% 18% 42% 6%);
+  }
+  51% {
+    opacity: 0.94;
+    transform: translateX(-1px);
+    clip-path: inset(44% 34% 36% 0);
+  }
+  63% {
+    opacity: 0.7;
+    transform: translateX(1px) skewX(2deg);
+    clip-path: inset(36% 0 44% 48%);
+  }
+  80% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-matrix-rain-stream {
+    top: 0;
+    transform: translate3d(-50%, 0, 0);
+    animation: none;
+    will-change: auto;
+  }
+
+  .sidebar-matrix-glyph-glitch {
+    animation: none;
+  }
+
+  :root[data-theme='matrix'] .sidebar-active-route-name-selected::after {
+    animation: none;
+  }
+}
+
 .sidebar-active-route-name-selected::before {
   position: absolute;
   z-index: -1;
@@ -1791,6 +2064,16 @@ img.manga-cover-corners {
   );
   content: '';
   pointer-events: none;
+}
+
+:root[data-theme='matrix'] .sidebar-active-route-name-selected::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--matrix-ribbon-surface) 12px,
+    var(--matrix-ribbon-surface) calc(100% - 12px),
+    transparent
+  );
 }
 
 .sidebar-glyph-leading {
@@ -1809,6 +2092,10 @@ img.manga-cover-corners {
   flex: none;
   animation: cx-sidebar-glyph-cycle 12s linear infinite;
   will-change: transform;
+}
+
+.sidebar-glyph-track-binary {
+  display: none;
 }
 
 .sidebar-glyph-track > span {
