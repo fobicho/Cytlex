@@ -327,6 +327,7 @@ async function status(request, env) {
       paidThroughAt: subscription?.paid_through_at || null,
     });
   } catch (error) {
+    console.error('[billing status]', error?.name || 'Error', error?.message || String(error), error?.status || '');
     return json({ error: error.message }, 502);
   }
 }
