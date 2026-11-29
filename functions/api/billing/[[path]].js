@@ -214,7 +214,6 @@ async function syncPayment(paymentId, env) {
 async function syncLatestInvoice(subscriptionId, env) {
   const url = new URL('https://api.mercadopago.com/authorized_payments/search');
   url.searchParams.set('preapproval_id', String(subscriptionId));
-  url.searchParams.set('limit', '20');
   const result = await mercadoPago(`${url.pathname}${url.search}`, env);
   const invoices = Array.isArray(result.results) ? result.results : [];
   invoices.sort((a, b) => Date.parse(b.last_modified || b.date_created || '') - Date.parse(a.last_modified || a.date_created || ''));
