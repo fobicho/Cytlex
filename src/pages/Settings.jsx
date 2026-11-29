@@ -548,6 +548,7 @@ function ModeToggle({ value, options, onChange }) {
 }
 
 const SECTIONS = [
+  { id: 'plus', label: 'Cytlex Plus', icon: Crown },
   { id: 'apariencia', label: 'Apariencia', icon: Palette },
   { id: 'biblioteca', label: 'Biblioteca', icon: LibraryIcon },
   { id: 'lector', label: 'Lector', icon: BookOpen },
@@ -555,7 +556,6 @@ const SECTIONS = [
   { id: 'extensiones', label: 'Extensiones', icon: Puzzle },
   { id: 'seguimiento', label: 'Seguimiento', icon: Link2 },
   { id: 'cuenta', label: 'Cuenta', icon: Cloud },
-  { id: 'plus', label: 'Cytlex Plus', icon: Crown },
   { id: 'respaldo', label: 'Respaldo', icon: Database }
 ];
 const READER_MODES = [
@@ -2587,7 +2587,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               className="group relative shrink-0 p-0 transition-colors"
               style={{ fontSize: fontPx(14, scale), scrollMarginInline: px(16, scale, 12) }}
             >
-              <SubrouteTabLabel active={on} premium={sec.id === 'plus'} reduceMotion={reduceMotion}>{t(sec.label)}</SubrouteTabLabel>
+              <SubrouteTabLabel active={on} premium={sec.id === 'plus'}>{t(sec.label)}</SubrouteTabLabel>
             </motion.button>
           );
         })}

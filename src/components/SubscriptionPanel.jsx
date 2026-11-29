@@ -11,6 +11,7 @@ const PLANS = [
   { id: 'monthly', label: 'Mensual', price: 2000, period: 'al mes' },
   { id: 'annual', label: 'Anual', price: 15000, period: 'al año' },
 ];
+const ANNUAL_SAVINGS = PLANS[0].price * 12 - PLANS[1].price;
 
 const COMPARISON = [
   { feature: 'Biblioteca, lector, categorías y extensiones', free: true, plus: true },
@@ -71,7 +72,7 @@ export default function SubscriptionPanel({ onGoToAccount }) {
     : '';
   const renderComparisonValue = (value) => {
     if (typeof value === 'string') return t(value);
-    const included = value.included;
+    const included = typeof value === 'boolean' ? value : value.included;
     const symbol = (
       <span role="img" aria-label={t(included ? 'Incluido' : 'No incluido')} className={included ? 'text-primary' : 'text-muted-foreground/70'}>
         {included ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <X className="h-4 w-4" strokeWidth={2.5} />}
@@ -83,59 +84,28 @@ export default function SubscriptionPanel({ onGoToAccount }) {
   };
 
   return (
-    <div className="w-full space-y-4 text-card-foreground">
-      <section className="rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="subscription-title">
-        <div>
-          <h2 id="subscription-title" className="text-base font-semibold">{t('Cytlex Plus')}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t('Compara lo que incluye cada plan.')}</p>
-        </div>
-
-        <div className="mt-4 overflow-hidden border border-border/70 bg-background">
-          <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(6rem,0.65fr)_minmax(8rem,0.9fr)] gap-3 border-b border-border/70 bg-card/60 px-3 py-2 text-xs font-semibold text-muted-foreground sm:grid sm:px-4">
-            <span>{t('Función')}</span>
-            <span>{t('Free')}</span>
-            <span>{t('Plus')}</span>
-          </div>
-          <dl className="divide-y divide-border/70">
-            {COMPARISON.map(({ feature, free, plus }) => (
-              <div key={feature} className="grid grid-cols-2 gap-x-4 gap-y-2 px-3 py-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(6rem,0.65fr)_minmax(8rem,0.9fr)] sm:items-center sm:gap-3 sm:px-4">
-                <dt className="col-span-2 min-w-0 text-sm font-medium sm:col-span-1">{t(feature)}</dt>
-                <dd className="min-w-0 text-sm text-muted-foreground">
-                  <span className="mb-0.5 block text-[11px] font-semibold text-muted-foreground/75 sm:hidden">{t('Free')}</span>
-                  {renderComparisonValue(free)}
-                </dd>
-                <dd className="min-w-0 text-sm text-muted-foreground">
-                  <span className="mb-0.5 block text-[11px] font-semibold text-muted-foreground/75 sm:hidden">{t('Plus')}</span>
-                  {renderComparisonValue(plus)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <p className="mt-3 text-xs text-muted-foreground">{t('Las descargas permanecen guardadas en el navegador o dispositivo donde se realizan; no se sincronizan a la nube.')}</p>
-      </section>
-
-      <section className="rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="subscription-plan-title">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="plus-page w-full space-y-5 text-card-foreground">
+      <section className="plus-offer" aria-labelledby="subscription-plan-title">
+        <div className="plus-offer__heading">
           <div>
-            <h3 id="subscription-plan-title" className="text-base font-semibold">{t('Tu suscripción')}</h3>
-            {account.email && <p className="mt-1 text-sm text-muted-foreground">{account.email}</p>}
+            <h2 id="subscription-plan-title">{t('Tu suscripción')}</h2>
+            {account.email && <p>{account.email}</p>}
           </div>
           {account.email && (
-            <Button type="button" variant="ghost" size="sm" disabled={subscription.loading} onClick={() => void billing.refresh()}>
+            <Button type="button" variant="ghost" size="sm" className="plus-refresh" disabled={subscription.loading} onClick={() => void billing.refresh()}>
               {subscription.loading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
               {t('Actualizar estado')}
             </Button>
           )}
         </div>
-
         {subscription.loading && subscription.status === 'unknown' ? (
-          <p className="mt-4 text-sm text-muted-foreground" role="status">{t('Consultando suscripción…')}</p>
+          <p className="plus-status" role="status">{t('Consultando suscripción…')}</p>
         ) : subscription.active ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-border/70 bg-background p-3">
+          <div className="plus-status plus-status--active">
             <div>
-              <p className="font-medium">{t('Plan {plan}', { plan: t(activePlan?.label || 'Suscripción activa') })}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="plus-status__title">{t('Plan {plan}', { plan: t(activePlan?.label || 'Suscripción activa') })}</p>
+              {account.email && <p className="plus-status__email">{account.email}</p>}
+              <p className="plus-status__description">
                 {cancelled
                   ? t('Cancelada · acceso hasta {date}', { date: nextPayment || t('el final del período') })
                   : t('Activa · próximo cobro {date}', { date: nextPayment || t('según el ciclo del plan') })}
@@ -148,8 +118,8 @@ export default function SubscriptionPanel({ onGoToAccount }) {
             )}
           </div>
         ) : paymentConfirmationPending ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-border/70 bg-background p-3">
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          <div className="plus-status">
+            <p className="plus-status__description">
               {t('Mercado Pago autorizó la suscripción. Cytlex está esperando la confirmación del primer pago.')}
             </p>
             <Button type="button" variant="outline" size="sm" disabled={subscription.loading} onClick={() => setCancelOpen(true)}>
@@ -158,30 +128,35 @@ export default function SubscriptionPanel({ onGoToAccount }) {
           </div>
         ) : (
           <>
-            <p className="mt-3 text-sm text-muted-foreground">{t('Sincronización remota y descargas de capítulos por lote.')}</p>
             {!account.email && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border border-border/70 bg-background p-3">
-                <p className="text-sm text-muted-foreground">
+              <div className="plus-sign-in">
+                <p className="plus-sign-in__copy">
                   {account.configured
                     ? t('Inicia sesión en Cuenta para suscribirte o administrar Cytlex Plus.')
                     : t('La suscripción estará disponible cuando se configure una cuenta de Cytlex.')}
                 </p>
                 {account.configured && (
-                  <Button type="button" variant="outline" size="sm" onClick={onGoToAccount}>
+                  <Button type="button" variant="outline" size="sm" className="plus-plan-option__button plus-plan-option__button--outline" onClick={onGoToAccount}>
                     {t('Ir a Cuenta')}
                   </Button>
                 )}
               </div>
             )}
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="plus-plan-grid">
               {PLANS.map((plan) => (
-                <div key={plan.id} className="flex min-w-0 items-center justify-between gap-3 border border-border/70 bg-background p-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">{t(plan.label)}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">{formatCLP(plan.price)} {t(plan.period)}</p>
+                <div key={plan.id} className={`plus-plan-option${plan.id === 'annual' ? ' plus-plan-option--annual' : ''}`}>
+                  <div>
+                    <p className="plus-plan-option__label">{t(plan.label)}</p>
+                    <div className="plus-plan-option__price-row">
+                      <p className="plus-plan-option__price">{formatCLP(plan.price)}</p>
+                      {plan.id === 'annual' && ANNUAL_SAVINGS > 0 && (
+                        <p className="plus-plan-option__savings">{t('Ahorras {amount} al año', { amount: formatCLP(ANNUAL_SAVINGS) })}</p>
+                      )}
+                    </div>
+                    <p className="plus-plan-option__period">{t(plan.period)}</p>
                   </div>
                   {account.email && (
-                    <Button type="button" size="sm" disabled={!subscription.available || subscription.loading || !!busyPlan} onClick={() => void choosePlan(plan.id)}>
+                    <Button type="button" size="sm" className="plus-plan-option__button" disabled={!subscription.available || subscription.loading || !!busyPlan} onClick={() => void choosePlan(plan.id)}>
                       {busyPlan === plan.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
                       {t('Suscribirme')}
                     </Button>
@@ -190,14 +165,42 @@ export default function SubscriptionPanel({ onGoToAccount }) {
               ))}
             </div>
             {account.email && !subscription.available && !subscription.loading && (
-              <p className="mt-3 text-sm text-muted-foreground" role="status">
+              <p className="plus-billing-note" role="status">
                 {t('La facturación aún no está disponible en este entorno.')}
               </p>
             )}
           </>
         )}
 
-        {subscription.error && <p className="mt-3 text-sm text-destructive" role="alert">{subscription.error}</p>}
+        {subscription.error && <p className="plus-error" role="alert">{subscription.error}</p>}
+      </section>
+
+      <section className="plus-comparison" aria-labelledby="subscription-comparison-title">
+        <div className="plus-comparison__heading">
+          <h2 id="subscription-comparison-title">{t('Compara lo que incluye cada plan.')}</h2>
+        </div>
+        <div className="plus-comparison__table">
+          <div className="plus-comparison__column-head">
+            <span>{t('Función')}</span>
+            <span>{t('Free')}</span>
+            <span>{t('Plus')}</span>
+          </div>
+          <dl className="plus-comparison__rows">
+            {COMPARISON.map(({ feature, free, plus }) => (
+              <div key={feature} className="plus-comparison__row">
+                <dt>{t(feature)}</dt>
+                <dd className="plus-comparison__value">
+                  <span className="plus-comparison__mobile-label">{t('Free')}</span>
+                  {renderComparisonValue(free)}
+                </dd>
+                <dd className="plus-comparison__value plus-comparison__value--plus">
+                  <span className="plus-comparison__mobile-label">{t('Plus')}</span>
+                  {renderComparisonValue(plus)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
 
       <Dialog open={cancelOpen} onClose={() => { if (busyPlan !== 'cancel') setCancelOpen(false); }} title={t('Cancelar suscripción')} description={t('Se detendrán los cobros recurrentes. El acceso puede mantenerse hasta la fecha de renovación indicada por Mercado Pago.')} hideDivider bodyClassName="pb-5">

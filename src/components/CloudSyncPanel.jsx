@@ -76,6 +76,7 @@ export default function CloudSyncPanel() {
   const [choiceConfirmation, setChoiceConfirmation] = useState(null);
   const [showSyncPreview, setShowSyncPreview] = useState(false);
   useEffect(() => { if (state.status !== 'needs-choice') setChoiceConfirmation(null); }, [state.status]);
+  const panelPadding = state.email ? 'p-2 sm:p-3' : 'p-4 sm:p-5';
   const submit = async (event) => {
     event.preventDefault();
     if (mode === 'signup' && password !== confirmPassword) {
@@ -119,21 +120,16 @@ export default function CloudSyncPanel() {
   const status = t(STATUS_LABELS[state.status] || 'Estado de sincronización desconocido');
 
   return (
-    <section className="w-full rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5" aria-labelledby="cloud-sync-title">
-      <div className="mb-4">
-        <h2 id="cloud-sync-title" className="text-base font-semibold">{t('Cuenta y sincronización')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('Vincula una cuenta para compartir tu biblioteca, progreso, categorías, extensiones y ajustes entre dispositivos.')}
-        </p>
-      </div>
+    <section className={cn('w-full rounded-none border border-border bg-card text-card-foreground', panelPadding)} aria-labelledby="cloud-sync-title">
+      <h2 id="cloud-sync-title" className="sr-only">{t('Cuenta y sincronización')}</h2>
 
       {!state.configured ? (
-        <p className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">
+        <p className="rounded-none border border-border bg-background p-3 text-sm text-muted-foreground">
           {t('Configura VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY para activar las cuentas.')}
         </p>
       ) : state.email ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-border bg-background p-3">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{state.email}</p>
               <p className="mt-1 text-xs text-muted-foreground" role="status">{status}</p>
@@ -169,7 +165,7 @@ export default function CloudSyncPanel() {
           </Dialog>
 
           {showSyncPreview && state.status === 'needs-choice' && state.pendingChoice && (
-            <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+            <div className="space-y-3 rounded-none border border-primary/30 bg-primary/5 p-3 text-sm">
               <p className="text-sm font-medium">{t(state.pendingChoice.localChanges?.length ? 'Hay cambios distintos en este dispositivo y en tu cuenta' : 'No se encontraron diferencias visibles entre este dispositivo y tu cuenta.')}</p>
               {state.pendingChoice.localChanges?.length > 0 && <p className="text-muted-foreground">{t('Cambios que se aplicarían al cargar los datos de la cuenta en este dispositivo:')}</p>}
               <ChangeSummary groups={state.pendingChoice.localChanges} t={t} scale={scale} />
@@ -188,7 +184,7 @@ export default function CloudSyncPanel() {
           )}
 
           {(state.warning || state.error) && (
-            <p className={cn('rounded-lg border p-3 text-sm', state.error ? 'border-destructive/40 text-destructive' : 'border-border text-muted-foreground')} role={state.error ? 'alert' : 'status'}>
+            <p className={cn('rounded-none border p-3 text-sm', state.error ? 'border-destructive/40 text-destructive' : 'border-border text-muted-foreground')} role={state.error ? 'alert' : 'status'}>
               {state.error?.includes('cytlex_has_active_subscription') && state.error?.includes('schema cache')
                 ? t('Supabase aún no reconoce la función de suscripciones. Aplica la migración 202611280002_subscription_entitlements.sql; si ya la ejecutaste, recarga el esquema de PostgREST.')
                 : state.error || state.warning}
@@ -197,15 +193,15 @@ export default function CloudSyncPanel() {
 
         </div>
       ) : (
-        <form className="space-y-3" onSubmit={submit}>
+        <form className="cloud-auth-form w-full space-y-3" onSubmit={submit}>
           <label className="block space-y-1.5 text-sm">
             <span>{t('Correo electrónico')}</span>
-            <Input type="email" autoComplete="email" required disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} />
+            <Input className="cloud-auth-input" type="email" autoComplete="email" required disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} />
           </label>
           <label className="block space-y-1.5 text-sm">
             <span>{t('Contraseña')}</span>
             <span className="relative block">
-              <Input type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 6 : undefined} required disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setFormError(''); }} className="pr-11" />
+              <Input type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 6 : undefined} required disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setFormError(''); }} className="cloud-auth-input pr-11" />
               <button type="button" aria-label={t(showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña')} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                 {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
               </button>
@@ -215,7 +211,7 @@ export default function CloudSyncPanel() {
             <label className="block space-y-1.5 text-sm">
               <span>{t('Confirmar contraseña')}</span>
               <span className="relative block">
-                <Input type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" minLength={6} required disabled={busy} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setFormError(''); }} className="pr-11" aria-invalid={!!formError && password !== confirmPassword} aria-describedby={formError ? 'cloud-auth-error' : undefined} />
+                <Input type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" minLength={6} required disabled={busy} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setFormError(''); }} className="cloud-auth-input pr-11" aria-invalid={!!formError && password !== confirmPassword} aria-describedby={formError ? 'cloud-auth-error' : undefined} />
                 <button type="button" aria-label={t(showConfirmation ? 'Ocultar confirmación de contraseña' : 'Mostrar confirmación de contraseña')} aria-pressed={showConfirmation} onClick={() => setShowConfirmation((value) => !value)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   {showConfirmation ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
@@ -224,7 +220,7 @@ export default function CloudSyncPanel() {
           )}
           {formError && <p id="cloud-auth-error" className="text-sm text-destructive" role="alert">{formError}</p>}
           {message && <p className="text-sm text-muted-foreground" role="status">{message}</p>}
-          <div className="flex flex-row-reverse flex-wrap items-center justify-start gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button type="submit" disabled={busy}>
               {busy ? t('Conectando…') : mode === 'signup' ? t('Crear cuenta') : t('Iniciar sesión')}
             </Button>
