@@ -265,7 +265,7 @@ async function checkout(request, env) {
       body: JSON.stringify({
         reason: `Cytlex ${plan.label}`,
         external_reference: user.id,
-        payer_email: user.email,
+        payer_email: env.MP_TEST_PAYER_EMAIL?.trim() || user.email,
         auto_recurring: {
           frequency: plan.frequency,
           frequency_type: 'months',
