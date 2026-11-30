@@ -230,7 +230,10 @@ async function checkout(request, env) {
 
   let previous;
   try { previous = await subscriptionForUser(user.id, env); }
-  catch (error) { return json({ error: error.message }, 502); }
+  catch (error) {
+    console.error('[billing checkout]', { stage: 'subscription_lookup', status: error?.status || null, message: String(error?.message || 'Error').slice(0, 240) });
+    return json({ error: error.message }, 502);
+  }
   if (previous?.provider_subscription_id) {
     try {
       const current = await mercadoPago(`/preapproval/${encodeURIComponent(previous.provider_subscription_id)}`, env);
@@ -257,12 +260,14 @@ async function checkout(request, env) {
         }
       }
     } catch (error) {
+      console.error('[billing checkout]', { stage: 'existing_subscription', status: error?.status || null, message: String(error?.message || 'Error').slice(0, 240) });
       return json({ error: error.message }, 502);
     }
   }
 
   const origin = siteOrigin(request, env);
   let created;
+  let checkoutStage = 'create_preapproval';
   try {
     created = await mercadoPago('/preapproval', env, {
       method: 'POST',
@@ -281,12 +286,14 @@ async function checkout(request, env) {
       }),
     });
     if (!created.id || !created.init_point) throw new Error('Mercado Pago no devolvió el enlace de pago.');
+    checkoutStage = 'save_subscription';
     await saveSubscription(subscriptionRow(created, user.id), env);
     return json({ checkoutUrl: created.init_point });
   } catch (error) {
     if (created?.id) {
       try { await mercadoPago(`/preapproval/${encodeURIComponent(created.id)}`, env, { method: 'PUT', body: JSON.stringify({ status: 'canceled' }) }); } catch {}
     }
+    console.error('[billing checkout]', { stage: checkoutStage, status: error?.status || null, message: String(error?.message || 'Error').slice(0, 240) });
     return json({ error: error.message }, 502);
   }
 }
