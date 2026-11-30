@@ -38,7 +38,15 @@ export default function SubscriptionPanel({ onGoToAccount }) {
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const choosePlan = async (plan) => {
-    const paymentWindow = window.open('', '_blank', 'popup=yes,width=520,height=760,resizable=yes,scrollbars=yes');
+    const availableScreen = window.screen;
+    const screenWidth = availableScreen.availWidth || window.innerWidth;
+    const screenHeight = availableScreen.availHeight || window.innerHeight;
+    const popupWidth = Math.round(Math.min(1600, screenWidth * 0.9));
+    const popupHeight = Math.round(Math.min(950, screenHeight * 0.9));
+    const popupLeft = Math.round((availableScreen.availLeft || 0) + (screenWidth - popupWidth) / 2);
+    const popupTop = Math.round((availableScreen.availTop || 0) + (screenHeight - popupHeight) / 2);
+    const popupFeatures = `popup=yes,width=${popupWidth},height=${popupHeight},left=${popupLeft},top=${popupTop},resizable=yes,scrollbars=yes`;
+    const paymentWindow = window.open('', '_blank', popupFeatures);
     if (!paymentWindow) {
       toast({
         title: t('Permite las ventanas emergentes'),
