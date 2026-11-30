@@ -816,12 +816,20 @@ export const cloudSync = {
       started = false;
     };
   },
-  async signIn(email, password) {
-    const { error } = await client.auth.signInWithPassword({ email, password });
+  async signIn(email, password, captchaToken) {
+    const { error } = await client.auth.signInWithPassword({
+      email,
+      password,
+      options: captchaToken ? { captchaToken } : undefined
+    });
     if (error) throw error;
   },
-  async signUp(email, password) {
-    const { data, error } = await client.auth.signUp({ email, password });
+  async signUp(email, password, captchaToken) {
+    const { data, error } = await client.auth.signUp({
+      email,
+      password,
+      options: captchaToken ? { captchaToken } : undefined
+    });
     if (error) throw error;
     return Boolean(data.session);
   },

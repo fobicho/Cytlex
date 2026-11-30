@@ -14,7 +14,7 @@
 
 ## Verificación y limpieza de cuentas pendientes
 
-La pantalla **Cuenta** permite solicitar otro código desde el formulario de inicio de sesión si alguien creó su cuenta y dejó la verificación pendiente. Supabase no elimina esos registros automáticamente. El trabajo programado de abajo borra únicamente cuentas creadas hace más de 7 días que todavía tengan el correo sin confirmar y usen el proveedor de correo.
+La pantalla **Cuenta** muestra la verificación después de crear una cuenta. Si alguien intenta iniciar sesión con una cuenta cuyo correo sigue sin verificar, Cytlex solicita otro código y abre el formulario de verificación automáticamente. Supabase no elimina esos registros automáticamente. El trabajo programado de abajo borra únicamente cuentas creadas hace más de 7 días que todavía tengan el correo sin confirmar y usen el proveedor de correo.
 
 Para activar la limpieza en producción:
 

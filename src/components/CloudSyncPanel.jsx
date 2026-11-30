@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Check, Eye, EyeOff } from 'lucide-react';
 import { Button } from './ui/button.jsx';
 import { Input } from './ui/input.jsx';
 import { cloudSync } from '../lib/cloudSync.js';
@@ -25,6 +25,60 @@ const STATUS_LABELS = {
 };
 
 const PENDING_SIGNUP_EMAIL_KEY = 'cytlex:pending-signup-email:v1';
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
+const TURNSTILE_SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+let turnstileScriptPromise;
+
+function loadTurnstileScript() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (turnstileScriptPromise) return turnstileScriptPromise;
+
+  turnstileScriptPromise = new Promise((resolve, reject) => {
+    let script = document.querySelector(`script[src="${TURNSTILE_SCRIPT_URL}"]`);
+    const onLoad = () => window.turnstile ? resolve(window.turnstile) : reject(new Error('Turnstile unavailable'));
+    const onError = () => reject(new Error('Turnstile failed to load'));
+    if (!script) {
+      script = document.createElement('script');
+      script.src = TURNSTILE_SCRIPT_URL;
+      script.async = true;
+      script.defer = true;
+      script.addEventListener('load', onLoad, { once: true });
+      script.addEventListener('error', onError, { once: true });
+      document.head.appendChild(script);
+    } else {
+      script.addEventListener('load', onLoad, { once: true });
+      script.addEventListener('error', onError, { once: true });
+    }
+  }).catch((error) => {
+    turnstileScriptPromise = null;
+    throw error;
+  });
+  return turnstileScriptPromise;
+}
+
+function TurnstileWidget({ siteKey, onToken, onError }) {
+  const containerRef = useRef(null);
+  useEffect(() => {
+    let active = true;
+    let widgetId;
+    loadTurnstileScript().then((turnstile) => {
+      if (!active || !containerRef.current) return;
+      widgetId = turnstile.render(containerRef.current, {
+        sitekey: siteKey,
+        theme: 'auto',
+        callback: onToken,
+        'expired-callback': () => onToken(''),
+        'error-callback': () => { onToken(''); onError(); }
+      });
+    }).catch(() => { if (active) onError(); });
+    return () => {
+      active = false;
+      onToken('');
+      if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
+    };
+  }, [siteKey, onToken, onError]);
+  return <div ref={containerRef} className="min-h-[65px]" aria-label="Cloudflare Turnstile" />;
+}
 
 function readPendingSignupEmail() {
   try { return localStorage.getItem(PENDING_SIGNUP_EMAIL_KEY) || ''; } catch { return ''; }
@@ -91,42 +145,57 @@ export default function CloudSyncPanel() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaVersion, setCaptchaVersion] = useState(0);
+  const [captchaError, setCaptchaError] = useState(false);
   const [message, setMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [choiceConfirmation, setChoiceConfirmation] = useState(null);
   const [showSyncPreview, setShowSyncPreview] = useState(false);
   useEffect(() => { if (state.status !== 'needs-choice') setChoiceConfirmation(null); }, [state.status]);
   const panelPadding = state.email ? 'p-2 sm:p-3' : 'p-4 sm:p-5';
+  const passwordRequirements = [
+    { label: 'Entre 8 y 30 caracteres', met: password.length >= 8 && password.length <= 30 },
+    { label: 'Al menos una letra mayúscula', met: /\p{Lu}/u.test(password) },
+    { label: 'Al menos un símbolo', met: /[\p{P}\p{S}]/u.test(password) }
+  ];
+  const validSignupPassword = passwordRequirements.every((requirement) => requirement.met);
+  const setCaptchaTokenStable = useCallback((token) => setCaptchaToken(token), []);
+  const setCaptchaErrorStable = useCallback(() => setCaptchaError(true), []);
+  const resetCaptcha = () => {
+    setCaptchaToken('');
+    setCaptchaError(false);
+    setCaptchaVersion((version) => version + 1);
+  };
   const submit = async (event) => {
     event.preventDefault();
-    if (mode === 'resend' && !email.trim()) {
-      setFormError(t('Ingresa tu correo electrónico.'));
-      return;
-    }
     if (mode === 'verify' && !/^\d{6}$/.test(verificationCode.trim())) {
       setFormError(t('Ingresa el código de 6 dígitos.'));
+      return;
+    }
+    if (mode === 'signup' && !validSignupPassword) {
+      setFormError(t('La contraseña debe cumplir todos los requisitos.'));
       return;
     }
     if (mode === 'signup' && password !== confirmPassword) {
       setFormError(t('Las contraseñas no coinciden.'));
       return;
     }
+    if (mode !== 'verify' && !captchaToken) {
+      setFormError(t('Completa la verificación anti-bots antes de continuar.'));
+      return;
+    }
     setBusy(true);
     setMessage('');
     setFormError('');
     try {
-      if (mode === 'resend') {
-        await cloudSync.resendSignupOtp(email.trim());
-        savePendingSignupEmail(email.trim());
-        setMode('verify');
-        setMessage(t('Si la cuenta todavía necesita verificación, enviaremos un código a ese correo.'));
-      } else if (mode === 'verify') {
+      if (mode === 'verify') {
         await cloudSync.verifySignupOtp(email.trim(), verificationCode.trim());
         clearPendingSignupEmail();
         setVerificationCode('');
         setMessage(t('Correo verificado. La cuenta está lista.'));
       } else if (mode === 'signup') {
-        const hasSession = await cloudSync.signUp(email.trim(), password);
+        const hasSession = await cloudSync.signUp(email.trim(), password, captchaToken);
         if (hasSession) {
           clearPendingSignupEmail();
           setMessage(t('Cuenta creada. Preparando sincronización…'));
@@ -136,29 +205,33 @@ export default function CloudSyncPanel() {
           setMessage(t('Te enviamos un código de verificación. Revisa tu correo.'));
         }
       } else {
-        await cloudSync.signIn(email.trim(), password);
-        clearPendingSignupEmail();
+        try {
+          await cloudSync.signIn(email.trim(), password, captchaToken);
+          clearPendingSignupEmail();
+        } catch (error) {
+          if (error.code !== 'email_not_confirmed') throw error;
+          savePendingSignupEmail(email.trim());
+          setVerificationCode('');
+          setMode('verify');
+          setMessage(t('La cuenta aún no está verificada. Ingresa el código que enviamos a tu correo.'));
+        }
       }
       setPassword('');
       setConfirmPassword('');
       setShowPassword(false);
       setShowConfirmation(false);
     } catch (error) {
-      if (mode === 'resend' && error.status === 429) {
-        setFormError(t('Espera un momento antes de solicitar otro código.'));
-      } else if (mode === 'resend' && error.status && error.status < 500) {
-        setMessage(t('Si la cuenta todavía necesita verificación, enviaremos un código a ese correo.'));
-      } else {
-        setFormError(error.message?.toLowerCase() === 'invalid login credentials'
-          ? t('Credenciales de inicio de sesión no válidas.')
-          : error.message || t('No se pudo conectar con la cuenta.'));
-      }
+      setFormError(error.message?.toLowerCase() === 'invalid login credentials'
+        ? t('Credenciales de inicio de sesión no válidas.')
+        : error.message || t('No se pudo conectar con la cuenta.'));
     } finally {
+      if (mode !== 'verify') resetCaptcha();
       setBusy(false);
     }
   };
 
   const changeMode = () => {
+    resetCaptcha();
     setMode((current) => current === 'signup' ? 'signin' : 'signup');
     setEmail('');
     setPassword('');
@@ -166,24 +239,6 @@ export default function CloudSyncPanel() {
     setVerificationCode('');
     setShowPassword(false);
     setShowConfirmation(false);
-    setFormError('');
-    setMessage('');
-  };
-
-  const requestSignupCode = () => {
-    setMode('resend');
-    setPassword('');
-    setConfirmPassword('');
-    setVerificationCode('');
-    setShowPassword(false);
-    setShowConfirmation(false);
-    setFormError('');
-    setMessage('');
-  };
-
-  const returnToSignIn = () => {
-    setMode('signin');
-    setVerificationCode('');
     setFormError('');
     setMessage('');
   };
@@ -202,14 +257,17 @@ export default function CloudSyncPanel() {
     }
   };
 
-  const changeVerificationEmail = () => {
+  const cancelVerification = () => {
     clearPendingSignupEmail();
     setMode('signup');
+    setEmail('');
     setPassword('');
     setConfirmPassword('');
     setVerificationCode('');
-    setMessage('');
+    setShowPassword(false);
+    setShowConfirmation(false);
     setFormError('');
+    setMessage('');
   };
 
   const status = t(STATUS_LABELS[state.status] || 'Estado de sincronización desconocido');
@@ -289,35 +347,46 @@ export default function CloudSyncPanel() {
         </div>
       ) : (
         <form className="cloud-auth-form w-full space-y-3" onSubmit={submit}>
-          {mode === 'resend' && <div className="space-y-1 text-sm">
-            <h3 className="font-medium">{t('Solicitar código de verificación')}</h3>
-            <p className="text-muted-foreground">{t('Ingresa el correo que usaste al crear tu cuenta.')}</p>
-          </div>}
-          <label className="block space-y-1.5 text-sm">
-            <span>{t('Correo electrónico')}</span>
-            <Input className="cloud-auth-input" type="email" autoComplete="email" required readOnly={mode === 'verify'} disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} />
-          </label>
+          {mode === 'verify' ? (
+            <div className="space-y-1.5 text-sm">
+              <span className="block">{t('Correo electrónico')}</span>
+              <p className="text-foreground">{email}</p>
+            </div>
+          ) : (
+            <label className="block space-y-1.5 text-sm">
+              <span>{t('Correo electrónico')}</span>
+              <Input className="cloud-auth-input" type="email" autoComplete="email" required disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} />
+            </label>
+          )}
           {mode === 'verify' ? (
             <label className="block space-y-1.5 text-sm">
               <span>{t('Código de verificación')}</span>
-              <Input className="cloud-auth-input tracking-[0.35em]" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy} value={verificationCode} onChange={(event) => { setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setFormError(''); }} aria-describedby={formError ? 'cloud-auth-error' : 'cloud-auth-code-help'} />
-              <span id="cloud-auth-code-help" className="block text-xs text-muted-foreground">{t('Escribe el código que enviamos a tu correo.')}</span>
+              <Input className="cloud-auth-input tracking-[0.35em]" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy} value={verificationCode} onChange={(event) => { setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setFormError(''); }} aria-describedby={formError ? 'cloud-auth-error' : undefined} />
             </label>
-          ) : mode !== 'resend' && <label className="block space-y-1.5 text-sm">
+          ) : <label className="block space-y-1.5 text-sm">
             <span>{t('Contraseña')}</span>
             <span className="relative block">
-              <Input ref={passwordInputRef} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 6 : undefined} required disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setFormError(''); }} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); passwordToggleRef.current?.focus(); } }} aria-describedby="cloud-auth-password-help" className="cloud-auth-input pr-11" />
+              <Input ref={passwordInputRef} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 8 : undefined} maxLength={mode === 'signup' ? 30 : undefined} required disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setFormError(''); }} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); passwordToggleRef.current?.focus(); } }} aria-describedby={mode === 'signup' ? 'cloud-auth-password-help cloud-auth-password-requirements' : 'cloud-auth-password-help'} className="cloud-auth-input pr-11" />
               <button ref={passwordToggleRef} type="button" tabIndex={-1} aria-label={t(showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña')} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)} onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'Escape') { event.preventDefault(); passwordInputRef.current?.focus(); } }} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                 {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
               </button>
             </span>
+            {mode === 'signup' && <ul id="cloud-auth-password-requirements" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground" aria-label={t('Requisitos de contraseña')}>
+              {passwordRequirements.map(({ label, met }) => (
+                <li key={label} className={cn('flex items-center gap-2', met && 'text-primary')}>
+                  <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-current">{met && <Check size={10} strokeWidth={2.5} />}</span>
+                  <span>{t(label)}</span>
+                  <span className="sr-only">{t(met ? 'Cumplido' : 'Pendiente')}</span>
+                </li>
+              ))}
+            </ul>}
             <span id="cloud-auth-password-help" className="sr-only">{t('Presiona flecha abajo para acceder al control de visibilidad de la contraseña.')}</span>
           </label>}
           {mode === 'signup' && (
             <label className="block space-y-1.5 text-sm">
               <span>{t('Confirmar contraseña')}</span>
               <span className="relative block">
-                <Input ref={confirmationInputRef} type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" minLength={6} required disabled={busy} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setFormError(''); }} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); confirmationToggleRef.current?.focus(); } }} className="cloud-auth-input pr-11" aria-invalid={!!formError && password !== confirmPassword} aria-describedby={formError ? 'cloud-auth-error cloud-auth-confirmation-help' : 'cloud-auth-confirmation-help'} />
+                <Input ref={confirmationInputRef} type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={30} required disabled={busy} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setFormError(''); }} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); confirmationToggleRef.current?.focus(); } }} className="cloud-auth-input pr-11" aria-invalid={!!formError && password !== confirmPassword} aria-describedby={formError ? 'cloud-auth-error cloud-auth-confirmation-help' : 'cloud-auth-confirmation-help'} />
                 <button ref={confirmationToggleRef} type="button" tabIndex={-1} aria-label={t(showConfirmation ? 'Ocultar confirmación de contraseña' : 'Mostrar confirmación de contraseña')} aria-pressed={showConfirmation} onClick={() => setShowConfirmation((value) => !value)} onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'Escape') { event.preventDefault(); confirmationInputRef.current?.focus(); } }} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   {showConfirmation ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
@@ -325,18 +394,31 @@ export default function CloudSyncPanel() {
               <span id="cloud-auth-confirmation-help" className="sr-only">{t('Presiona flecha abajo para acceder al control de visibilidad de la contraseña.')}</span>
             </label>
           )}
+          {mode !== 'verify' && (
+            TURNSTILE_SITE_KEY ? (
+              <div className="space-y-1">
+                <TurnstileWidget
+                  key={`${mode}-${captchaVersion}`}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  onToken={setCaptchaTokenStable}
+                  onError={setCaptchaErrorStable}
+                />
+                {captchaError && <p className="text-sm text-destructive" role="alert">{t('No se pudo cargar la verificación anti-bots. Recarga la página e inténtalo de nuevo.')}</p>}
+              </div>
+            ) : (
+              <p className="text-sm text-destructive" role="alert">{t('Falta configurar VITE_TURNSTILE_SITE_KEY para proteger el acceso a la cuenta.')}</p>
+            )
+          )}
           {formError && <p id="cloud-auth-error" className="text-sm text-destructive" role="alert">{formError}</p>}
           {message && <p className="text-sm text-muted-foreground" role="status">{message}</p>}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button type="submit" disabled={busy}>
-              {busy ? t('Conectando…') : mode === 'verify' ? t('Verificar correo') : mode === 'resend' ? t('Solicitar código') : mode === 'signup' ? t('Crear cuenta') : t('Iniciar sesión')}
+            <Button type="submit" disabled={busy || (mode !== 'verify' && (!TURNSTILE_SITE_KEY || !captchaToken))}>
+              {busy ? t('Conectando…') : mode === 'verify' ? t('Verificar correo') : mode === 'signup' ? t('Crear cuenta') : t('Iniciar sesión')}
             </Button>
-            {mode === 'resend' ? (
-              <Button type="button" variant="ghost" disabled={busy} onClick={returnToSignIn}>{t('Volver a iniciar sesión')}</Button>
-            ) : mode === 'verify' ? (
+            {mode === 'verify' ? (
               <>
                 <Button type="button" variant="ghost" disabled={busy} onClick={() => void resendSignupCode()}>{t('Reenviar código')}</Button>
-                <Button type="button" variant="ghost" disabled={busy} onClick={changeVerificationEmail}>{t('Cambiar correo')}</Button>
+                <Button type="button" variant="ghost" disabled={busy} onClick={cancelVerification}>{t('Cancelar y crear otra cuenta')}</Button>
               </>
             ) : (
               <Button type="button" variant="ghost" disabled={busy} onClick={changeMode}>
@@ -344,12 +426,6 @@ export default function CloudSyncPanel() {
               </Button>
             )}
           </div>
-          {(mode === 'signin' || mode === 'signup') && (
-            <div className="border-t border-border pt-3 text-sm">
-              <p className="text-muted-foreground">{t('¿Creaste tu cuenta y aún no verificaste el correo?')}</p>
-              <Button type="button" variant="ghost" className="mt-1 h-auto px-0 py-1" disabled={busy} onClick={requestSignupCode}>{t('Solicitar código de verificación')}</Button>
-            </div>
-          )}
         </form>
       )}
     </section>
