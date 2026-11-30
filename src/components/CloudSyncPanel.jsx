@@ -24,6 +24,20 @@ const STATUS_LABELS = {
   unconfigured: 'Falta configurar Supabase'
 };
 
+const PENDING_SIGNUP_EMAIL_KEY = 'cytlex:pending-signup-email:v1';
+
+function readPendingSignupEmail() {
+  try { return localStorage.getItem(PENDING_SIGNUP_EMAIL_KEY) || ''; } catch { return ''; }
+}
+
+function savePendingSignupEmail(email) {
+  try { localStorage.setItem(PENDING_SIGNUP_EMAIL_KEY, email); } catch { /* Storage may be unavailable. */ }
+}
+
+function clearPendingSignupEmail() {
+  try { localStorage.removeItem(PENDING_SIGNUP_EMAIL_KEY); } catch { /* Storage may be unavailable. */ }
+}
+
 function ChangeSummary({ groups, t, scale }) {
   if (!groups?.length) return null;
   return (
@@ -60,12 +74,13 @@ export default function CloudSyncPanel() {
   const { t } = useI18n();
   const scale = useScale();
   const state = useSyncExternalStore(cloudSync.subscribe, cloudSync.getState, cloudSync.getState);
+  const [initialPendingEmail] = useState(readPendingSignupEmail);
   const manualSyncRef = useRef(false);
   useEffect(() => () => {
     if (manualSyncRef.current) cloudSync.cancelAccountViewSync();
   }, []);
-  const [mode, setMode] = useState('signin');
-  const [email, setEmail] = useState('');
+  const [mode, setMode] = useState(initialPendingEmail ? 'verify' : 'signin');
+  const [email, setEmail] = useState(initialPendingEmail);
   const [verificationCode, setVerificationCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -102,21 +117,27 @@ export default function CloudSyncPanel() {
     try {
       if (mode === 'resend') {
         await cloudSync.resendSignupOtp(email.trim());
+        savePendingSignupEmail(email.trim());
+        setMode('verify');
         setMessage(t('Si la cuenta todavía necesita verificación, enviaremos un código a ese correo.'));
       } else if (mode === 'verify') {
         await cloudSync.verifySignupOtp(email.trim(), verificationCode.trim());
+        clearPendingSignupEmail();
         setVerificationCode('');
         setMessage(t('Correo verificado. La cuenta está lista.'));
       } else if (mode === 'signup') {
         const hasSession = await cloudSync.signUp(email.trim(), password);
         if (hasSession) {
+          clearPendingSignupEmail();
           setMessage(t('Cuenta creada. Preparando sincronización…'));
         } else {
+          savePendingSignupEmail(email.trim());
           setMode('verify');
           setMessage(t('Te enviamos un código de verificación. Revisa tu correo.'));
         }
       } else {
         await cloudSync.signIn(email.trim(), password);
+        clearPendingSignupEmail();
       }
       setPassword('');
       setConfirmPassword('');
@@ -182,6 +203,7 @@ export default function CloudSyncPanel() {
   };
 
   const changeVerificationEmail = () => {
+    clearPendingSignupEmail();
     setMode('signup');
     setPassword('');
     setConfirmPassword('');
