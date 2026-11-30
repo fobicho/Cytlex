@@ -66,8 +66,13 @@ export default function CloudSyncPanel() {
   }, []);
   const [mode, setMode] = useState('signin');
   const [email, setEmail] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const passwordInputRef = useRef(null);
+  const passwordToggleRef = useRef(null);
+  const confirmationInputRef = useRef(null);
+  const confirmationToggleRef = useRef(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,6 +84,10 @@ export default function CloudSyncPanel() {
   const panelPadding = state.email ? 'p-2 sm:p-3' : 'p-4 sm:p-5';
   const submit = async (event) => {
     event.preventDefault();
+    if (mode === 'verify' && !/^\d{6}$/.test(verificationCode.trim())) {
+      setFormError(t('Ingresa el código de 6 dígitos.'));
+      return;
+    }
     if (mode === 'signup' && password !== confirmPassword) {
       setFormError(t('Las contraseñas no coinciden.'));
       return;
@@ -87,9 +96,18 @@ export default function CloudSyncPanel() {
     setMessage('');
     setFormError('');
     try {
-      if (mode === 'signup') {
+      if (mode === 'verify') {
+        await cloudSync.verifySignupOtp(email.trim(), verificationCode.trim());
+        setVerificationCode('');
+        setMessage(t('Correo verificado. La cuenta está lista.'));
+      } else if (mode === 'signup') {
         const hasSession = await cloudSync.signUp(email.trim(), password);
-        setMessage(hasSession ? t('Cuenta creada. Preparando sincronización…') : t('Revisa tu correo para confirmar la cuenta.'));
+        if (hasSession) {
+          setMessage(t('Cuenta creada. Preparando sincronización…'));
+        } else {
+          setMode('verify');
+          setMessage(t('Te enviamos un código de verificación. Revisa tu correo.'));
+        }
       } else {
         await cloudSync.signIn(email.trim(), password);
       }
@@ -111,10 +129,34 @@ export default function CloudSyncPanel() {
     setEmail('');
     setPassword('');
     setConfirmPassword('');
+    setVerificationCode('');
     setShowPassword(false);
     setShowConfirmation(false);
     setFormError('');
     setMessage('');
+  };
+
+  const resendSignupCode = async () => {
+    setBusy(true);
+    setFormError('');
+    setMessage('');
+    try {
+      await cloudSync.resendSignupOtp(email.trim());
+      setMessage(t('Te enviamos un código de verificación. Revisa tu correo.'));
+    } catch (error) {
+      setFormError(error.message || t('No se pudo conectar con la cuenta.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeVerificationEmail = () => {
+    setMode('signup');
+    setPassword('');
+    setConfirmPassword('');
+    setVerificationCode('');
+    setMessage('');
+    setFormError('');
   };
 
   const status = t(STATUS_LABELS[state.status] || 'Estado de sincronización desconocido');
@@ -196,37 +238,52 @@ export default function CloudSyncPanel() {
         <form className="cloud-auth-form w-full space-y-3" onSubmit={submit}>
           <label className="block space-y-1.5 text-sm">
             <span>{t('Correo electrónico')}</span>
-            <Input className="cloud-auth-input" type="email" autoComplete="email" required disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} />
+            <Input className="cloud-auth-input" type="email" autoComplete="email" required readOnly={mode === 'verify'} disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} />
           </label>
-          <label className="block space-y-1.5 text-sm">
+          {mode === 'verify' ? (
+            <label className="block space-y-1.5 text-sm">
+              <span>{t('Código de verificación')}</span>
+              <Input className="cloud-auth-input tracking-[0.35em]" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy} value={verificationCode} onChange={(event) => { setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setFormError(''); }} aria-describedby={formError ? 'cloud-auth-error' : 'cloud-auth-code-help'} />
+              <span id="cloud-auth-code-help" className="block text-xs text-muted-foreground">{t('Escribe el código que enviamos a tu correo.')}</span>
+            </label>
+          ) : <label className="block space-y-1.5 text-sm">
             <span>{t('Contraseña')}</span>
             <span className="relative block">
-              <Input type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 6 : undefined} required disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setFormError(''); }} className="cloud-auth-input pr-11" />
-              <button type="button" aria-label={t(showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña')} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+              <Input ref={passwordInputRef} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 6 : undefined} required disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setFormError(''); }} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); passwordToggleRef.current?.focus(); } }} aria-describedby="cloud-auth-password-help" className="cloud-auth-input pr-11" />
+              <button ref={passwordToggleRef} type="button" tabIndex={-1} aria-label={t(showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña')} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)} onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'Escape') { event.preventDefault(); passwordInputRef.current?.focus(); } }} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                 {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
               </button>
             </span>
-          </label>
+            <span id="cloud-auth-password-help" className="sr-only">{t('Presiona flecha abajo para acceder al control de visibilidad de la contraseña.')}</span>
+          </label>}
           {mode === 'signup' && (
             <label className="block space-y-1.5 text-sm">
               <span>{t('Confirmar contraseña')}</span>
               <span className="relative block">
-                <Input type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" minLength={6} required disabled={busy} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setFormError(''); }} className="cloud-auth-input pr-11" aria-invalid={!!formError && password !== confirmPassword} aria-describedby={formError ? 'cloud-auth-error' : undefined} />
-                <button type="button" aria-label={t(showConfirmation ? 'Ocultar confirmación de contraseña' : 'Mostrar confirmación de contraseña')} aria-pressed={showConfirmation} onClick={() => setShowConfirmation((value) => !value)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                <Input ref={confirmationInputRef} type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" minLength={6} required disabled={busy} value={confirmPassword} onChange={(event) => { setConfirmPassword(event.target.value); setFormError(''); }} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); confirmationToggleRef.current?.focus(); } }} className="cloud-auth-input pr-11" aria-invalid={!!formError && password !== confirmPassword} aria-describedby={formError ? 'cloud-auth-error cloud-auth-confirmation-help' : 'cloud-auth-confirmation-help'} />
+                <button ref={confirmationToggleRef} type="button" tabIndex={-1} aria-label={t(showConfirmation ? 'Ocultar confirmación de contraseña' : 'Mostrar confirmación de contraseña')} aria-pressed={showConfirmation} onClick={() => setShowConfirmation((value) => !value)} onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'Escape') { event.preventDefault(); confirmationInputRef.current?.focus(); } }} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   {showConfirmation ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
               </span>
+              <span id="cloud-auth-confirmation-help" className="sr-only">{t('Presiona flecha abajo para acceder al control de visibilidad de la contraseña.')}</span>
             </label>
           )}
           {formError && <p id="cloud-auth-error" className="text-sm text-destructive" role="alert">{formError}</p>}
           {message && <p className="text-sm text-muted-foreground" role="status">{message}</p>}
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button type="submit" disabled={busy}>
-              {busy ? t('Conectando…') : mode === 'signup' ? t('Crear cuenta') : t('Iniciar sesión')}
+              {busy ? t('Conectando…') : mode === 'verify' ? t('Verificar correo') : mode === 'signup' ? t('Crear cuenta') : t('Iniciar sesión')}
             </Button>
-            <Button type="button" variant="ghost" disabled={busy} onClick={changeMode}>
-              {mode === 'signup' ? t('Ya tengo una cuenta') : t('Crear cuenta')}
-            </Button>
+            {mode === 'verify' ? (
+              <>
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => void resendSignupCode()}>{t('Reenviar código')}</Button>
+                <Button type="button" variant="ghost" disabled={busy} onClick={changeVerificationEmail}>{t('Cambiar correo')}</Button>
+              </>
+            ) : (
+              <Button type="button" variant="ghost" disabled={busy} onClick={changeMode}>
+                {mode === 'signup' ? t('Ya tengo una cuenta') : t('Crear cuenta')}
+              </Button>
+            )}
           </div>
         </form>
       )}

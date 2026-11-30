@@ -825,6 +825,14 @@ export const cloudSync = {
     if (error) throw error;
     return Boolean(data.session);
   },
+  async verifySignupOtp(email, token) {
+    const { error } = await client.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) throw error;
+  },
+  async resendSignupOtp(email) {
+    const { error } = await client.auth.resend({ type: 'signup', email });
+    if (error) throw error;
+  },
   async signOut(options) {
     const { error } = await client.auth.signOut(options);
     if (error) throw error;

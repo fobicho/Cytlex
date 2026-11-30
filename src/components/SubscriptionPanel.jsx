@@ -38,12 +38,26 @@ export default function SubscriptionPanel({ onGoToAccount }) {
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const choosePlan = async (plan) => {
+    const paymentWindow = window.open('', '_blank', 'popup=yes,width=520,height=760,resizable=yes,scrollbars=yes');
+    if (!paymentWindow) {
+      toast({
+        title: t('Permite las ventanas emergentes'),
+        description: t('Tu navegador bloqueó la ventana de pago. Permite ventanas emergentes para Cytlex y vuelve a intentarlo.'),
+        variant: 'error',
+      });
+      return;
+    }
+
+    paymentWindow.opener = null;
+    paymentWindow.document.title = t('Conectando con Mercado Pago…');
+    paymentWindow.document.body.textContent = t('Conectando con Mercado Pago…');
     setBusyPlan(plan);
     try {
       const result = await billing.checkout(plan);
       if (!result.checkoutUrl) throw new Error(t('Mercado Pago no devolvió un enlace de pago.'));
-      window.location.assign(result.checkoutUrl);
+      paymentWindow.location.replace(result.checkoutUrl);
     } catch (error) {
+      paymentWindow.close();
       toast({ title: t('No se pudo iniciar el pago'), description: getBillingErrorMessage(error, t), variant: 'error' });
     } finally {
       setBusyPlan('');

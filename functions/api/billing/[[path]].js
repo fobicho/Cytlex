@@ -108,6 +108,24 @@ async function mercadoPago(path, env, options = {}) {
   return body;
 }
 
+async function cancelPreapproval(subscriptionId, userId, env) {
+  const path = `/preapproval/${encodeURIComponent(subscriptionId)}`;
+  try {
+    const updated = await mercadoPago(path, env, {
+      method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
+    });
+    if (updated.external_reference !== userId) throw new Error('La suscripci\u00f3n no corresponde a esta cuenta.');
+    return updated;
+  } catch (error) {
+    let latest;
+    try { latest = await mercadoPago(path, env); }
+    catch { throw error; }
+    if (latest.external_reference !== userId) throw new Error('La suscripci\u00f3n no corresponde a esta cuenta.');
+    if (['canceled', 'cancelled'].includes(String(latest.status || '').toLowerCase())) return latest;
+    throw error;
+  }
+}
+
 function resolvePlan(subscription) {
   const recurring = subscription?.auto_recurring;
   const amount = Number(recurring?.transaction_amount);
@@ -239,29 +257,22 @@ async function checkout(request, env) {
       const current = await mercadoPago(`/preapproval/${encodeURIComponent(previous.provider_subscription_id)}`, env);
       if (current.external_reference !== user.id) return json({ error: 'La suscripción no corresponde a esta cuenta.' }, 403);
       previous = await savePreapproval(current, user.id, env);
+      if (previous?.status === 'pending' && previous.plan_code === planCode && current.init_point) {
+        return json({ checkoutUrl: current.init_point });
+      }
       if (!previous) return json({ error: 'La suscripción cambió mientras se procesaba. Actualiza su estado e inténtalo de nuevo.' }, 409);
       if (previous.status === 'authorized' && !hasAccess(previous)) {
         return json({ error: 'Mercado Pago autorizó la suscripción; Cytlex está esperando la confirmación del primer pago.' }, 409);
       }
       if (hasAccess(previous)) {
-        if (previous.status === 'pending' && previous.plan_code === planCode && current.init_point) {
-          return json({ checkoutUrl: current.init_point });
-        }
         if (previous.status !== 'pending') return json({ error: 'Tu suscripción ya está activa.' }, 409);
       }
       if (previous.status === 'pending') {
-        try {
-          await mercadoPago(`/preapproval/${encodeURIComponent(previous.provider_subscription_id)}`, env, {
-            method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
-          });
-        } catch (error) {
-          const latest = await mercadoPago(`/preapproval/${encodeURIComponent(previous.provider_subscription_id)}`, env);
-          if (latest.external_reference !== user.id || !['canceled', 'cancelled'].includes(String(latest.status || '').toLowerCase())) throw error;
-        }
+        await cancelPreapproval(previous.provider_subscription_id, user.id, env);
       }
     } catch (error) {
       console.error('[billing checkout]', { stage: 'existing_subscription', status: error?.status || null, message: String(error?.message || 'Error').slice(0, 240) });
-      return json({ error: error.message }, 502);
+      return json({ error: error.message }, error?.status === 400 ? 409 : 502);
     }
   }
 
@@ -350,9 +361,7 @@ async function cancel(request, env) {
     if (existing.external_reference !== user.id) return json({ error: 'La suscripción no corresponde a esta cuenta.' }, 403);
     const updated = ['canceled', 'cancelled'].includes(String(existing.status || '').toLowerCase())
       ? existing
-      : await mercadoPago(`/preapproval/${encodeURIComponent(current.provider_subscription_id)}`, env, {
-        method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
-      });
+      : await cancelPreapproval(current.provider_subscription_id, user.id, env);
     const row = await savePreapproval(updated, user.id, env);
     if (!row) return json({ error: 'La suscripción cambió mientras se procesaba. Actualiza su estado e inténtalo de nuevo.' }, 409);
     return json({ active: hasAccess(row), plan: row.plan_code, status: row.status, nextPaymentAt: row.next_payment_at, paidThroughAt: row.paid_through_at });
