@@ -84,6 +84,10 @@ export default function CloudSyncPanel() {
   const panelPadding = state.email ? 'p-2 sm:p-3' : 'p-4 sm:p-5';
   const submit = async (event) => {
     event.preventDefault();
+    if (mode === 'resend' && !email.trim()) {
+      setFormError(t('Ingresa tu correo electrónico.'));
+      return;
+    }
     if (mode === 'verify' && !/^\d{6}$/.test(verificationCode.trim())) {
       setFormError(t('Ingresa el código de 6 dígitos.'));
       return;
@@ -96,7 +100,10 @@ export default function CloudSyncPanel() {
     setMessage('');
     setFormError('');
     try {
-      if (mode === 'verify') {
+      if (mode === 'resend') {
+        await cloudSync.resendSignupOtp(email.trim());
+        setMessage(t('Si la cuenta todavía necesita verificación, enviaremos un código a ese correo.'));
+      } else if (mode === 'verify') {
         await cloudSync.verifySignupOtp(email.trim(), verificationCode.trim());
         setVerificationCode('');
         setMessage(t('Correo verificado. La cuenta está lista.'));
@@ -116,9 +123,15 @@ export default function CloudSyncPanel() {
       setShowPassword(false);
       setShowConfirmation(false);
     } catch (error) {
-      setFormError(error.message?.toLowerCase() === 'invalid login credentials'
-        ? t('Credenciales de inicio de sesión no válidas.')
-        : error.message || t('No se pudo conectar con la cuenta.'));
+      if (mode === 'resend' && error.status === 429) {
+        setFormError(t('Espera un momento antes de solicitar otro código.'));
+      } else if (mode === 'resend' && error.status && error.status < 500) {
+        setMessage(t('Si la cuenta todavía necesita verificación, enviaremos un código a ese correo.'));
+      } else {
+        setFormError(error.message?.toLowerCase() === 'invalid login credentials'
+          ? t('Credenciales de inicio de sesión no válidas.')
+          : error.message || t('No se pudo conectar con la cuenta.'));
+      }
     } finally {
       setBusy(false);
     }
@@ -132,6 +145,24 @@ export default function CloudSyncPanel() {
     setVerificationCode('');
     setShowPassword(false);
     setShowConfirmation(false);
+    setFormError('');
+    setMessage('');
+  };
+
+  const requestSignupCode = () => {
+    setMode('resend');
+    setPassword('');
+    setConfirmPassword('');
+    setVerificationCode('');
+    setShowPassword(false);
+    setShowConfirmation(false);
+    setFormError('');
+    setMessage('');
+  };
+
+  const returnToSignIn = () => {
+    setMode('signin');
+    setVerificationCode('');
     setFormError('');
     setMessage('');
   };
@@ -236,6 +267,10 @@ export default function CloudSyncPanel() {
         </div>
       ) : (
         <form className="cloud-auth-form w-full space-y-3" onSubmit={submit}>
+          {mode === 'resend' && <div className="space-y-1 text-sm">
+            <h3 className="font-medium">{t('Solicitar código de verificación')}</h3>
+            <p className="text-muted-foreground">{t('Ingresa el correo que usaste al crear tu cuenta.')}</p>
+          </div>}
           <label className="block space-y-1.5 text-sm">
             <span>{t('Correo electrónico')}</span>
             <Input className="cloud-auth-input" type="email" autoComplete="email" required readOnly={mode === 'verify'} disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(''); }} />
@@ -246,7 +281,7 @@ export default function CloudSyncPanel() {
               <Input className="cloud-auth-input tracking-[0.35em]" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy} value={verificationCode} onChange={(event) => { setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setFormError(''); }} aria-describedby={formError ? 'cloud-auth-error' : 'cloud-auth-code-help'} />
               <span id="cloud-auth-code-help" className="block text-xs text-muted-foreground">{t('Escribe el código que enviamos a tu correo.')}</span>
             </label>
-          ) : <label className="block space-y-1.5 text-sm">
+          ) : mode !== 'resend' && <label className="block space-y-1.5 text-sm">
             <span>{t('Contraseña')}</span>
             <span className="relative block">
               <Input ref={passwordInputRef} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 6 : undefined} required disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setFormError(''); }} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); passwordToggleRef.current?.focus(); } }} aria-describedby="cloud-auth-password-help" className="cloud-auth-input pr-11" />
@@ -272,9 +307,11 @@ export default function CloudSyncPanel() {
           {message && <p className="text-sm text-muted-foreground" role="status">{message}</p>}
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button type="submit" disabled={busy}>
-              {busy ? t('Conectando…') : mode === 'verify' ? t('Verificar correo') : mode === 'signup' ? t('Crear cuenta') : t('Iniciar sesión')}
+              {busy ? t('Conectando…') : mode === 'verify' ? t('Verificar correo') : mode === 'resend' ? t('Solicitar código') : mode === 'signup' ? t('Crear cuenta') : t('Iniciar sesión')}
             </Button>
-            {mode === 'verify' ? (
+            {mode === 'resend' ? (
+              <Button type="button" variant="ghost" disabled={busy} onClick={returnToSignIn}>{t('Volver a iniciar sesión')}</Button>
+            ) : mode === 'verify' ? (
               <>
                 <Button type="button" variant="ghost" disabled={busy} onClick={() => void resendSignupCode()}>{t('Reenviar código')}</Button>
                 <Button type="button" variant="ghost" disabled={busy} onClick={changeVerificationEmail}>{t('Cambiar correo')}</Button>
@@ -285,6 +322,12 @@ export default function CloudSyncPanel() {
               </Button>
             )}
           </div>
+          {(mode === 'signin' || mode === 'signup') && (
+            <div className="border-t border-border pt-3 text-sm">
+              <p className="text-muted-foreground">{t('¿Creaste tu cuenta y aún no verificaste el correo?')}</p>
+              <Button type="button" variant="ghost" className="mt-1 h-auto px-0 py-1" disabled={busy} onClick={requestSignupCode}>{t('Solicitar código de verificación')}</Button>
+            </div>
+          )}
         </form>
       )}
     </section>

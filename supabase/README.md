@@ -12,6 +12,26 @@
 
 5. Reinicia el servidor de desarrollo de Vite o vuelve a compilar y desplegar la aplicación después de configurar las variables. Para las compilaciones desplegadas, define las mismas variables en el entorno de compilación del proveedor de alojamiento.
 
+## Verificación y limpieza de cuentas pendientes
+
+La pantalla **Cuenta** permite solicitar otro código desde el formulario de inicio de sesión si alguien creó su cuenta y dejó la verificación pendiente. Supabase no elimina esos registros automáticamente. El trabajo programado de abajo borra únicamente cuentas creadas hace más de 7 días que todavía tengan el correo sin confirmar y usen el proveedor de correo.
+
+Para activar la limpieza en producción:
+
+1. Instala e inicia sesión en Supabase CLI (`supabase login`, si aún no lo hiciste) y despliega `cleanup-unverified-users` en el proyecto de Cytlex, con la verificación JWT del gateway desactivada. La función acepta la API key secreta mediante `withSupabase` y no expone operaciones administrativas al cliente:
+
+   ```powershell
+   supabase functions deploy cleanup-unverified-users --project-ref wkzbxihwfglpmuzcagyg --no-verify-jwt
+   ```
+
+2. En **Supabase → Vault**, guarda estos valores con sus nombres exactos: `cytlex_project_url` (URL del proyecto, por ejemplo `https://<project-ref>.supabase.co`) y `cytlex_secret_key` (la API key secreta `sb_secret_…` de **Settings → API Keys**). La función valida esa clave en el encabezado `apikey`; nunca uses la publicable `sb_publishable_…` ni guardes la secreta en el repositorio o el cliente.
+
+3. Ejecuta la migración `202611290001_cleanup_unverified_users.sql`. Esta habilita `pg_cron` y `pg_net` y programa la función para ejecutarse todos los días a las 04:15 UTC. El umbral de 7 días se aplica dentro de la función.
+
+4. Confirma las ejecuciones en **Integrations → Cron** (`cron.job_run_details`) y revisa el resultado en los logs de **Edge Functions → cleanup-unverified-users**. Si desplegaste la función antes de crear Vault y aplicar la migración, la limpieza comenzará en la próxima ejecución diaria.
+
+La eliminación usa `ctx.supabaseAdmin` dentro de la Edge Function y la clave secreta solo se lee desde Vault para el cron. La clave `service_role` es la credencial heredada; este flujo usa la API key secreta actual de Supabase. No ejecutes la función desde el frontend.
+
 Nunca incluyas una clave `service_role` ni una clave secreta en estas variables o en la aplicación cliente. La migración restringe cada usuario autenticado a su propia fila de sincronización mediante seguridad a nivel de fila (RLS); los datos de la cuenta se guardan en una única instantánea JSON. Se sincronizan los favoritos, las categorías, el progreso de lectura y los ID y versiones de las extensiones instaladas. Las credenciales de extensiones, los repositorios personalizados, las cachés y las preferencias visuales permanecen en el dispositivo. En otro dispositivo, las extensiones se restauran desde el repositorio configurado allí, siempre que estén disponibles el mismo ID y la misma versión.
 
 La aplicación consulta los datos de la cuenta al iniciar y permite cargarlos o guardar los datos locales desde Cuenta. Los cambios locales no se envían automáticamente. Las solicitudes a las fuentes de manga siguen usando el flujo existente de fuentes y proxy de Cytlex.

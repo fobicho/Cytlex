@@ -1,0 +1,4 @@
+project_id = "wkzbxihwfglpmuzcagyg"
+
+[functions.cleanup-unverified-users]
+verify_jwt = false
