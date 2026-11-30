@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronsRight, Compass, Download, Settings as SettingsIcon, UsersRound } from 'lucide-react';
+import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UsersRound } from 'lucide-react';
 import { RESET_PAGE_EVENT } from '../App.jsx';
 import { cn } from '../lib/utils.js';
 import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
@@ -15,7 +15,6 @@ import CytlexLogoMark from './CytlexLogoMark.jsx';
 const navItems = [
   { to: '/biblioteca', label: 'Biblioteca', icon: BookOpen },
   { to: '/explorar', label: 'Explorar', icon: Compass },
-  { to: '/descargas', label: 'Descargas', icon: Download },
   { to: '/ajustes', label: 'Ajustes', icon: SettingsIcon }
 ];
 

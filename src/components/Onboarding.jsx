@@ -349,7 +349,7 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
                       ))}
                     </div>
                     <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
-                      {THEMES.filter((themeOption) => !themeOption.premium).map((themeOption) => {
+                      {THEMES.map((themeOption) => {
                         const sw = themeOption.swatch[resolveMode(mode)] || themeOption.swatch.dark;
                         const selected = theme === themeOption.id;
                         return (

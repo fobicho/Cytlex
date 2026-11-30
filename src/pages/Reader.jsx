@@ -403,12 +403,10 @@ export default function Reader() {
   const detailBack = params.get('back') || '';
   const detailBackQS = detailBack.startsWith('/manga?')
     ? `&back=${encodeURIComponent(detailBack)}`
-    : detailBack === 'settings' ? '&back=settings' : detailBack === 'descargas' ? '&back=descargas' : '';
+    : detailBack === 'settings' ? '&back=settings' : '';
   const backPath = detailBack === 'settings'
     ? '/ajustes?section=lector'
-    : detailBack === 'descargas'
-      ? '/descargas'
-      : `/manga?u=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}${fromQS}${detailBackQS}`;
+    : `/manga?u=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}${fromQS}${detailBackQS}`;
   const goBack = useCallback(() => {
     detailScroll.requestRestore();
     navigate(backPath);
@@ -1052,7 +1050,7 @@ export default function Reader() {
   };
 
   useEffect(() => {
-    if (detailBack === 'settings' || detailBack === 'descargas') return;
+    if (detailBack === 'settings') return;
     if (!currentMangaUrl || adultExtensionDisabled) return;
     if (sourceId.startsWith('mangadex') && extensions.isInstalled(sourceId) && !window.cytlex?.httpGet) return;
     if (sourceId === 'leercapitulo' && (mangaTitleParam || api.peekDetail(currentMangaUrl, sourceId)?.title)) return;

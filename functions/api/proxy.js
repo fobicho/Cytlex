@@ -2412,7 +2412,15 @@ async function handleLeerCapituloChapter(request, target) {
       try { url = new URL(decodeHtmlAttribute(attribute(tag, 'value')), target).href; } catch {}
       return { url, title: decodeHtmlAttribute(label.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim() };
     }).filter((option) => option.url && option.title);
-    const currentIndex = options.findIndex((option) => option.url === target.href);
+    const normalizeChapterUrl = (value) => {
+      try {
+        const url = new URL(value, target);
+        url.hash = '';
+        url.pathname = url.pathname.replace(/\/+$/, '');
+        return url.href;
+      } catch { return ''; }
+    };
+    const currentIndex = options.findIndex((option) => normalizeChapterUrl(option.url) === normalizeChapterUrl(target.href));
     const mangaHeader = html.match(/<[^>]*class\s*=\s*(["'])[^"']*\blc-reader-top\b[^"']*\1[^>]*>([\s\S]*?)(?:<\/header\s*>|<\/div\s*>)/i)?.[2] || '';
     let mangaUrl = '';
     let mangaTitle = '';
@@ -2429,7 +2437,8 @@ async function handleLeerCapituloChapter(request, target) {
       } catch {}
     }
     const pill = html.match(/<[^>]*id\s*=\s*(["'])lcChapterPill\1[^>]*>([\s\S]*?)<\//i)?.[2] || '';
-    const label = decodeHtmlAttribute(pill.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const pillLabel = decodeHtmlAttribute(pill.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const label = options[currentIndex]?.title || pillLabel;
     const initial = uniquePages.slice(0, PROXY_CHAPTER_IMAGE_MAX_WITH_ONE_METADATA);
     const subrequestBudget = createImageSubrequestBudget(initial.length, PROXY_IMAGE_BATCH_MAX_SUBREQUESTS - 1);
     const byteBudget = createImageByteBudget();

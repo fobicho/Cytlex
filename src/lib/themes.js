@@ -45,7 +45,6 @@ export const THEMES = [
     id: 'matrix',
     name: 'Matrix',
     desc: 'Verde digital',
-    premium: true,
     swatch: { dark: ['#050d08', '#00ff66'], light: ['#eaf7ee', '#078c3c'] }
   }
 ];

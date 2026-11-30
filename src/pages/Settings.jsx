@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Check, Palette, Library as LibraryIcon, BookOpen, Puzzle, Tags, Trash2, Link2, RefreshCw, LogOut, Loader2, Database, Download, Upload, CircleHelp, Info, Settings as SettingsIcon, Monitor, Sun, Moon, Cloud, Columns3, Crown, LockKeyhole } from 'lucide-react';
+import { Plus, Pencil, Check, Palette, Library as LibraryIcon, BookOpen, Puzzle, Tags, Trash2, Link2, RefreshCw, LogOut, Loader2, Database, Download, Upload, CircleHelp, Info, Settings as SettingsIcon, Monitor, Sun, Moon, Cloud, Columns3 } from 'lucide-react';
 import { CONTENT_WARNING_RATINGS, resolveMode, settings } from '../lib/settings.js';
 import { isMangaCover, isUnresolvedMihonSource, lib } from '../lib/library.js';
 import { api } from '../lib/api.js';
@@ -39,9 +39,7 @@ import { clearOfflineChapters } from '../lib/offlineChapters.js';
 import SubrouteTabLabel from '../components/SubrouteTabLabel.jsx';
 import { attachHorizontalScrollFade } from '../lib/horizontalScrollFade.js';
 import CloudSyncPanel from '../components/CloudSyncPanel.jsx';
-import SubscriptionPanel from '../components/SubscriptionPanel.jsx';
 import { cloudSync } from '../lib/cloudSync.js';
-import { billing } from '../lib/billing.js';
 import Tracking from './Tracking.jsx';
 
 let importedEnrichmentQueue = Promise.resolve();
@@ -399,7 +397,7 @@ function Row({ title, desc, right, first, last, className, stackOnMobile = false
       )}
       style={{
         gap: px(14, scale, 10),
-        paddingTop: first ? '0' : px(14, scale, 10),
+        paddingTop: first ? '0' : px(12, scale, 8),
         paddingBottom: last ? px(10, scale, 7) : px(14, scale, 10)
       }}
     >
@@ -548,7 +546,6 @@ function ModeToggle({ value, options, onChange }) {
 }
 
 const SECTIONS = [
-  { id: 'plus', label: 'Cytlex Plus', icon: Crown },
   { id: 'apariencia', label: 'Apariencia', icon: Palette },
   { id: 'biblioteca', label: 'Biblioteca', icon: LibraryIcon },
   { id: 'lector', label: 'Lector', icon: BookOpen },
@@ -586,7 +583,6 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const [s, setS] = useState(settings.get());
   const cloudAccount = useSyncExternalStore(cloudSync.subscribe, cloudSync.getState, cloudSync.getState);
   const visibleSections = cloudAccount.configured ? SECTIONS : SECTIONS.filter(({ id }) => id !== 'cuenta');
-  const subscription = useSyncExternalStore(billing.subscribe, billing.getState, billing.getState);
   const [languageLayoutMotion, setLanguageLayoutMotion] = useState(false);
   const languageLayoutTimerRef = useRef(null);
   const languageLayoutFrameRef = useRef(null);
@@ -655,7 +651,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const isBrowserApp = typeof window !== 'undefined' && !window.cytlex;
   const tutorialImportRunning = Boolean(tutorialImportControls && (backupBusy || mihonBusy));
   const settingsContentPadding = px(16, scale, 12);
-  const settingsScrollbarCompensation = section === 'cuenta' || section === 'plus' || (section === 'seguimiento' && trackingListProvider) ? 4 : 0;
+  const settingsScrollbarCompensation = section === 'cuenta' || (section === 'seguimiento' && trackingListProvider) ? 4 : 0;
 
   useLayoutEffect(() => {
     onTutorialImportBusyChange?.(tutorialImportRunning);
@@ -1646,28 +1642,21 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           <div className="grid grid-cols-2 min-[440px]:grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
             {THEMES.map((theme) => {
               const on = s.theme === theme.id;
-              const locked = Boolean(theme.premium && !subscription.active);
               const sw = theme.swatch[resolveMode(s.mode)] || theme.swatch.dark;
               return (
                 <motion.button
                   key={theme.id}
                   type="button"
-                  aria-label={locked ? `${t(theme.name)} · ${t('Disponible con Cytlex Plus')}` : t(theme.name)}
-                  aria-pressed={on && !locked}
-                  title={locked ? t('Disponible con Cytlex Plus') : undefined}
+                  aria-label={t(theme.name)}
+                  aria-pressed={on}
                   layout={languageLayoutMotion && !reduceMotion ? 'size' : false}
                   transition={{ layout: { duration: reduceMotion ? 0 : 0.24, ease: [0.23, 1, 0.32, 1] } }}
                   onClick={() => {
-                    if (locked) {
-                      setSection('plus');
-                      sessionSeccion = 'plus';
-                      return;
-                    }
                     setAppearance({ theme: theme.id });
                   }}
                   className={cn(
                     'rounded-xl border-2 p-4 text-left transition-colors md:p-3',
-                    on && !locked ? 'border-primary bg-card shadow-[inset_0_0_0_1px_hsl(var(--primary))]' : 'border-border/40 bg-card hover:bg-accent/30'
+                    on ? 'border-primary bg-card shadow-[inset_0_0_0_1px_hsl(var(--primary))]' : 'border-border/40 bg-card hover:bg-accent/30'
                   )}
                 >
                   <div className="mb-3 flex gap-2 md:mb-2 md:gap-1.5">
@@ -1682,7 +1671,6 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   </div>
                   <div className="flex items-center justify-between gap-2 font-medium" style={{ fontSize: fontPx(14, scale, 12) }}>
                     <span>{t(theme.name)}</span>
-                    {theme.premium && <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/30 px-1.5 py-0.5 text-[10px] text-primary">{locked ? <LockKeyhole className="h-3 w-3" /> : <Crown className="h-3 w-3" />}Plus</span>}
                   </div>
                   <div className="text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>
                     {t(theme.desc)}
@@ -1721,14 +1709,15 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               <button
                 ref={chaptersPerRowTipRef}
                 type="button"
-                className="group relative inline-flex align-middle rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group relative inline-flex shrink-0 align-middle rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{ width: px(14, scale, 12), height: px(14, scale, 12), lineHeight: 0 }}
                 aria-label={t('Información sobre capítulos por fila')}
                 aria-describedby="chapters-per-row-tip"
                 onClick={() => {
                   if (window.innerWidth < 768) setChaptersPerRowTipOpen((open) => !open);
                 }}
               >
-                <CircleHelp aria-hidden="true" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
+                <CircleHelp aria-hidden="true" style={{ width: '100%', height: '100%' }} />
                 <span
                   id="chapters-per-row-tip"
                   role="tooltip"
@@ -1775,14 +1764,15 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               <button
                 ref={libraryUnreadTipRef}
                 type="button"
-                className="group relative inline-flex align-middle rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group relative inline-flex shrink-0 align-middle rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{ width: px(14, scale, 12), height: px(14, scale, 12), lineHeight: 0 }}
                 aria-label={t('Información sobre capítulos sin leer')}
                 aria-describedby="library-unread-tip"
                 onClick={() => {
                   if (window.innerWidth < 768) setLibraryUnreadTipOpen((open) => !open);
                 }}
               >
-                <CircleHelp aria-hidden="true" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
+                <CircleHelp aria-hidden="true" style={{ width: '100%', height: '100%' }} />
                 <span
                   id="library-unread-tip"
                   role="tooltip"
@@ -1828,16 +1818,6 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
         <Row
           scale={scale}
           first
-          title={t('Descargas locales')}
-          desc={t('Administra los capítulos guardados en este dispositivo')}
-          right={
-            <Button variant="secondary" size="sm" onClick={() => navigate('/descargas')}>
-              <Download className="mr-2 h-4 w-4" />{t('Administrar descargas')}
-            </Button>
-          }
-        />
-        <Row
-          scale={scale}
           title="Modo por defecto"
           desc="Elige tu modo de lectura predeterminado"
           right={
@@ -2022,7 +2002,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
             </div>
           }
         />
-        <div style={{ marginTop: px(14, scale, 10) }}>
+        <div style={{ marginTop: px(12, scale, 8) }}>
           <div className="font-medium leading-tight mb-2" style={{ fontSize: fontPx(14, scale, 12) }}>
             {t('Repositorio de extensiones')}
           </div>
@@ -2338,11 +2318,6 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     );
   } else if (section === 'cuenta') {
     content = <CloudSyncPanel />;
-  } else if (section === 'plus') {
-    content = <SubscriptionPanel onGoToAccount={() => {
-      setSection('cuenta');
-      sessionSeccion = 'cuenta';
-    }} />;
   } else if (section === 'respaldo') {
     content = (
       <div className="flex flex-col">
@@ -2587,7 +2562,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               className="group relative shrink-0 p-0 transition-colors"
               style={{ fontSize: fontPx(14, scale), scrollMarginInline: px(16, scale, 12) }}
             >
-              <SubrouteTabLabel active={on} premium={sec.id === 'plus'}>{t(sec.label)}</SubrouteTabLabel>
+              <SubrouteTabLabel active={on}>{t(sec.label)}</SubrouteTabLabel>
             </motion.button>
           );
         })}
