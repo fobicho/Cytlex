@@ -17,29 +17,29 @@ export default function Splash({ trigger = 0, onDone = null, onExitStart = null 
 
   useEffect(() => {
     let cancelled = false;
+    let revealFrame;
     let toExit;
     let toDone;
     setReady(false);
     setExiting(false);
     setGone(false);
 
-    Promise.resolve(document.fonts?.load(`600 ${px(37, scale, 30)} Satoshi`, 'Cytlex'))
-      .catch(() => [])
-      .then(() => {
-        if (cancelled) return;
-        setReady(true);
-        toExit = setTimeout(() => {
-          setExiting(true);
-          if (typeof onExitStart === 'function') onExitStart();
-        }, APPEAR + BEAT);
-        toDone = setTimeout(() => {
-          setGone(true);
-          if (typeof onDone === 'function') onDone();
-        }, APPEAR + BEAT + EXIT);
-      });
+    revealFrame = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      setReady(true);
+      toExit = setTimeout(() => {
+        setExiting(true);
+        if (typeof onExitStart === 'function') onExitStart();
+      }, APPEAR + BEAT);
+      toDone = setTimeout(() => {
+        setGone(true);
+        if (typeof onDone === 'function') onDone();
+      }, APPEAR + BEAT + EXIT);
+    });
 
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(revealFrame);
       clearTimeout(toExit);
       clearTimeout(toDone);
     };
