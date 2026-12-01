@@ -9,7 +9,7 @@ export function I18nProvider({ languageOverride, children }) {
 
 const messages = {
   en: {
-    'Apariencia': 'Appearance', 'Biblioteca': 'Library', 'Lector': 'Reader', 'Categorías': 'Categories', 'Perfil': 'Profile',
+    'Apariencia': 'Appearance', 'Biblioteca': 'Library', 'Lector': 'Reader', 'Categorías': 'Categories', 'Perfil': 'Profile', '¿Deseas apoyar a Cytlex?': 'Would you like to support Cytlex?',
     'Extensiones': 'Extensions', 'Seguimiento': 'Tracking', 'Respaldo': 'Backup', 'Explorar': 'Explore',
     'Elige el servicio que quieres usar para este manga.': 'Choose the service you want to use for this manga.',
     'Comprobando servicios…': 'Checking connected services…',
