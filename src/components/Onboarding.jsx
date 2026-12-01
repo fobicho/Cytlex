@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
-import { ArrowLeft, ArrowRight, Library, Compass, Settings as SettingsIcon, Check, CheckCheck, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Library, Compass, Settings as SettingsIcon, UserRound, Check, CheckCheck, LoaderCircle } from 'lucide-react';
 import { THEMES, MODES } from '../lib/themes.js';
 import { resolveMode, settings } from '../lib/settings.js';
 import { useI18n } from '../lib/i18n.js';
@@ -10,9 +10,9 @@ import { cn } from '../lib/utils.js';
 import { useScale } from '../lib/useScale.js';
 import { Button } from './ui/button.jsx';
 import LanguageToggle from './LanguageToggle.jsx';
-import { GENTLE_FLOAT_MOTION, GENTLE_FLOAT_TRANSITION } from './ui/empty-state.jsx';
 import CytlexLogoMark from './CytlexLogoMark.jsx';
-import Settings from '../pages/Settings.jsx';
+import MatrixCodeRain from './MatrixCodeRain.jsx';
+import Settings, { SETTINGS_SECTIONS } from '../pages/Settings.jsx';
 import BackupProgress from './BackupProgress.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -38,7 +38,7 @@ const STEPS = [
   },
   {
     title: 'Todo listo',
-    body: '¡Ya estás preparado para empezar con tus lecturas! Instala las extensiones que quieras usar, explora el catálogo y descubre los próximos mangas que quieras leer.\n\nCytlex nace como un proyecto pasional, sin fines de lucro y 100% por y para la comunidad. Si luego de usarla consideras que es una buena aplicación, puedes aportar la cantidad que desees de manera voluntaria, para seguir dándole mantención constante. <3'
+    body: '¡Ya estás preparado para empezar con tus lecturas! Instala las extensiones que quieras usar, explora el catálogo y descubre los próximos mangas que quieras leer.\n\nCytlex nace como un proyecto pasional, sin fines de lucro y 100% por y para la comunidad. Si luego de usarla consideras que es una buena aplicación, puedes aportar la cantidad que desees de manera voluntaria, para seguir dándole mantención constante.\n\nP.D: Muchas gracias por todo el apoyo de mi comunidad en Instagram, a mis amistades que me sobre explotaron para terminar la página, y por sobre todo, a mi novia, **Lumi**, mi pilar más grande, que me ha motivado desde el día cero a lograr mis metas y a convertir todos mis sueños en realidades, siendo ella el primero de ellos. Te amo.'
   }
 ];
 
@@ -46,9 +46,9 @@ const DEFAULT_EXTENSION_REPOSITORY = 'https://fobicho.github.io/Cytlex/index.jso
 const WALKTHROUGH_VIEWS = [
   { id: 'biblioteca', label: 'Biblioteca', icon: Library, desc: 'Organiza tus mangas de manera sencilla en distintas categorías.' },
   { id: 'explorar', label: 'Explorar', icon: Compass, desc: 'Busca tus mangas preferidos, administra tus extensiones y revisa las fuentes.' },
+  { id: 'cuenta', label: 'Cuenta', icon: UserRound, desc: 'Inicia sesión o crea una cuenta para sincronizar tus datos entre dispositivos.' },
   { id: 'ajustes', label: 'Ajustes', icon: SettingsIcon, desc: 'Configura la aplicación a tu gusto, con una amplia gama de modificaciones distintas.' }
 ];
-const SETTINGS_SECTION_IDS = ['apariencia', 'biblioteca', 'lector', 'categorias', 'extensiones', 'seguimiento', 'respaldo', 'atajos'];
 const STEP_CONTENT_VARIANTS = {
   enter: (direction) => ({ opacity: 0, scale: direction === 0 ? 1 : direction > 0 ? 0.92 : 1.08 }),
   center: { opacity: 1, scale: 1, y: 0 },
@@ -74,7 +74,9 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
   const previousStep = useRef(step);
   const hasMounted = useRef(false);
   const scale = useScale();
-  const reduceMotion = usePerformanceMode();
+  const performanceMode = usePerformanceMode();
+  const systemReducedMotion = useReducedMotion();
+  const reduceMotion = performanceMode || systemReducedMotion;
   const stepDirection = step < previousStep.current ? -1 : 1;
   const motionDirection = reduceMotion ? 0 : stepDirection;
   const firstCardEntrance = enteringWithSplash && !hasMounted.current;
@@ -120,7 +122,8 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
       const routes = {
         biblioteca: '/biblioteca',
         explorar: '/explorar?tab=mangas',
-        ajustes: `/ajustes?tutorial=1&section=${SETTINGS_SECTION_IDS[0]}`
+        ajustes: `/ajustes?tutorial=1&section=${SETTINGS_SECTIONS[0].id}`,
+        cuenta: '/cuenta?tab=signin'
       };
       navigate(routes[walkthroughView]);
     } else if (!exiting) {
@@ -132,23 +135,32 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
     if (location.pathname === '/biblioteca') setWalkthroughView('biblioteca');
     else if (location.pathname === '/explorar') setWalkthroughView('explorar');
     else if (location.pathname === '/ajustes') setWalkthroughView('ajustes');
+    else if (location.pathname === '/cuenta') setWalkthroughView('cuenta');
   }, [location.pathname]);
 
   useEffect(() => {
     if (step !== 1 || walkthroughView === 'biblioteca') return;
-    let tab = 'mangas';
+    const tabs = ['mangas', 'extensiones', 'fuentes'];
+    const accountTabs = ['signin', 'signup'];
+    const settingsSectionIds = SETTINGS_SECTIONS.map(({ id }) => id);
+    let tabIndex = 0;
     let sectionIndex = 0;
     const timer = window.setInterval(() => {
       if (walkthroughView === 'explorar') {
-        tab = tab === 'mangas' ? 'extensiones' : 'mangas';
-        navigate(`/explorar?tab=${tab}`);
+        tabIndex = (tabIndex + 1) % tabs.length;
+        navigate(`/explorar?tab=${tabs[tabIndex]}`);
+      } else if (walkthroughView === 'cuenta') {
+        tabIndex = (tabIndex + 1) % accountTabs.length;
+        navigate(`/cuenta?tab=${accountTabs[tabIndex]}`);
       } else {
-        sectionIndex = (sectionIndex + 1) % SETTINGS_SECTION_IDS.length;
-        navigate(`/ajustes?tutorial=1&section=${SETTINGS_SECTION_IDS[sectionIndex]}`);
+        sectionIndex = (sectionIndex + 1) % settingsSectionIds.length;
+        navigate(`/ajustes?tutorial=1&section=${settingsSectionIds[sectionIndex]}`);
       }
     }, 2000);
     return () => window.clearInterval(timer);
   }, [step, walkthroughView, navigate]);
+
+  const walkthroughViews = WALKTHROUGH_VIEWS;
 
   const applyTheme = useCallback((t, m) => {
     const run = () => {
@@ -195,6 +207,12 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
       animate={{ y: exiting ? '-100%' : '0%' }}
       transition={{ duration: exiting ? 0.8 : 0, ease: exiting ? [0.76, 0, 0.24, 1] : 'linear' }}
     >
+      <MatrixCodeRain
+        reducedMotion={reduceMotion}
+        variant="tutorial"
+        active={theme === 'matrix' && step !== 1}
+        className="onboarding-matrix-rain"
+      />
       <motion.div
         initial={false}
         animate={{ y: showLanguageToggle ? 0 : '-110vh' }}
@@ -215,7 +233,7 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
               layout={reduceMotion ? false : 'position'}
               custom={motionDirection}
               variants={STEP_CONTENT_VARIANTS}
-              className="relative my-auto flex w-full max-w-3xl shrink-0 flex-col items-center pointer-events-auto"
+              className="relative z-10 my-auto flex w-full max-w-3xl shrink-0 flex-col items-center pointer-events-auto"
               initial={firstCardEntrance ? { opacity: 0, y: reduceMotion ? 0 : '100vh' } : 'enter'}
               animate="center"
               exit="exit"
@@ -247,8 +265,12 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
                     <span className="text-xl font-semibold tracking-tight font-display sm:text-2xl">{t('Bienvenido a')}</span>
                     <motion.div
                       className="flex items-center gap-1.5 sm:gap-2"
-                      animate={reduceMotion ? { y: 0, rotate: 0 } : GENTLE_FLOAT_MOTION}
-                      transition={reduceMotion ? { duration: 0 } : GENTLE_FLOAT_TRANSITION}
+                      animate={reduceMotion
+                        ? { transform: 'translateY(0px) rotate(0deg)' }
+                        : { transform: ['translateY(0px) rotate(0deg)', 'translateY(-5px) rotate(-1.5deg)'] }}
+                      transition={reduceMotion
+                        ? { duration: 0 }
+                        : { duration: 2.8, repeat: Infinity, repeatType: 'mirror', ease: 'easeInOut' }}
                     >
                       <CytlexLogoMark className="h-10 w-10" reduceMotion={reduceMotion} />
                       <h2 className="text-xl font-semibold tracking-tight font-brand sm:text-2xl">Cytlex</h2>
@@ -262,9 +284,12 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
 
                 {!showImportStatus && STEPS[step].body && (
                   <p className={cn('onboarding-step-description text-base text-muted-foreground whitespace-pre-line', isRepository ? 'leading-normal' : 'leading-relaxed')}>
-                    {t(STEPS[step].body).split(/(\*\*[^*]+\*\*|Cytlex)/g).map((part, i) => {
+                    {t(STEPS[step].body).split(/(\*\*[^*]+\*\*|Cytlex|Instagram)/g).map((part, i) => {
                       if (part.startsWith('**') && part.endsWith('**')) {
                         return <strong key={i}>{part.slice(2, -2)}</strong>;
+                      }
+                      if (part === 'Instagram') {
+                        return <a key={i} href="https://www.instagram.com/fobichill/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-4 hover:opacity-80">Instagram</a>;
                       }
                       return part === 'Cytlex' ? <span key={i} className="font-brand font-semibold">{part}</span> : part;
                     })}
@@ -456,8 +481,8 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
                 style={{ transformOrigin: 'center bottom' }}
               >
             <div className="space-y-3 px-3 py-3 sm:px-5 sm:py-4">
-              <div className="grid grid-cols-3 gap-2">
-                {WALKTHROUGH_VIEWS.map(({ id, label, icon: Icon }) => {
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {walkthroughViews.map(({ id, label, icon: Icon }) => {
                   const selected = walkthroughView === id;
                   return (
                     <button
@@ -479,7 +504,7 @@ export default function Onboarding({ onDone, onExitStart, onRevealApp, onHideApp
                 })}
               </div>
               <p className="text-xs text-muted-foreground sm:text-sm">
-                {t(WALKTHROUGH_VIEWS.find(({ id }) => id === walkthroughView)?.desc || '')}
+                {t(walkthroughViews.find(({ id }) => id === walkthroughView)?.desc || '')}
               </p>
             </div>
               </motion.div>

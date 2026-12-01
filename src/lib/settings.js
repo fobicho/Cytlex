@@ -52,6 +52,7 @@ function normalize(s) {
   delete rest.notifyHours;
   delete rest.notifyBackground;
   delete rest.extUpdateNotify;
+  if (theme === 'rosa') theme = 'default';
   if (theme === 'dark') theme = 'default';
   else if (theme === 'light') { theme = 'default'; mode = 'light'; }
   if (!THEME_IDS.includes(theme)) theme = 'default';

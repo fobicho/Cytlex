@@ -9,7 +9,7 @@ export function I18nProvider({ languageOverride, children }) {
 
 const messages = {
   en: {
-    'Apariencia': 'Appearance', 'Biblioteca': 'Library', 'Lector': 'Reader', 'Categorías': 'Categories',
+    'Apariencia': 'Appearance', 'Biblioteca': 'Library', 'Lector': 'Reader', 'Categorías': 'Categories', 'Perfil': 'Profile',
     'Extensiones': 'Extensions', 'Seguimiento': 'Tracking', 'Respaldo': 'Backup', 'Explorar': 'Explore',
     'Elige el servicio que quieres usar para este manga.': 'Choose the service you want to use for this manga.',
     'Comprobando servicios…': 'Checking connected services…',
@@ -19,8 +19,9 @@ const messages = {
     'Monocromático': 'Monochrome', 'Beige pastel': 'Pastel beige', 'Esmeralda': 'Emerald',
     'Violeta': 'Violet', 'Rosa': 'Pink', 'Océano': 'Ocean', 'Azul frío': 'Cool blue',
     'Blanco y negro': 'Black and white', 'Cálido': 'Warm', 'Verde': 'Green', 'Morado': 'Purple',
-    'Suave': 'Soft', 'Cian': 'Cyan', 'Idioma': 'Language', 'Modo rendimiento': 'Performance mode',
+    'Suave': 'Soft', 'Rosa suave': 'Soft pink', 'Azul': 'Blue', 'Frío': 'Cool', 'Cian': 'Cyan', 'Idioma': 'Language', 'Modo rendimiento': 'Performance mode',
     'Detiene las animaciones continuas sin bloquear los cambios de la interfaz.': 'Stop continuous animations without blocking interface changes.',
+    'Inicia sesión o crea una cuenta para sincronizar tus datos entre dispositivos.': 'Sign in or create an account to sync your data across devices.',
     'Usar el idioma del dispositivo': 'Use device language',
     'Español': 'Spanish', 'Inglés': 'English', 'Selecciona el idioma de la interfaz de Cytlex.': 'Choose the Cytlex interface language.',
     'Modo por defecto': 'Default mode', 'Elige tu modo de lectura predeterminado': 'Choose your default reading mode',
@@ -180,6 +181,8 @@ const messages = {
     'Cancelar sincronización': 'Cancel sync',
     'Combinar datos': 'Merge data', 'Usar datos de la cuenta': 'Use account data', 'Mantener sin vincular': 'Keep this device unlinked',
     'Correo electrónico': 'Email', 'Contraseña': 'Password', 'Iniciar sesión': 'Sign in', 'Crear cuenta': 'Create account',
+    'Cambiar contraseña': 'Change password', 'Nueva contraseña': 'New password', 'Confirmar nueva contraseña': 'Confirm new password',
+    'Contraseña actualizada.': 'Password updated.', 'No se pudo cambiar la contraseña.': 'Could not change the password.', 'Actualizando…': 'Updating…',
     'Solo en la cuenta': 'Only in the account', 'Solo en este dispositivo': 'Only on this device',
     'Cambios que se aplicarían al cargar los datos de la cuenta en este dispositivo:': 'Changes that would be applied when loading account data onto this device:',
     'La cuenta aún no tiene ajustes guardados. Al cargar sus datos, se conservarán los ajustes de este dispositivo.': 'Your account does not have saved settings yet. Loading its data will keep this device’s settings.',

@@ -1,8 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UsersRound } from 'lucide-react';
+import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UserRound, UsersRound } from 'lucide-react';
 import { RESET_PAGE_EVENT } from '../App.jsx';
 import { cn } from '../lib/utils.js';
 import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
@@ -11,82 +11,25 @@ import { useI18n } from '../lib/i18n.js';
 import { cloudSync } from '../lib/cloudSync.js';
 import { useScale, px, fontPx } from '../lib/useScale.js';
 import CytlexLogoMark from './CytlexLogoMark.jsx';
+import MatrixCodeRain from './MatrixCodeRain.jsx';
 
 const navItems = [
   { to: '/biblioteca', label: 'Biblioteca', icon: BookOpen },
   { to: '/explorar', label: 'Explorar', icon: Compass },
+  { to: '/cuenta', label: 'Cuenta', icon: UserRound },
   { to: '/ajustes', label: 'Ajustes', icon: SettingsIcon }
 ];
 
 const SIDEBAR_GLYPHS = '彼らのすべての機器と器具はまるで命があるかのようだった';
+const SIDEBAR_GLYPH_EPOCH = Date.now();
 const randomSidebarGlyphs = () => Array.from({ length: 12 }, () =>
   SIDEBAR_GLYPHS[Math.floor(Math.random() * SIDEBAR_GLYPHS.length)]
 ).join('');
 const randomBinaryGlyphs = () => Array.from({ length: 28 }, () => Math.random() < 0.5 ? '0' : '1').join('');
-const MATRIX_GLYPHS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#$%&*+-=<>?{}[]/\\|~';
-const MATRIX_CODE_LANES = [4, 18, 30, 45, 59, 73, 87, 97];
-const MATRIX_CODE_STREAMS = MATRIX_CODE_LANES.map((position, index) => {
-  const depth = [0, 2, 1, 0, 2, 1, 0, 2][index];
-  const sizeRange = [[6, 8], [8, 10], [10, 13]][depth];
-  const glitchIndex = depth > 0 ? 4 + Math.floor(Math.random() * 56) : -1;
-  return {
-    left: `${position}%`,
-    duration: `${[30, 24, 18][depth] + (index % 3) * 1.5}s`,
-    delay: `${-((index * 7 + 3) % 23)}s`,
-    opacity: [0.075, 0.11, 0.16][depth],
-    glyphs: Array.from({ length: 64 }, (_, glyphIndex) => ({
-      character: MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)],
-      size: sizeRange[0] + Math.floor(Math.random() * (sizeRange[1] - sizeRange[0] + 1)),
-      opacity: Number((0.35 + Math.random() * 0.5).toFixed(2)),
-      glitch: glyphIndex === glitchIndex,
-      glitchDelay: `${-(Math.random() * 8).toFixed(2)}s`,
-      glitchDuration: `${(7 + Math.random() * 4).toFixed(2)}s`
-    }))
-  };
-});
-
-function MatrixCodeRain({ reducedMotion, top }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={cn('sidebar-matrix-rain', reducedMotion && 'sidebar-matrix-rain-static')}
-      style={{ top }}
-    >
-      {MATRIX_CODE_STREAMS.map((stream, index) => (
-        <span
-          key={index}
-          className="sidebar-matrix-rain-stream"
-          style={{
-            left: stream.left,
-            opacity: stream.opacity,
-            animationDuration: stream.duration,
-            animationDelay: stream.delay
-          }}
-        >
-          {[0, 1].flatMap((copy) => stream.glyphs.map((glyph, glyphIndex) => (
-            <span key={`${copy}-${glyphIndex}`} style={{ fontSize: `${glyph.size}px`, opacity: glyph.opacity }}>
-              {glyph.glitch ? (
-                <span
-                  className={cn('sidebar-matrix-glyph-glitch', reducedMotion && 'sidebar-matrix-glyph-static')}
-                  style={{ animationDelay: glyph.glitchDelay, animationDuration: glyph.glitchDuration }}
-                >
-                  {glyph.character}
-                </span>
-              ) : glyph.character}
-            </span>
-          )))}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 const CONTENT_EASE = [0.23, 1, 0.32, 1];
 const SIDEBAR_TRANSITION = { type: 'spring', duration: 0.38, bounce: 0 };
 const SIDEBAR_SCALE_MIN = 0.72;
-function ActiveRouteLabel({ label, active, centered = false }) {
-  const [glyphs] = useState(randomSidebarGlyphs);
-  const [binaryGlyphs] = useState(randomBinaryGlyphs);
+function ActiveRouteLabel({ label, active, centered = false, showGlyphs = false, glyphs, binaryGlyphs, glyphAnimationDelay, glyphViewportHeight }) {
   const [glitchBurst, setGlitchBurst] = useState('');
   const performanceMode = usePerformanceMode();
   const systemReducedMotion = useReducedMotion();
@@ -151,12 +94,12 @@ function ActiveRouteLabel({ label, active, centered = false }) {
   return (
     <span className={cn('sidebar-active-route-label', centered && 'justify-center')}>
       <AnimatePresence initial={false}>
-        {active && (
+        {active && showGlyphs && (
           <motion.span
             key="glyph-ticker"
             aria-hidden="true"
-            className="sidebar-glyph-viewport"
-            initial={{ opacity: 0 }}
+            className={cn('sidebar-glyph-viewport', showGlyphs && 'sidebar-active-route-glyph-ribbon z-[1]')}
+            initial={false}
             animate={{ opacity: 0.68 }}
             exit={{ opacity: 0, transition: { duration: 0.16, ease: 'easeOut' } }}
             transition={{
@@ -165,17 +108,23 @@ function ActiveRouteLabel({ label, active, centered = false }) {
                 ease: reduceMotion ? 'easeOut' : 'easeIn'
               }
             }}
+            style={showGlyphs ? {
+              top: '50%',
+              bottom: 'auto',
+              height: `${glyphViewportHeight}px`,
+              transform: 'translateY(-50%)',
+              fontSize: '0.82rem'
+            } : undefined}
           >
-            <span className={cn('sidebar-glyph-track sidebar-glyph-track-japanese', reduceMotion && 'sidebar-glyph-track-static')}>
+            <span className={cn('sidebar-glyph-track sidebar-glyph-track-japanese', reduceMotion && 'sidebar-glyph-track-static')} style={{ animationDelay: glyphAnimationDelay }}>
               {[0, 1, 2, 3].map((copy) => <span key={copy}>{glyphs}</span>)}
             </span>
-            <span className={cn('sidebar-glyph-track sidebar-glyph-track-binary', reduceMotion && 'sidebar-glyph-track-static')}>
+            <span className={cn('sidebar-glyph-track sidebar-glyph-track-binary', reduceMotion && 'sidebar-glyph-track-static')} style={{ animationDelay: glyphAnimationDelay }}>
               {[0, 1, 2, 3].map((copy) => <span key={copy}>{binaryGlyphs}</span>)}
             </span>
           </motion.span>
         )}
       </AnimatePresence>
-      {active && <span key="leading" aria-hidden="true" className="sidebar-glyph-leading" style={centered ? { flex: '1 1 0', minWidth: 0 } : undefined} />}
       <motion.span
         key="route-name"
         layout={reduceMotion || centered ? false : 'position'}
@@ -190,7 +139,6 @@ function ActiveRouteLabel({ label, active, centered = false }) {
       >
         {label}
       </motion.span>
-      {active && <span key="trailing" aria-hidden="true" className="sidebar-glyph-trailing" style={centered ? { flex: '1 1 0' } : undefined} />}
     </span>
   );
 }
@@ -207,8 +155,10 @@ function routeSection(location) {
 }
 
 export default function Sidebar({ tutorialNavOnly = false }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [collapsed, setCollapsed] = useState(settings.get().sidebarCollapsed);
+  const [routeGlyphs] = useState(() => ({ japanese: randomSidebarGlyphs(), binary: randomBinaryGlyphs() }));
+  const [glyphAnimationDelay] = useState(() => `${-((Date.now() - SIDEBAR_GLYPH_EPOCH) % 12000) / 1000}s`);
   const activeUsersEnabled = useSyncExternalStore(
     cloudSync.subscribe,
     () => cloudSync.getState().configured,
@@ -220,12 +170,60 @@ export default function Sidebar({ tutorialNavOnly = false }) {
     () => 0
   );
   const activeUsersStatus = activeUsersCount === 1 ? t('conectado') : t('conectados');
+  const visibleNavItems = navItems;
   const location = useLocation();
   const navigate = useNavigate();
   const scale = useScale(SIDEBAR_SCALE_MIN);
   const performanceMode = usePerformanceMode();
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = performanceMode || systemReducedMotion;
+  const routeIconSize = Math.max(16, Math.round(20 * scale));
+  const routeVerticalPadding = Math.max(7, Math.round(10 * scale));
+  const routeHorizontalPadding = Math.max(6, Math.round(8 * scale));
+  const routeHeight = routeIconSize + routeVerticalPadding * 2;
+  const navigationPadding = Math.max(6, Math.round(12 * scale));
+  const navigationGap = Math.max(2, Math.round(4 * scale));
+  const routeLabelHeight = Math.round(Math.max(11, Math.round(14 * scale * 0.95)) * 1.5);
+  const activeRouteIndex = visibleNavItems.findIndex((item) => routeSection(location) === item.to || location.pathname === item.to);
+  useLayoutEffect(() => {
+    const updateLabelMask = () => {
+      if (collapsed) return;
+      const activeRouteLabel = document.querySelector('.sidebar-active-route-ribbon .sidebar-active-route-name-selected');
+      document.querySelectorAll('.sidebar-active-route-glyph-ribbon').forEach((ribbon) => {
+        const donationButton = ribbon.closest('.sidebar-donations-ribbon');
+        const label = donationButton?.querySelector('.sidebar-active-route-name-selected') || activeRouteLabel;
+        if (!label) return;
+
+        const ribbonRect = ribbon.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        if (!ribbonRect.width) return;
+
+        const start = ((labelRect.left - ribbonRect.left - 4) / ribbonRect.width) * 100;
+        const end = ((labelRect.right - ribbonRect.left + 4) / ribbonRect.width) * 100;
+        const fade = (18 / ribbonRect.width) * 100;
+        ribbon.style.setProperty('--active-route-label-start', `${start}%`);
+        ribbon.style.setProperty('--active-route-label-end', `${end}%`);
+        ribbon.style.setProperty('--active-route-label-fade-start', `${Math.max(12, start - fade)}%`);
+        ribbon.style.setProperty('--active-route-label-fade-end', `${Math.min(88, end + fade)}%`);
+      });
+    };
+
+    if (collapsed) return;
+    updateLabelMask();
+    const sidebar = document.querySelector('.sidebar-active-route-glyph-ribbon')?.closest('aside');
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(updateLabelMask)
+      : null;
+    if (sidebar) resizeObserver?.observe(sidebar);
+    document.querySelectorAll('.sidebar-active-route-glyph-ribbon, .sidebar-active-route-ribbon, .sidebar-donations-ribbon').forEach((element) => {
+      resizeObserver?.observe(element);
+    });
+    window.addEventListener('resize', updateLabelMask);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', updateLabelMask);
+    };
+  }, [activeRouteIndex, collapsed, language, scale]);
   const navIconCenter = Math.max(6, Math.round(12 * scale))
     + Math.max(6, Math.round(8 * scale))
     + Math.max(20, Math.round(32 * scale)) / 2;
@@ -318,11 +316,11 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         inert={tutorialNavOnly}
         className="sidebar-navigation relative z-[1] isolate flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
         style={{
-          gap: `${Math.max(2, Math.round(4 * scale))}px`,
-          padding: `${Math.max(6, Math.round(12 * scale))}px`
+          gap: `${navigationGap}px`,
+          padding: `${navigationPadding}px`
         }}
       >
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive = routeSection(location) === item.to || location.pathname === item.to;
           const destination = item.to === '/explorar'
             ? isActive ? exploreHomeRoute(location) : exploreReturnRoute()
@@ -330,9 +328,6 @@ export default function Sidebar({ tutorialNavOnly = false }) {
               ? libraryReturnRoute()
             : item.to;
           const Icon = item.icon;
-          const routeIconSize = Math.max(16, Math.round(20 * scale));
-          const routeVerticalPadding = Math.max(7, Math.round(10 * scale));
-          const routeHeight = routeIconSize + routeVerticalPadding * 2;
           const routeLabelDelay = collapsed ? 0 : 0.08;
           return (
             <NavLink
@@ -340,11 +335,11 @@ export default function Sidebar({ tutorialNavOnly = false }) {
               aria-current={isActive ? 'page' : undefined}
               aria-label={t(item.label)}
               title={collapsed ? t(item.label) : undefined}
-              className="relative z-[1] block w-full rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="relative block w-full rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               to={tutorialNavOnly && item.to === '/explorar'
                 ? '/explorar?tab=mangas'
                 : tutorialNavOnly && item.to === '/ajustes'
-                  ? '/ajustes?tutorial=1&section=apariencia'
+                  ? `/ajustes?tutorial=1&section=apariencia`
                   : destination}
               onClick={(event) => {
                 if (tutorialNavOnly || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -382,8 +377,8 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   'relative flex items-center overflow-hidden rounded-md',
                   isActive && 'sidebar-active-route-ribbon',
                   isActive
-                    ? 'transition-[gap,padding,color,background-color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]'
-                    : 'transition-[color,background-color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]',
+                    ? 'transition-[gap,padding,color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]'
+                    : 'transition-[color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]',
                   isActive
                     ? 'bg-primary/10 font-semibold text-primary ring-1 ring-inset ring-primary/25'
                     : 'font-medium text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50'
@@ -428,7 +423,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                         transform: collapsed ? 'translateX(-2px)' : 'translateX(0)'
                       }}
                       transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 }}
-                      className="min-w-0 whitespace-nowrap overflow-hidden leading-normal"
+                      className="relative z-[3] min-w-0 whitespace-nowrap overflow-hidden leading-normal"
                       style={{
                         flex: collapsed ? '0 1 0px' : '1 1 0px',
                         transitionProperty: 'flex',
@@ -471,6 +466,32 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             </NavLink>
           );
         })}
+        <motion.span
+          aria-hidden="true"
+          className="sidebar-glyph-viewport sidebar-active-route-glyph-ribbon z-[1]"
+          initial={{ opacity: 0 }}
+          animate={{
+            opacity: activeRouteIndex >= 0 && !collapsed ? 0.68 : 0
+          }}
+          transition={reduceMotion ? { duration: 0 } : {
+            opacity: { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 }
+          }}
+          style={{
+            top: `${navigationPadding + routeVerticalPadding + Math.round((routeIconSize - routeLabelHeight) / 2)}px`,
+            left: `${navigationPadding + routeHorizontalPadding}px`,
+            right: `${navigationPadding + routeHorizontalPadding}px`,
+            bottom: 'auto',
+            height: `${routeLabelHeight}px`,
+            transform: `translate3d(0, ${Math.max(0, activeRouteIndex) * (routeHeight + navigationGap)}px, 0)`
+          }}
+        >
+          <span className={cn('sidebar-glyph-track sidebar-glyph-track-japanese', reduceMotion && 'sidebar-glyph-track-static')} style={{ animationDelay: glyphAnimationDelay }}>
+            {[0, 1, 2, 3].map((copy) => <span key={copy}>{routeGlyphs.japanese}</span>)}
+          </span>
+          <span className={cn('sidebar-glyph-track sidebar-glyph-track-binary', reduceMotion && 'sidebar-glyph-track-static')} style={{ animationDelay: glyphAnimationDelay }}>
+            {[0, 1, 2, 3].map((copy) => <span key={copy}>{routeGlyphs.binary}</span>)}
+          </span>
+        </motion.span>
 
         <div className="relative z-[1] mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
           {activeUsersEnabled && (
@@ -516,10 +537,11 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             style={{
               justifyContent: 'center',
               gap: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
-              paddingTop: `${Math.max(7, Math.round(10 * scale))}px`,
-              paddingBottom: `${Math.max(7, Math.round(10 * scale))}px`,
+              paddingTop: `${routeVerticalPadding}px`,
+              paddingBottom: `${routeVerticalPadding}px`,
               paddingLeft: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
               paddingRight: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
+              height: `${routeHeight}px`,
               fontSize: fontPx(14, scale, 11)
             }}
           >
@@ -550,8 +572,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             </AnimatePresence>
             <motion.span
               animate={{
-                opacity: collapsed ? 0 : 1,
-                transform: collapsed ? 'translateX(-2px)' : 'translateX(0)'
+                opacity: collapsed ? 0 : 1
               }}
               transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 }}
               className="min-w-0 whitespace-nowrap overflow-hidden leading-normal"
@@ -562,7 +583,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                 transitionTimingFunction: 'cubic-bezier(0.77, 0, 0.175, 1)'
               }}
             >
-              <ActiveRouteLabel label={supportLabel} active={!collapsed} centered />
+              <ActiveRouteLabel label={supportLabel} active={!collapsed} centered showGlyphs glyphs={routeGlyphs.japanese} binaryGlyphs={routeGlyphs.binary} glyphAnimationDelay={glyphAnimationDelay} glyphViewportHeight={routeLabelHeight} />
             </motion.span>
           </button>
           </div>

@@ -310,7 +310,7 @@
     --warning: 38 78% 50%;
   }
 
-  [data-theme='rosa'] {
+  [data-theme='default'] {
     --background: 330 18% 9%;
     --foreground: 335 22% 94%;
     --card: 330 15% 12%;
@@ -348,7 +348,7 @@
     --warning: 38 85% 58%;
   }
 
-  [data-theme='rosa'][data-mode='light'] {
+  [data-theme='default'][data-mode='light'] {
     --background: 335 45% 97%;
     --foreground: 332 28% 18%;
     --card: 335 50% 99%;
@@ -384,6 +384,82 @@
 
     --success: 160 50% 40%;
     --warning: 38 78% 50%;
+  }
+
+  [data-theme='azul'] {
+    --background: 222 47% 11%;
+    --foreground: 210 40% 98%;
+    --card: 220 39% 15%;
+    --card-foreground: 210 40% 98%;
+    --popover: 220 39% 15%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217 91% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 33% 18%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 215 33% 18%;
+    --muted-foreground: 215 20% 68%;
+    --accent: 215 33% 18%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62% 55%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 215 26% 27%;
+    --input: 215 26% 27%;
+    --ring: 217 91% 60%;
+
+    --sidebar-background: 222 47% 11%;
+    --sidebar-foreground: 215 20% 68%;
+    --sidebar-accent: 215 33% 18%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 215 26% 27%;
+    --sidebar-ring: 217 91% 60%;
+
+    --chart-1: 217 91% 60%;
+    --chart-2: 160 84% 39%;
+    --chart-3: 45 93% 47%;
+    --chart-4: 271 81% 56%;
+    --chart-5: 340 82% 60%;
+
+    --success: 160 84% 39%;
+    --warning: 38 92% 50%;
+  }
+
+  [data-theme='azul'][data-mode='light'] {
+    --background: 214 100% 97%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 217 91% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 95% 92%;
+    --secondary-foreground: 222 47% 16%;
+    --muted: 214 95% 92%;
+    --muted-foreground: 215 25% 42%;
+    --accent: 214 95% 92%;
+    --accent-foreground: 222 47% 16%;
+    --destructive: 0 84% 50%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 214 65% 84%;
+    --input: 214 65% 84%;
+    --ring: 217 91% 50%;
+
+    --sidebar-background: 214 100% 95%;
+    --sidebar-foreground: 215 25% 42%;
+    --sidebar-accent: 214 95% 90%;
+    --sidebar-accent-foreground: 222 47% 16%;
+    --sidebar-border: 214 65% 84%;
+    --sidebar-ring: 217 91% 50%;
+
+    --chart-1: 217 91% 50%;
+    --chart-2: 160 84% 34%;
+    --chart-3: 45 93% 40%;
+    --chart-4: 271 81% 50%;
+    --chart-5: 340 82% 54%;
+
+    --success: 160 84% 34%;
+    --warning: 38 92% 44%;
   }
 
   [data-theme='oceano'] {
@@ -1347,12 +1423,51 @@ img.manga-cover-corners {
   mask-image: radial-gradient(ellipse 15px 15px at 50% calc(100% - 32px), transparent 0%, transparent 84%, #000 100%);
 }
 
-:root[data-theme='matrix'] .sidebar-matrix-rain {
-  display: block;
+.onboarding-matrix-rain {
+  z-index: 0;
+  opacity: 0.75;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
 }
 
-:root[data-theme='matrix'][data-mode='light'] .sidebar-matrix-rain {
-  opacity: 0.48;
+.onboarding-matrix-rain .sidebar-matrix-rain-stream {
+  width: 24px;
+  animation-name: cx-onboarding-matrix-fall;
+  will-change: transform, opacity;
+}
+
+.onboarding-matrix-rain-copy {
+  position: relative;
+  display: inline-block;
+  font-size: 15px;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+.onboarding-matrix-rain-copy[data-glitch-text]::after {
+  position: absolute;
+  inset: 0;
+  color: hsl(var(--foreground));
+  content: attr(data-glitch-text);
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 1px 0 hsl(var(--primary) / 72%);
+  white-space: inherit;
+  writing-mode: inherit;
+  text-orientation: inherit;
+  animation: none;
+}
+
+.onboarding-matrix-rain-copy.onboarding-matrix-glitch-active::after {
+  animation: cx-onboarding-matrix-text-glitch 220ms steps(1, end) both;
+}
+
+.sidebar-matrix-rain-static .onboarding-matrix-rain-copy::after {
+  animation: none;
+}
+
+:root[data-theme='matrix'] .sidebar-matrix-rain {
+  display: block;
 }
 
 .sidebar-matrix-rain-stream {
@@ -1386,7 +1501,18 @@ img.manga-cover-corners {
   will-change: auto;
 }
 
+.sidebar-matrix-rain-paused {
+  visibility: hidden;
+}
+
+.sidebar-matrix-rain-paused,
+.sidebar-matrix-rain-paused * {
+  animation-play-state: paused !important;
+  will-change: auto;
+}
+
 .sidebar-matrix-glyph-glitch {
+  position: relative;
   display: inline-block;
   animation-name: cx-matrix-glyph-glitch;
   animation-timing-function: steps(1, end);
@@ -1398,12 +1524,33 @@ img.manga-cover-corners {
   animation: none;
 }
 
+.onboarding-matrix-rain .sidebar-matrix-glyph-glitch::after {
+  position: absolute;
+  inset: 0;
+  color: hsl(var(--foreground));
+  content: attr(data-glitch-character);
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 1px 0 hsl(var(--primary) / 72%);
+  animation: none;
+}
+
+.onboarding-matrix-rain .sidebar-matrix-glyph-glitch {
+  animation: none;
+}
+
+.onboarding-matrix-rain .sidebar-matrix-glyph-glitch.onboarding-matrix-glitch-active,
+.onboarding-matrix-rain .sidebar-matrix-glyph-glitch.onboarding-matrix-glitch-active::after {
+  animation: cx-onboarding-matrix-glyph-burst 220ms steps(1, end) both;
+}
+
 :root[data-theme='matrix'] .sidebar-glyph-track-binary {
+  --sidebar-glyph-cycle-duration: 24s;
   display: flex;
   color: hsl(var(--primary));
   font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 1em;
-  line-height: 1.3;
+  line-height: 1;
   letter-spacing: 0.08em;
   text-shadow: 0 0 7px hsl(var(--primary) / 55%);
 }
@@ -1467,6 +1614,11 @@ img.manga-cover-corners {
   font-family: 'Noto Sans JP Variable', 'Noto Sans JP', sans-serif;
   font-size: 0.82em;
   line-height: 1;
+}
+
+.sidebar-active-route-glyph-ribbon {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 var(--active-route-label-fade-start, 18%), transparent var(--active-route-label-start, 32%), transparent var(--active-route-label-end, 68%), #000 var(--active-route-label-fade-end, 82%), #000 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 var(--active-route-label-fade-start, 18%), transparent var(--active-route-label-start, 32%), transparent var(--active-route-label-end, 68%), #000 var(--active-route-label-fade-end, 82%), #000 88%, transparent 100%);
 }
 
 .sidebar-active-route-label {
@@ -1541,6 +1693,68 @@ img.manga-cover-corners {
 @keyframes cx-matrix-code-fall {
   from { transform: translate3d(-50%, -50%, 0); }
   to { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes cx-onboarding-matrix-fall {
+  0% { transform: translate3d(-50%, -100%, 0); opacity: 0; }
+  12%, 88% { opacity: var(--onboarding-stream-opacity, 0.24); }
+  100% { transform: translate3d(-50%, 100vh, 0); opacity: 0; }
+}
+
+@keyframes cx-onboarding-matrix-text-glitch {
+  0%, 100% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+  12% {
+    opacity: 0.9;
+    transform: translateX(1px) skewX(-2deg);
+    clip-path: inset(9% 42% 75% 0);
+  }
+  31% {
+    opacity: 0.72;
+    transform: translateX(-2px);
+    clip-path: inset(5% 0 82% 48%);
+  }
+  51% {
+    opacity: 0.92;
+    transform: translateX(1px) skewX(3deg);
+    clip-path: inset(63% 24% 17% 36%);
+  }
+  68% {
+    opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0);
+  }
+  82% {
+    opacity: 0;
+    transform: translateX(0);
+    clip-path: inset(50% 0 50% 0);
+  }
+}
+
+@keyframes cx-onboarding-matrix-glyph-burst {
+  0%, 100% {
+    clip-path: inset(0);
+    opacity: 1;
+    transform: none;
+  }
+  12% {
+    clip-path: inset(8% 0 48% 10%);
+    opacity: 0.72;
+    transform: skewX(16deg) scaleX(0.58);
+  }
+  34% {
+    clip-path: inset(45% 12% 12% 0);
+    opacity: 0.92;
+    transform: translateX(1px) skewX(-18deg) scaleX(1.18);
+  }
+  56% {
+    clip-path: inset(14% 0 34% 20%);
+    opacity: 0.65;
+    transform: skewX(9deg) scaleY(0.78);
+  }
 }
 
 @keyframes cx-matrix-glyph-glitch {
@@ -1677,46 +1891,11 @@ img.manga-cover-corners {
   }
 }
 
-.sidebar-active-route-name-selected::before {
-  position: absolute;
-  z-index: -1;
-  inset: -3px -12px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, hsl(var(--primary)) 10%, hsl(var(--sidebar-background))) 12px,
-    color-mix(in srgb, hsl(var(--primary)) 10%, hsl(var(--sidebar-background))) calc(100% - 12px),
-    transparent
-  );
-  content: '';
-  pointer-events: none;
-}
-
-:root[data-theme='matrix'] .sidebar-active-route-name-selected::before {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--matrix-ribbon-surface) 12px,
-    var(--matrix-ribbon-surface) calc(100% - 12px),
-    transparent
-  );
-}
-
-.sidebar-glyph-leading {
-  flex: 0 1 32px;
-  min-width: 20px;
-}
-
-.sidebar-glyph-trailing {
-  flex: 1 1 16px;
-  min-width: 0;
-}
-
 .sidebar-glyph-track {
   display: flex;
   width: max-content;
   flex: none;
-  animation: cx-sidebar-glyph-cycle 12s linear infinite;
+  animation: cx-sidebar-glyph-cycle var(--sidebar-glyph-cycle-duration, 12s) linear infinite;
   will-change: transform;
 }
 
@@ -1793,4 +1972,23 @@ img.manga-cover-corners {
   transition-property: width, height, min-width, max-width, font-size, padding-top, padding-right, padding-bottom, padding-left, margin-top, margin-right, margin-bottom, margin-left, gap, column-gap, row-gap, grid-template-columns, color, background-color, border-color, box-shadow, transform;
   transition-duration: 220ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.splash-brand-lockup {
+  --splash-size-factor: 1;
+}
+
+.splash-brand-mark {
+  width: calc(var(--splash-mark-size) * var(--splash-size-factor));
+  height: calc(var(--splash-mark-size) * var(--splash-size-factor));
+}
+
+.splash-brand-name {
+  font-size: calc(var(--splash-title-size) * var(--splash-size-factor));
+}
+
+@media (min-width: 1024px) {
+  .splash-brand-lockup {
+    --splash-size-factor: 1.2;
+  }
 }

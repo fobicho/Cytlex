@@ -3,6 +3,7 @@ let onfCookieJar = '';
 const HTTP_GET_CACHE_TTL_MS = 20 * 1000;
 const HTTP_GET_CACHE_MAX = 160;
 const HTTP_GET_BATCH_WINDOW_MS = 250;
+const HTTP_IMPORT_BATCH_WINDOW_MS = 2000;
 let importBatchUsers = 0;
 export function beginImportRequestBatching() {
   importBatchUsers += 1;
@@ -488,7 +489,7 @@ function flushProxyGetQueue() {
     }
   });
   if (httpGetBatchQueue.length) {
-    const delay = httpGetBatchQueue.length >= HTTP_GET_BATCH_MAX ? 0 : (importBatchUsers ? 1000 : HTTP_GET_BATCH_WINDOW_MS);
+    const delay = httpGetBatchQueue.length >= HTTP_GET_BATCH_MAX ? 0 : (importBatchUsers ? HTTP_IMPORT_BATCH_WINDOW_MS : HTTP_GET_BATCH_WINDOW_MS);
     httpGetBatchTimer = setTimeout(flushProxyGetQueue, delay);
   }
 }
@@ -514,8 +515,13 @@ function queueProxyGet(entry) {
     httpGetBatchTimer = setTimeout(flushProxyGetQueue, 0);
   } else {
     const hasCatalogRequest = httpGetBatchQueue.some((item) => item.catalog || item.options?.catalogCovers === true);
-    const delay = Math.max(importBatchUsers ? 1000 : HTTP_GET_BATCH_WINDOW_MS, hasCatalogRequest ? HTTP_CATALOG_BATCH_WINDOW_MS : 0);
-    if (!httpGetBatchTimer) httpGetBatchTimer = setTimeout(flushProxyGetQueue, delay);
+    const delay = Math.max(importBatchUsers ? HTTP_IMPORT_BATCH_WINDOW_MS : HTTP_GET_BATCH_WINDOW_MS, hasCatalogRequest ? HTTP_CATALOG_BATCH_WINDOW_MS : 0);
+    if (entry.importBatch) {
+      clearTimeout(httpGetBatchTimer);
+      httpGetBatchTimer = setTimeout(flushProxyGetQueue, delay);
+    } else if (!httpGetBatchTimer) {
+      httpGetBatchTimer = setTimeout(flushProxyGetQueue, delay);
+    }
   }
 }
 

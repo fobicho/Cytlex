@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Check, Palette, Library as LibraryIcon, BookOpen, Puzzle, Tags, Trash2, Link2, RefreshCw, LogOut, Loader2, Database, Download, Upload, CircleHelp, Info, Settings as SettingsIcon, Monitor, Sun, Moon, Cloud, Columns3 } from 'lucide-react';
+import { Plus, Pencil, Check, Palette, Library as LibraryIcon, BookOpen, Puzzle, Tags, Trash2, Link2, RefreshCw, LogOut, Loader2, Database, Download, Upload, CircleHelp, Info, Settings as SettingsIcon, Monitor, Sun, Moon, Columns3 } from 'lucide-react';
 import { CONTENT_WARNING_RATINGS, resolveMode, settings } from '../lib/settings.js';
 import { isMangaCover, isUnresolvedMihonSource, lib } from '../lib/library.js';
 import { api } from '../lib/api.js';
@@ -38,7 +38,6 @@ import { clearRecentChapters } from '../lib/recentChapters.js';
 import { clearOfflineChapters } from '../lib/offlineChapters.js';
 import SubrouteTabLabel from '../components/SubrouteTabLabel.jsx';
 import { attachHorizontalScrollFade } from '../lib/horizontalScrollFade.js';
-import CloudSyncPanel from '../components/CloudSyncPanel.jsx';
 import { cloudSync } from '../lib/cloudSync.js';
 import Tracking from './Tracking.jsx';
 
@@ -545,14 +544,13 @@ function ModeToggle({ value, options, onChange }) {
   );
 }
 
-const SECTIONS = [
+export const SETTINGS_SECTIONS = [
   { id: 'apariencia', label: 'Apariencia', icon: Palette },
   { id: 'biblioteca', label: 'Biblioteca', icon: LibraryIcon },
   { id: 'lector', label: 'Lector', icon: BookOpen },
   { id: 'categorias', label: 'Categorías', icon: Tags },
   { id: 'extensiones', label: 'Extensiones', icon: Puzzle },
   { id: 'seguimiento', label: 'Seguimiento', icon: Link2 },
-  { id: 'cuenta', label: 'Cuenta', icon: Cloud },
   { id: 'respaldo', label: 'Respaldo', icon: Database }
 ];
 const READER_MODES = [
@@ -581,15 +579,14 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const location = useLocation();
   const navigate = useNavigate();
   const [s, setS] = useState(settings.get());
-  const cloudAccount = useSyncExternalStore(cloudSync.subscribe, cloudSync.getState, cloudSync.getState);
-  const visibleSections = cloudAccount.configured ? SECTIONS : SECTIONS.filter(({ id }) => id !== 'cuenta');
+  const visibleSections = SETTINGS_SECTIONS;
   const [languageLayoutMotion, setLanguageLayoutMotion] = useState(false);
   const languageLayoutTimerRef = useRef(null);
   const languageLayoutFrameRef = useRef(null);
   const [section, setSection] = useState(() => {
     const requestedSection = new URLSearchParams(window.location.search).get('section');
     const restoredSection = tutorialImportControls ? 'respaldo' : requestedSection || consumeBrowserSettingsSection() || sessionSeccion;
-    return SECTIONS.some(({ id }) => id === restoredSection) ? restoredSection : 'apariencia';
+    return SETTINGS_SECTIONS.some(({ id }) => id === restoredSection) ? restoredSection : 'apariencia';
   });
   const [libraryUnreadTipOpen, setLibraryUnreadTipOpen] = useState(false);
   const libraryUnreadTipRef = useRef(null);
@@ -651,7 +648,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const isBrowserApp = typeof window !== 'undefined' && !window.cytlex;
   const tutorialImportRunning = Boolean(tutorialImportControls && (backupBusy || mihonBusy));
   const settingsContentPadding = px(16, scale, 12);
-  const settingsScrollbarCompensation = section === 'cuenta' || (section === 'seguimiento' && trackingListProvider) ? 4 : 0;
+  const settingsScrollbarCompensation = section === 'seguimiento' && trackingListProvider ? 4 : 0;
 
   useLayoutEffect(() => {
     onTutorialImportBusyChange?.(tutorialImportRunning);
@@ -758,7 +755,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     const params = new URLSearchParams(location.search);
     const nextSection = params.get('section');
     if (!nextSection) return;
-    if (!SECTIONS.some(({ id }) => id === nextSection)) return;
+    if (!SETTINGS_SECTIONS.some(({ id }) => id === nextSection)) return;
     setSection(nextSection);
     sessionSeccion = nextSection;
   }, [location.search, tutorialImportControls]);
@@ -2316,8 +2313,6 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
         />
       </div>
     );
-  } else if (section === 'cuenta') {
-    content = <CloudSyncPanel />;
   } else if (section === 'respaldo') {
     content = (
       <div className="flex flex-col">

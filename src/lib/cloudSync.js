@@ -824,6 +824,10 @@ export const cloudSync = {
     const { error } = await client.auth.signOut(options);
     if (error) throw error;
   },
+  async updatePassword(password) {
+    const { error } = await client.auth.updateUser({ password });
+    if (error) throw error;
+  },
   resolveAgeConfirmation(confirmed) {
     const resolve = ageConfirmationResolver;
     const ratings = state.ageConfirmation?.extensions?.map((item) => item.rating) || [];

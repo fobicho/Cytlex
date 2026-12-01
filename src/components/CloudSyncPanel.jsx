@@ -123,7 +123,7 @@ function ChangeSummary({ groups, t, scale }) {
   );
 }
 
-export default function CloudSyncPanel() {
+export default function CloudSyncPanel({ authMode, onAuthModeChange }) {
   const { t } = useI18n();
   const scale = useScale();
   const state = useSyncExternalStore(cloudSync.subscribe, cloudSync.getState, cloudSync.getState);
@@ -133,6 +133,7 @@ export default function CloudSyncPanel() {
     if (manualSyncRef.current) cloudSync.cancelAccountViewSync();
   }, []);
   const [mode, setMode] = useState(initialPendingEmail ? 'verify' : 'signin');
+  const requestedAuthMode = useRef(authMode);
   const [email, setEmail] = useState(initialPendingEmail);
   const [verificationCode, setVerificationCode] = useState('');
   const [password, setPassword] = useState('');
@@ -161,11 +162,29 @@ export default function CloudSyncPanel() {
   const validSignupPassword = passwordRequirements.every((requirement) => requirement.met);
   const setCaptchaTokenStable = useCallback((token) => setCaptchaToken(token), []);
   const setCaptchaErrorStable = useCallback(() => setCaptchaError(true), []);
-  const resetCaptcha = () => {
+  const resetCaptcha = useCallback(() => {
     setCaptchaToken('');
     setCaptchaError(false);
     setCaptchaVersion((version) => version + 1);
-  };
+  }, []);
+  useEffect(() => {
+    if (!authMode || requestedAuthMode.current === authMode) return;
+    requestedAuthMode.current = authMode;
+    setMode(authMode);
+    setPassword('');
+    setConfirmPassword('');
+    setVerificationCode('');
+    setShowPassword(false);
+    setShowConfirmation(false);
+    setFormError('');
+    setMessage('');
+  }, [authMode]);
+  useEffect(() => {
+    if (initialPendingEmail) {
+      requestedAuthMode.current = 'signup';
+      onAuthModeChange?.('signup');
+    }
+  }, [initialPendingEmail, onAuthModeChange]);
   const submit = async (event) => {
     event.preventDefault();
     if (mode === 'verify' && !/^\d{6}$/.test(verificationCode.trim())) {
@@ -230,8 +249,9 @@ export default function CloudSyncPanel() {
   };
 
   const changeMode = () => {
-    resetCaptcha();
-    setMode((current) => current === 'signup' ? 'signin' : 'signup');
+    const nextMode = mode === 'signup' ? 'signin' : 'signup';
+    setMode(nextMode);
+    onAuthModeChange?.(nextMode);
     setEmail('');
     setPassword('');
     setConfirmPassword('');
@@ -259,6 +279,7 @@ export default function CloudSyncPanel() {
   const cancelVerification = () => {
     clearPendingSignupEmail();
     setMode('signup');
+    onAuthModeChange?.('signup');
     setEmail('');
     setPassword('');
     setConfirmPassword('');
@@ -395,7 +416,7 @@ export default function CloudSyncPanel() {
             TURNSTILE_SITE_KEY ? (
               <div className="space-y-1">
                 <TurnstileWidget
-                  key={`${mode}-${captchaVersion}`}
+                  key={captchaVersion}
                   siteKey={TURNSTILE_SITE_KEY}
                   onToken={setCaptchaTokenStable}
                   onError={setCaptchaErrorStable}
@@ -417,11 +438,11 @@ export default function CloudSyncPanel() {
                 <Button type="button" variant="ghost" disabled={busy} onClick={() => void resendSignupCode()}>{t('Reenviar código')}</Button>
                 <Button type="button" variant="ghost" disabled={busy} onClick={cancelVerification}>{t('Cancelar y crear otra cuenta')}</Button>
               </>
-            ) : (
+            ) : !onAuthModeChange ? (
               <Button type="button" variant="ghost" disabled={busy} onClick={changeMode}>
                 {mode === 'signup' ? t('Ya tengo una cuenta') : t('Crear cuenta')}
               </Button>
-            )}
+            ) : null}
           </div>
         </form>
       )}

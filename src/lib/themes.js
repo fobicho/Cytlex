@@ -2,8 +2,8 @@ export const THEMES = [
   {
     id: 'default',
     name: 'Predeterminado',
-    desc: 'Azul frío',
-    swatch: { dark: ['#09090b', '#0b64f4'], light: ['#ffffff', '#2563eb'] }
+    desc: 'Rosa suave',
+    swatch: { dark: ['#1b1317', '#db578e'], light: ['#fbf4f7', '#c63974'] }
   },
   {
     id: 'monocromatico',
@@ -30,10 +30,10 @@ export const THEMES = [
     swatch: { dark: ['#16121c', '#9a62da'], light: ['#f7f4fa', '#763bba'] }
   },
   {
-    id: 'rosa',
-    name: 'Rosa',
-    desc: 'Suave',
-    swatch: { dark: ['#1b1317', '#db578e'], light: ['#fbf4f7', '#c63974'] }
+    id: 'azul',
+    name: 'Azul',
+    desc: 'Frío',
+    swatch: { dark: ['#0f172a', '#0b64f4'], light: ['#eff6ff', '#2563eb'] }
   },
   {
     id: 'oceano',

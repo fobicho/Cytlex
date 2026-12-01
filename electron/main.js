@@ -26,13 +26,15 @@ let pageUrl = null;
 
 function themeBg() {
   const map = {
-    default: { dark: '#09090b', light: '#ffffff' },
+    default: { dark: '#1b1317', light: '#fbf4f7' },
     monocromatico: { dark: '#141414', light: '#f7f7f7' },
     beige: { dark: '#241d14', light: '#f7f1e6' },
     esmeralda: { dark: '#131b18', light: '#f2f8f5' },
     violeta: { dark: '#16121c', light: '#f7f4fa' },
     rosa: { dark: '#1b1317', light: '#fbf4f7' },
-    oceano: { dark: '#11191d', light: '#f0f7f9' }
+    azul: { dark: '#0f172a', light: '#eff6ff' },
+    oceano: { dark: '#11191d', light: '#f0f7f9' },
+    matrix: { dark: '#050d08', light: '#eaf7ee' }
   };
   try {
     const t = JSON.parse(readFileSync(path.join(app.getPath('userData'), 'theme.json'), 'utf8'));

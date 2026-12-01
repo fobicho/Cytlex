@@ -147,15 +147,24 @@ async function backfillLibraryDetails(favorites, showAdultExtensions, isActive, 
   const legacyLookup = api.createLegacyDetailLookup();
   const releaseBatching = fetchFullDetails ? beginImportRequestBatching() : () => {};
   const restoreKomiwaHints = fetchFullDetails ? setKomiwaImportHints(pending) : () => {};
+  const restoredDetails = new Map();
   let favoritesChanged = false;
   const refreshedCoverUrls = new Set();
   let completed = 0;
   try {
     if (fetchFullDetails) {
-      await Promise.race([
-        Promise.allSettled([...new Set(pending.map(sourceIdFor))].map((sourceId) => extensions.source(sourceId))),
-        new Promise((resolve) => setTimeout(resolve, 1500))
-      ]);
+      await Promise.all(pending.map(async (manga) => {
+        try {
+          restoredDetails.set(manga, await api.restoreDetail(manga.url, sourceIdFor(manga), manga.sourceId || 'leercapitulo', legacyLookup));
+        } catch {}
+      }));
+      const sourcesNeedingFetch = pending.filter((manga) => {
+        const detail = restoredDetails.get(manga);
+        if (!manga.coverRefreshPending) return !detail?.chapters?.length;
+        const cachedCover = detail?.cover && isMangaCover(detail.cover, manga.url) ? detail.cover : '';
+        return !detail?.chapters?.length || !cachedCover;
+      });
+      await Promise.allSettled([...new Set(sourcesNeedingFetch.map(sourceIdFor))].map((sourceId) => extensions.source(sourceId)));
     }
     let next = 0;
     const concurrency = Math.min(50, pending.length);
@@ -167,7 +176,9 @@ async function backfillLibraryDetails(favorites, showAdultExtensions, isActive, 
         try {
           let detail;
           if (manga.coverRefreshPending) {
-            detail = await api.restoreDetail(manga.url, resolvedId, savedSourceId, legacyLookup);
+            detail = fetchFullDetails
+              ? restoredDetails.get(manga) || null
+              : await api.restoreDetail(manga.url, resolvedId, savedSourceId, legacyLookup);
             const cachedCover = detail?.cover && isMangaCover(detail.cover, manga.url) ? detail.cover : '';
             if (!detail?.chapters?.length || !cachedCover) {
               detail = await api.detail(manga.url, resolvedId, { cacheResult: false, persistResult: false, allowDisabled: true, timeoutMs: 120_000 });
@@ -183,7 +194,9 @@ async function backfillLibraryDetails(favorites, showAdultExtensions, isActive, 
               favoritesChanged = true;
             }
           } else {
-            detail = await api.restoreDetail(manga.url, resolvedId, savedSourceId, legacyLookup);
+            detail = fetchFullDetails
+              ? restoredDetails.get(manga) || null
+              : await api.restoreDetail(manga.url, resolvedId, savedSourceId, legacyLookup);
             if (!detail?.chapters?.length) {
               if (!installedSourceIds && Number(manga.chapterTotal) > 0) continue;
               detail = api.peekDetail(manga.url, resolvedId);
@@ -574,7 +587,7 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
     if (updates.length) setFavs(lib.updateFavs(updates));
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const reloadLibrary = () => {
       const latest = lib.favs();
       setFavs((current) => sameLibraryFavorites(current, latest) ? current : latest);

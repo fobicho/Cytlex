@@ -55,17 +55,21 @@ export default function Splash({ trigger = 0, onDone = null, onExitStart = null 
       transition={{ duration: EXIT / 1000, ease: [0.76, 0, 0.24, 1] }}
     >
       <motion.div
-        className="flex items-center"
-        initial={{ opacity: 0, scale: 0.92 }}
-        animate={{ opacity: ready ? 1 : 0, scale: ready ? 1 : 0.92 }}
+        className="splash-brand-lockup flex items-center"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: ready ? 1 : 0, y: ready ? 0 : 12 }}
         transition={{ duration: APPEAR / 1000, ease: 'easeOut' }}
-        style={{ gap: px(12, scale, 12) }}
+        style={{
+          gap: px(12, scale, 12),
+          '--splash-mark-size': px(84, scale, 68),
+          '--splash-title-size': px(37, scale, 30)
+        }}
       >
         <CytlexLogoMark
+          className="splash-brand-mark"
           reduceMotion={reduceMotion}
-          style={{ width: px(84, scale, 68), height: px(84, scale, 68) }}
         />
-        <span className="font-brand text-3xl font-semibold tracking-tight text-foreground" style={{ fontSize: px(37, scale, 30) }}>Cytlex</span>
+        <span className="splash-brand-name font-brand font-semibold leading-none tracking-tight text-foreground">Cytlex</span>
       </motion.div>
     </motion.div>
   );

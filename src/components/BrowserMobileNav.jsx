@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
-import { BookOpen, Compass, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpen, Compass, Settings as SettingsIcon, UserRound } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { useI18n } from '../lib/i18n.js';
 import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, MANGA_CATALOG_HOME_EVENT, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
@@ -12,6 +12,7 @@ const RESET_PAGE_EVENT = 'cytlex:reset-page';
 const items = [
   { to: '/biblioteca', label: 'Biblioteca', icon: BookOpen },
   { to: '/explorar', label: 'Explorar', icon: Compass },
+  { to: '/cuenta', label: 'Cuenta', icon: UserRound },
   { to: '/ajustes', label: 'Ajustes', icon: SettingsIcon }
 ];
 const ICON_EASE = [0.23, 1, 0.32, 1];
@@ -52,6 +53,10 @@ function AnimatedNavIcon({ to, Icon, animate }) {
     );
   }
 
+  if (to !== '/ajustes') {
+    return <Icon className={cn('browser-mobile-nav__glyph', animate && 'is-entering')} />;
+  }
+
   return (
     <motion.span
       initial={animate ? { transform: 'rotate(-90deg)' } : false}
@@ -68,6 +73,7 @@ function activeSection(location) {
   if (location.pathname === '/biblioteca') return '/biblioteca';
   if (location.pathname === '/explorar' || location.pathname === '/resultados') return '/explorar';
   if (location.pathname === '/ajustes') return '/ajustes';
+  if (location.pathname === '/cuenta') return '/cuenta';
   if (location.pathname.startsWith('/manga')) {
     const from = new URLSearchParams(location.search).get('from');
     if (from === 'biblioteca') return '/biblioteca';
