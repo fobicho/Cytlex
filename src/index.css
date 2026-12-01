@@ -1400,13 +1400,18 @@ img.manga-cover-corners {
   font-family: 'Absans', system-ui, sans-serif;
 }
 
-.sidebar-active-users-expanded .sidebar-active-users-count {
-  color: hsl(var(--foreground));
+.sidebar-active-users-count {
+  min-width: 1.4em;
+  padding-inline: 0.15em;
+  border-radius: 9999px;
+  background-color: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
+  text-align: center;
 }
 
 .sidebar-active-users-indicator {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background-color: hsl(var(--primary));
 }

@@ -497,26 +497,53 @@ export default function Sidebar({ tutorialNavOnly = false }) {
           {activeUsersEnabled && (
             <div
               title={`${activeUsersCount} ${activeUsersStatus}`}
-              className={cn(
-                'sidebar-active-users flex min-w-0 items-center text-muted-foreground',
-                collapsed ? 'sidebar-active-users-collapsed' : 'sidebar-active-users-expanded'
-              )}
+              className="sidebar-active-users flex min-w-0 items-center text-muted-foreground"
               style={{
-                justifyContent: collapsed ? 'center' : 'flex-start',
-                gap: `${Math.max(4, Math.round(7 * scale))}px`,
-                paddingLeft: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
-                paddingRight: collapsed ? 0 : `${Math.max(6, Math.round(8 * scale))}px`,
+                justifyContent: 'flex-start',
+                gap: `${Math.max(4, Math.round(5 * scale))}px`,
+                paddingLeft: `${Math.max(6, Math.round(8 * scale))}px`,
+                paddingRight: `${Math.max(6, Math.round(8 * scale))}px`,
                 minHeight: `${Math.max(28, Math.round(32 * scale))}px`,
                 fontSize: fontPx(12, scale, 10)
               }}
             >
-              <span className="sidebar-active-users-icon grid shrink-0 place-items-center">
-                <UsersRound aria-hidden="true" style={{ width: `${Math.max(14, Math.round(16 * scale))}px`, height: `${Math.max(14, Math.round(16 * scale))}px` }} />
-              </span>
-              {collapsed && <span className="sr-only">{activeUsersCount} {activeUsersStatus}</span>}
-              <span aria-hidden={collapsed} className="sidebar-active-users-count shrink-0 font-semibold tabular-nums">{activeUsersCount}</span>
-              {!collapsed && <span className="sidebar-active-users-label min-w-0 truncate">{activeUsersStatus}</span>}
-              {!collapsed && <span aria-hidden="true" className="sidebar-active-users-indicator ml-auto shrink-0" />}
+              <motion.span
+                className="flex shrink-0 items-center"
+                style={{ gap: `${Math.max(4, Math.round(5 * scale))}px` }}
+              >
+                <span className="sidebar-active-users-icon grid shrink-0 place-items-center">
+                  <UsersRound aria-hidden="true" style={{ width: `${Math.max(14, Math.round(16 * scale))}px`, height: `${Math.max(14, Math.round(16 * scale))}px` }} />
+                </span>
+                {collapsed && <span className="sr-only">{activeUsersCount} {activeUsersStatus}</span>}
+                <span aria-hidden={collapsed} className="sidebar-active-users-count shrink-0 font-semibold tabular-nums">
+                  {activeUsersCount}
+                </span>
+              </motion.span>
+              <AnimatePresence initial={false} mode="popLayout">
+                {!collapsed && (
+                  <motion.span
+                    key="active-users-label"
+                    initial={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(-4px)' }}
+                    animate={{ opacity: 1, transform: 'translateX(0)' }}
+                    exit={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(-4px)' }}
+                    transition={{ duration: reduceMotion ? 0.12 : 0.18, ease: CONTENT_EASE }}
+                    className="sidebar-active-users-label min-w-0 truncate"
+                  >
+                    {activeUsersStatus}
+                  </motion.span>
+                )}
+                {!collapsed && (
+                  <motion.span
+                    key="active-users-indicator"
+                    aria-hidden="true"
+                    initial={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(2px)' }}
+                    animate={{ opacity: 1, transform: 'translateX(0)' }}
+                    exit={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(2px)' }}
+                    transition={{ duration: reduceMotion ? 0.12 : 0.18, ease: CONTENT_EASE }}
+                    className="sidebar-active-users-indicator ml-auto shrink-0"
+                  />
+                )}
+              </AnimatePresence>
             </div>
           )}
           <div inert={tutorialNavOnly} className="shrink-0" style={{ padding: '0px' }}>
