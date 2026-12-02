@@ -260,6 +260,141 @@ function backToFor(loc) {
   return from === 'explorar' ? '/explorar' : '/biblioteca';
 }
 
+const ChapterRow = memo(function ChapterRow({
+  chapter, sourceId, mangaUrl, mangaTitle, fromParam, readerBackParam,
+  chapterIndex, highlighted, scale, language, t, chapterRefs, setMarkBefore, onProgressChange
+}) {
+  const [cap, setCap] = useState(() => progress.get(chapter.url, sourceId));
+  useEffect(() => progress.subscribeEntry(chapter.url, sourceId, () => {
+    setCap(progress.get(chapter.url, sourceId));
+  }), [chapter.url, sourceId]);
+
+  const read = !!cap?.read;
+  const inCourse = !read && cap && Number.isInteger(cap.page) && cap.page > 0;
+  const markRead = () => {
+    progress.markRead(chapter.url, sourceId, cap?.total || 0, mangaUrl);
+    onProgressChange(chapterIndex, true);
+  };
+  const markUnread = () => {
+    progress.markUnread(chapter.url, sourceId, mangaUrl);
+    onProgressChange(chapterIndex, false);
+  };
+
+  return (
+    <Link
+      ref={(element) => {
+        if (element) chapterRefs.current.set(chapter.url, element);
+        else chapterRefs.current.delete(chapter.url);
+      }}
+      className={cn(
+        'group relative flex items-center gap-2 rounded-md border border-border/50 bg-card px-3 pr-1 py-1.5 hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+        highlighted && 'cx-chapter-pulse',
+        read && 'opacity-45 hover:opacity-70'
+      )}
+      style={{ contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${Math.round(64 * scale)}px`, minHeight: `${Math.round(52 * scale)}px` }}
+      onClick={(e) => { e.currentTarget.blur(); saveDetailScroll(mangaUrl); }}
+      to={`/leer?u=${encodeURIComponent(chapter.url)}&m=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}&t=${encodeURIComponent(mangaTitle)}&from=${fromParam}${readerBackParam}`}
+    >
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold truncate" style={{ fontSize: fontPx(15, scale) }}>
+          {chapter.title}
+        </span>
+        <span
+          className="chapter-date block text-muted-foreground"
+          style={{ fontSize: fontPx(13, scale), lineHeight: `${Math.round(20 * scale)}px`, minHeight: `${Math.round(20 * scale)}px` }}
+        >
+          {formatChapterDate(chapter.date, language)}
+          {chapter.group ? ` · ${chapter.group}` : ''}
+          {inCourse && Number.isInteger(cap.total) && cap.total > 0
+            ? ` · ${language === 'en' ? 'p.' : 'pág.'} ${cap.page + 1}/${cap.total}`
+            : ''}
+        </span>
+      </span>
+      <span className="shrink-0 grid grid-cols-[auto_auto] items-center gap-0.5">
+        <span className="relative">
+          <button
+            type="button"
+            title={t('Marcar todos los anteriores como leídos')}
+            aria-label={t('Marcar anteriores a {title} como leídos', { title: chapter.title })}
+            className={cn('flex size-8 shrink-0 items-center justify-center gap-0 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-11 max-md:opacity-100', CHAPTER_ACTION_HOVER)}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMarkBefore({ chapter }); }}
+          >
+            <CheckCheck className="w-4 h-4" />
+            <ChevronDown className="w-3.5 h-3.5 ml-0.5" />
+          </button>
+        </span>
+        {read ? (
+          <span
+            role="button"
+            tabIndex={0}
+            title={t('Marcar como no leído')}
+            aria-label={t('Marcar {title} como no leído', { title: chapter.title })}
+            className={cn('flex size-8 shrink-0 items-center justify-center text-primary max-md:size-11', CHAPTER_ACTION_HOVER)}
+            style={{ fontSize: fontPx(13, scale) }}
+            onClick={(e) => { e.preventDefault(); markUnread(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); markUnread(); }
+            }}
+          >
+            <span className="relative inline-grid h-4 w-4 place-items-center">
+              <CheckCheck className="h-4 w-4" />
+              <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px rotate-45 bg-current" />
+            </span>
+          </span>
+        ) : (
+          <span
+            role="button"
+            tabIndex={0}
+            title={t('Marcar como leído')}
+            aria-label={t('Marcar {title} como leído', { title: chapter.title })}
+            className={cn('flex size-8 shrink-0 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-11 max-md:opacity-100', CHAPTER_ACTION_HOVER)}
+            style={{ fontSize: fontPx(13, scale) }}
+            onClick={(e) => { e.preventDefault(); markRead(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); markRead(); }
+            }}
+          >
+            <CheckCheck className="w-4 h-4" />
+          </span>
+        )}
+      </span>
+    </Link>
+  );
+});
+
+const ChapterList = memo(function ChapterList({
+  chapters, renderedChapterCount, chaptersPerRow, highlightedChapter, scale,
+  sourceId, mangaUrl, mangaTitle, fromParam, readerBackParam, language, t,
+  chapterOrderIndex, chapterRefs, setMarkBefore, onProgressChange
+}) {
+  return (
+    <div
+      className={cn('chapter-list', chaptersPerRow > 1 ? 'grid gap-2 max-md:flex max-md:flex-col' : 'flex flex-col gap-2', chaptersPerRow === 3 && 'chapter-grid-three')}
+      style={chaptersPerRow > 1 ? { gridTemplateColumns: `repeat(${chaptersPerRow}, minmax(0, 1fr))` } : undefined}
+    >
+      {chapters.slice(0, renderedChapterCount).map((chapter) => (
+        <ChapterRow
+          key={chapter.url}
+          chapter={chapter}
+          chapterIndex={chapterOrderIndex.get(chapter.url) ?? -1}
+          sourceId={sourceId}
+          mangaUrl={mangaUrl}
+          mangaTitle={mangaTitle}
+          fromParam={fromParam}
+          readerBackParam={readerBackParam}
+          highlighted={highlightedChapter === chapter.url}
+          scale={scale}
+          language={language}
+          t={t}
+          chapterRefs={chapterRefs}
+          setMarkBefore={setMarkBefore}
+          onProgressChange={onProgressChange}
+        />
+      ))}
+    </div>
+  );
+});
+
 const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const { language, t } = useI18n();
   const { toast } = useToast();
@@ -373,7 +508,6 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const [pendingChapterJump, setPendingChapterJump] = useState('');
   const [highlightedChapter, setHighlightedChapter] = useState('');
   const chapterRefs = useRef(new Map());
-  const chapterRows = useRef(new Map());
   const chapterHighlightTimer = useRef(null);
   const chapterScrollFrame = useRef(null);
   const chapterScrollCleanup = useRef(null);
@@ -1182,19 +1316,33 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     () => [...(d?.chapters || [])].sort(byNumber),
     [d?.chapters]
   );
+  const chapterOrderIndex = useMemo(
+    () => new Map(chaptersOldestFirst.map((chapter, index) => [chapter.url, index])),
+    [chaptersOldestFirst]
+  );
   const resume = useMemo(() => {
-    for (const chapter of chaptersOldestFirst) {
+    for (let index = 0; index < chaptersOldestFirst.length; index += 1) {
+      const chapter = chaptersOldestFirst[index];
       const saved = progress.get(chapter.url, sourceId);
       if (!saved?.read) {
-        return { chapter, progress: Number.isInteger(saved?.page) && saved.page > 0 ? saved : null };
+        return { chapter, index, completed: false, progress: Number.isInteger(saved?.page) && saved.page > 0 ? saved : null };
       }
     }
     const chapter = chaptersOldestFirst.at(-1);
-    return chapter ? { chapter, progress: null } : null;
+    return chapter ? { chapter, index: chaptersOldestFirst.length - 1, completed: true, progress: null } : null;
   }, [chaptersOldestFirst, sourceId, progressRevision]);
   const currentChapter = resume?.chapter;
   const currentChapterTitle = chapterButtonTitle(currentChapter);
   const currentProgress = resume?.progress;
+  const resumePositionRef = useRef(resume);
+  resumePositionRef.current = resume;
+  const onChapterProgressChange = useCallback((chapterIndex, markingRead) => {
+    const current = resumePositionRef.current;
+    const affectsResume = markingRead
+      ? !!current && !current.completed && chapterIndex === current.index
+      : !!current && (current.completed || chapterIndex <= current.index);
+    if (affectsResume) setProgressTick((tick) => tick + 1);
+  }, []);
   const chapters = useMemo(() => {
     if (selectedGroup === 'all' && chapterSort === 'chapter' && asc) return chaptersOldestFirst;
     const direction = asc ? 1 : -1;
@@ -1208,111 +1356,26 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     });
   }, [asc, chapterSort, chaptersOldestFirst, d?.chapters, selectedGroup]);
 
-  const chapterList = useMemo(() => (
-      <div
-        className={cn('chapter-list', chaptersPerRow > 1 ? 'grid gap-2 max-md:flex max-md:flex-col' : 'flex flex-col gap-2', chaptersPerRow === 3 && 'chapter-grid-three')}
-        style={chaptersPerRow > 1 ? { gridTemplateColumns: `repeat(${chaptersPerRow}, minmax(0, 1fr))` } : undefined}
-      >
-        {chapters.slice(0, renderedChapterCount).map((c) => {
-          const cap = progress.get(c.url, sourceId);
-          const read = !!cap?.read;
-          const inCourse = !read && cap && Number.isInteger(cap?.page) && cap.page > 0;
-          const rowKey = JSON.stringify([read, cap?.page, cap?.total, highlightedChapter === c.url, scale, sourceId, mangaUrl, fromParam, readerBackParam]);
-          const cachedRow = chapterRows.current.get(c.url);
-          if (cachedRow?.chapter === c && cachedRow.key === rowKey) return cachedRow.element;
-          const element = (
-            <Link
-              key={c.url}
-              ref={(element) => {
-                if (element) chapterRefs.current.set(c.url, element);
-                else chapterRefs.current.delete(c.url);
-              }}
-              className={cn(
-                'group relative flex items-center gap-2 rounded-md border border-border/50 bg-card px-3 pr-1 py-1.5 hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-                highlightedChapter === c.url && 'cx-chapter-pulse',
-                read && 'opacity-45 hover:opacity-70'
-              )}
-              style={{ contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${Math.round(64 * scale)}px`, minHeight: `${Math.round(52 * scale)}px` }}
-              onClick={(e) => { e.currentTarget.blur(); saveDetailScroll(mangaUrl); }}
-              to={`/leer?u=${encodeURIComponent(c.url)}&m=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}&t=${encodeURIComponent(d?.title || previewTitle || savedManga?.title || '')}&from=${fromParam}${readerBackParam}`}
-            >
-              <span className="flex-1 min-w-0">
-                <span
-                  className="block font-semibold truncate"
-                  style={{ fontSize: fontPx(15, scale) }}
-                >
-                  {c.title}
-                </span>
-                <span
-                  className="chapter-date block text-muted-foreground"
-                  style={{
-                    fontSize: fontPx(13, scale),
-                    lineHeight: `${Math.round(20 * scale)}px`,
-                    minHeight: `${Math.round(20 * scale)}px`
-                  }}
-                >
-                  {formatChapterDate(c.date, language)}
-                  {c.group ? ` · ${c.group}` : ''}
-                  {inCourse && Number.isInteger(cap.total) && cap.total > 0
-                    ? ` · ${language === 'en' ? 'p.' : 'pág.'} ${cap.page + 1}/${cap.total}`
-                    : ''}
-                </span>
-              </span>
-              <span className="shrink-0 grid grid-cols-[auto_auto] items-center gap-0.5">
-                <span className="relative">
-                  <button
-                    type="button"
-                    title={t('Marcar todos los anteriores como leídos')}
-                    aria-label={t('Marcar anteriores a {title} como leídos', { title: c.title })}
-                    className={cn('flex size-8 shrink-0 items-center justify-center gap-0 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-11 max-md:opacity-100', CHAPTER_ACTION_HOVER)}
-                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMarkBefore({ chapter: c }); }}
-                  >
-                    <CheckCheck className="w-4 h-4" />
-                    <ChevronDown className="w-3.5 h-3.5 ml-0.5" />
-                  </button>
-                </span>
-                {read ? (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    title={t('Marcar como no leído')}
-                    aria-label={t('Marcar {title} como no leído', { title: c.title })}
-                    className={cn('flex size-8 shrink-0 items-center justify-center text-primary max-md:size-11', CHAPTER_ACTION_HOVER)}
-                    style={{ fontSize: fontPx(13, scale) }}
-                    onClick={(e) => { e.preventDefault(); progress.markUnread(c.url, sourceId, mangaUrl); setProgressTick((t) => t + 1); }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); progress.markUnread(c.url, sourceId, mangaUrl); setProgressTick((t) => t + 1); }
-                    }}
-                  >
-                    <span className="relative inline-grid h-4 w-4 place-items-center">
-                      <CheckCheck className="h-4 w-4" />
-                      <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px rotate-45 bg-current" />
-                    </span>
-                  </span>
-                ) : (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    title={t('Marcar como leído')}
-                    aria-label={t('Marcar {title} como leído', { title: c.title })}
-                    className={cn('flex size-8 shrink-0 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-11 max-md:opacity-100', CHAPTER_ACTION_HOVER)}
-                    style={{ fontSize: fontPx(13, scale) }}
-                    onClick={(e) => { e.preventDefault(); progress.markRead(c.url, sourceId, cap?.total || 0, mangaUrl); setProgressTick((t) => t + 1); }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); progress.markRead(c.url, sourceId, cap?.total || 0, mangaUrl); setProgressTick((t) => t + 1); }
-                    }}
-                  >
-                    <CheckCheck className="w-4 h-4" />
-                  </span>
-                )}
-              </span>
-            </Link>
-          );
-          chapterRows.current.set(c.url, { chapter: c, key: rowKey, element });
-          return element;
-        })}
-      </div>
-  ), [chapters, renderedChapterCount, chaptersPerRow, highlightedChapter, scale, sourceId, mangaUrl, fromParam, readerBackParam, progressTick, progressRevision, t]);
+  const chapterList = (
+    <ChapterList
+      chapters={chapters}
+      renderedChapterCount={renderedChapterCount}
+      chaptersPerRow={chaptersPerRow}
+      highlightedChapter={highlightedChapter}
+      scale={scale}
+      sourceId={sourceId}
+      mangaUrl={mangaUrl}
+      mangaTitle={d?.title || previewTitle || savedManga?.title || ''}
+      fromParam={fromParam}
+      readerBackParam={readerBackParam}
+      language={language}
+      t={t}
+      chapterOrderIndex={chapterOrderIndex}
+      chapterRefs={chapterRefs}
+      setMarkBefore={setMarkBefore}
+      onProgressChange={onChapterProgressChange}
+    />
+  );
 
   if (migrationSearchMode)
     return (

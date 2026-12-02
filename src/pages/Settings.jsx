@@ -2448,6 +2448,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     content = <GitHubUpdatesPanel scale={scale} />;
   } else if (section === 'apoyo') {
     content = (
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))' }}>
       <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
         <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
           <div
@@ -2475,6 +2476,34 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           </Button>
         </div>
       </Card>
+      <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
+        <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
+          <div
+            className="extension-logo-tile grid shrink-0 place-items-center overflow-hidden bg-secondary text-[#003087]"
+            style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ width: px(24, scale, 19), height: px(24, scale, 19) }}>
+              <path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z" />
+            </svg>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold" style={{ fontSize: fontPx(15, scale, 13) }}>PayPal</div>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              const url = 'https://paypal.me/fobichin';
+              if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
+              else window.open(url, '_blank', 'noopener');
+            }}
+            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
+          >
+            {t('Apoyar con PayPal')}
+          </Button>
+        </div>
+      </Card>
+      </div>
     );
   }
 

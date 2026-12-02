@@ -9,7 +9,7 @@ import { cloudSync } from '../lib/cloudSync.js';
 import { Button } from '../components/ui/button.jsx';
 import { Input } from '../components/ui/input.jsx';
 
-function ChangePasswordForm() {
+function ChangePasswordForm({ onCancel }) {
   const { t } = useI18n();
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -57,7 +57,6 @@ function ChangePasswordForm() {
 
   return (
     <form onSubmit={submit} className="w-full space-y-3 rounded-none border border-border bg-card p-4 text-card-foreground sm:p-5">
-      <h2 className="text-base font-medium">{t('Cambiar contraseña')}</h2>
       <label className="block space-y-1.5 text-sm">
         <span>{t('Nueva contraseña')}</span>
         <span className="relative block">
@@ -88,9 +87,14 @@ function ChangePasswordForm() {
       </ul>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {message && <p className="text-sm text-primary" role="status">{message}</p>}
-      <Button type="submit" disabled={busy || !validPassword}>
-        {busy ? t('Actualizando…') : t('Cambiar contraseña')}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy || !validPassword}>
+          {busy ? t('Actualizando…') : t('Cambiar contraseña')}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+          {t('Cancelar')}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -103,6 +107,7 @@ export default function Account() {
   const signedIn = Boolean(syncState.email);
   const requestedTab = new URLSearchParams(location.search).get('tab');
   const [authMode, setAuthMode] = useState(requestedTab === 'signup' ? 'signup' : 'signin');
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
   const authTabs = [
     { id: 'signin', label: 'Iniciar sesión' },
     { id: 'signup', label: 'Crear cuenta' }
@@ -147,8 +152,12 @@ export default function Account() {
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
         <div className="min-h-full w-full px-4 py-3 sm:px-5 sm:py-4">
           <div className="space-y-4">
-            <CloudSyncPanel authMode={authMode} onAuthModeChange={setAuthMode} />
-            {signedIn && <ChangePasswordForm />}
+            <CloudSyncPanel
+              authMode={authMode}
+              onAuthModeChange={setAuthMode}
+              onChangePassword={() => setShowPasswordForm(true)}
+            />
+            {signedIn && showPasswordForm && <ChangePasswordForm onCancel={() => setShowPasswordForm(false)} />}
           </div>
         </div>
       </div>

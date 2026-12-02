@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, Eye, EyeOff } from 'lucide-react';
+import { Check, Eye, EyeOff, LogOut } from 'lucide-react';
 import { Button } from './ui/button.jsx';
 import { Input } from './ui/input.jsx';
 import { cloudSync } from '../lib/cloudSync.js';
@@ -123,7 +123,7 @@ function ChangeSummary({ groups, t, scale }) {
   );
 }
 
-export default function CloudSyncPanel({ authMode, onAuthModeChange }) {
+export default function CloudSyncPanel({ authMode, onAuthModeChange, onChangePassword }) {
   const { t } = useI18n();
   const scale = useScale();
   const state = useSyncExternalStore(cloudSync.subscribe, cloudSync.getState, cloudSync.getState);
@@ -308,9 +308,15 @@ export default function CloudSyncPanel({ authMode, onAuthModeChange }) {
               <p className="mt-1 text-xs text-muted-foreground" role="status">{status}</p>
             </div>
             <div className="ml-auto flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setBusy(true); void cloudSync.signOut().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
-                {t('Desconectar')}
+              <Button type="button" variant="ghost" size="sm" className="gap-2 px-2" title="Cerrar sesión" aria-label="Cerrar sesión" disabled={busy} onClick={() => { setBusy(true); void cloudSync.signOut().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
+                <span>{t('Cerrar sesión')}</span>
+                <LogOut className="h-4 w-4" aria-hidden="true" />
               </Button>
+              {onChangePassword && (
+                <Button type="button" variant="outline" size="sm" onClick={onChangePassword}>
+                  {t('Cambiar contraseña')}
+                </Button>
+              )}
               <Button type="button" variant="outline" size="sm" disabled={busy || state.status === 'loading' || state.status === 'syncing' || (state.status === 'needs-choice' && showSyncPreview) || state.status === 'age-confirmation' || Boolean(state.restoreProgress)} onClick={() => { manualSyncRef.current = true; setShowSyncPreview(true); setFormError(''); if (state.pendingChoice) return; setBusy(true); void cloudSync.syncNow().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
                 {t('Sincronizar ahora')}
               </Button>

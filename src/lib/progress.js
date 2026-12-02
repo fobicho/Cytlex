@@ -11,7 +11,10 @@ const removed = Symbol('removed');
 let storageError = false;
 
 const listeners = new Set();
+const entryListeners = new Map();
 const notify = (change) => listeners.forEach((l) => l(change));
+const notifyEntry = (key) => entryListeners.get(key)?.forEach((listener) => listener());
+const notifyAllEntries = () => entryListeners.forEach((entry) => entry.forEach((listener) => listener()));
 
 const read = () => {
   let raw;
@@ -35,12 +38,35 @@ const write = (data, type = 'progress') => {
   });
   const latest = { ...read() };
   pending.forEach((value, key) => { if (value === removed) delete latest[key]; else latest[key] = value; });
+  const changedKeys = [...pending.keys()];
   revision += 1;
   try {
     const raw = JSON.stringify(latest);
     localStorage.setItem(KEY, raw);
     pending.clear();
     cache = latest;
+    cacheRaw = raw;
+    changedKeys.forEach(notifyEntry);
+    if (storageError) { storageError = false; notify({ type: 'storage-recovered' }); }
+    notifyCloudSyncLocalChange({ type });
+    return true;
+  } catch {
+    cache = latest;
+    changedKeys.forEach(notifyEntry);
+    if (!storageError) { storageError = true; notify({ type: 'storage-error' }); }
+    return false;
+  }
+};
+
+const writeEntry = (key, value, latest, type = 'progress') => {
+  latest[key] = value;
+  pending.set(key, value);
+  revision += 1;
+  notifyEntry(key);
+  try {
+    const raw = JSON.stringify(latest);
+    localStorage.setItem(KEY, raw);
+    pending.clear();
     cacheRaw = raw;
     if (storageError) { storageError = false; notify({ type: 'storage-recovered' }); }
     notifyCloudSyncLocalChange({ type });
@@ -54,14 +80,12 @@ const write = (data, type = 'progress') => {
 
 const cap = (url, sourceId = 'leercapitulo') => `${sourceId}|${url}`;
 
-function put(url, sourceId, patch, type = 'progress') {
-  const data = edit();
+function put(url, sourceId, patch, type = 'progress', data = read()) {
   const k = cap(url, sourceId);
   const current = data[k] || {};
   const next = { ...current, ...patch, updatedAt: Date.now() };
   if (type === 'progress-page' && current.page === next.page && current.total === next.total && current.read === next.read) return;
-  data[k] = next;
-  write(data, type);
+  writeEntry(k, next, data, type);
 }
 
 export const progress = {
@@ -76,12 +100,24 @@ export const progress = {
     cache = null;
     revision += 1;
     read();
+    notifyAllEntries();
     notify({ type: 'reset' });
   },
 
   subscribe(l) {
     listeners.add(l);
     return () => listeners.delete(l);
+  },
+
+  subscribeEntry(url, sourceId = 'leercapitulo', listener) {
+    const key = cap(url, sourceId);
+    const entry = entryListeners.get(key) || new Set();
+    entry.add(listener);
+    entryListeners.set(key, entry);
+    return () => {
+      entry.delete(listener);
+      if (!entry.size) entryListeners.delete(key);
+    };
   },
 
   get(url, sourceId = 'leercapitulo') {
@@ -91,15 +127,17 @@ export const progress = {
   savePage(url, sourceId, page, total) {
     if (!url) return;
     if (!Number.isInteger(page) || page < 0) return;
-    const cur = read()[cap(url, sourceId)];
+    const data = read();
+    const cur = data[cap(url, sourceId)];
     if (cur?.read) return;
-    put(url, sourceId, { page, total: total ?? cur?.total ?? 0, updatedAt: Date.now() }, 'progress-page');
+    put(url, sourceId, { page, total: total ?? cur?.total ?? 0, updatedAt: Date.now() }, 'progress-page', data);
   },
 
   markRead(url, sourceId, total = 0, mangaUrl = '') {
     if (!url) return;
-    const wasRead = read()[cap(url, sourceId)]?.read;
-    put(url, sourceId, { page: null, total, read: true, readAt: Date.now() });
+    const data = read();
+    const wasRead = data[cap(url, sourceId)]?.read;
+    put(url, sourceId, { page: null, total, read: true, readAt: Date.now() }, 'progress', data);
     if (!wasRead) notify({ type: 'read', mangaUrl, sourceId });
   },
 
@@ -121,9 +159,10 @@ export const progress = {
 
   markUnread(url, sourceId, mangaUrl = '') {
     if (!url) return;
-    const cur = read()[cap(url, sourceId)];
+    const data = read();
+    const cur = data[cap(url, sourceId)];
     if (!cur) return;
-    put(url, sourceId, { read: false, readAt: null, page: null });
+    put(url, sourceId, { read: false, readAt: null, page: null }, 'progress', data);
     if (cur.read) notify({ type: 'read', mangaUrl, sourceId });
   },
 
@@ -175,6 +214,7 @@ if (typeof window !== 'undefined') {
     if (event.key !== KEY && event.key !== null) return;
     cache = null;
     revision += 1;
+    notifyAllEntries();
     notify({ type: 'reset' });
     notifyCloudSyncLocalChange({ type: 'progress' });
   });

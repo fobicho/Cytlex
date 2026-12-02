@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useAnimationControls } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { BookOpen, Compass, Settings as SettingsIcon, UserRound } from 'lucide-react';
 import { cn } from '../lib/utils.js';
@@ -16,56 +16,29 @@ const items = [
   { to: '/ajustes', label: 'Ajustes', icon: SettingsIcon }
 ];
 const ICON_EASE = [0.23, 1, 0.32, 1];
+const underlineTeeth = [
+  { x: 3, top: 2.8, bottom: 1.7, topLean: -0.8, bottomLean: 0.5 },
+  { x: 12, top: 1.5, bottom: 3.2, topLean: 0.6, bottomLean: -0.8 },
+  { x: 21, top: 3.8, bottom: 2.1, topLean: -0.4, bottomLean: -0.7 },
+  { x: 30, top: 2.1, bottom: 3.6, topLean: 0.9, bottomLean: 0.3 },
+  { x: 39, top: 3.2, bottom: 1.5, topLean: 0.3, bottomLean: -0.6 },
+  { x: 48, top: 1.4, bottom: 2.8, topLean: -0.7, bottomLean: 0.8 },
+  { x: 57, top: 2.6, bottom: 1.9, topLean: 0.5, bottomLean: -0.3 },
+  { x: 66, top: 1.8, bottom: 3.3, topLean: -0.6, bottomLean: 0.7 },
+  { x: 73, top: 3.1, bottom: 2.2, topLean: 0.5, bottomLean: -0.4 }
+];
 
-function AnimatedNavIcon({ to, Icon, animate }) {
-  if (to === '/biblioteca') {
-    return (
-      <span className="relative grid h-full w-full place-items-center">
-        <Icon className={cn('browser-mobile-nav__glyph', animate && 'is-entering')} />
-        {animate && (
-          <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <motion.path
-              d="M21 18V5a2 2 0 0 0-2-2h-3.4A3.6 3.6 0 0 0 12 6.6V21a3 3 0 0 1 3-3h4a2 2 0 0 1 2 2Z"
-              fill="hsl(var(--sidebar-background))"
-              initial={{ transform: 'perspective(72px) rotateY(0deg)', opacity: 1 }}
-              animate={{ transform: 'perspective(72px) rotateY(-180deg)', opacity: 0 }}
-              transition={{ duration: 0.42, ease: ICON_EASE }}
-              style={{ transformBox: 'view-box', transformOrigin: '50% 50%', backfaceVisibility: 'hidden' }}
-            />
-          </svg>
-        )}
-      </span>
-    );
-  }
-
-  if (to === '/explorar') {
-    return (
-      <svg className={cn('browser-mobile-nav__glyph browser-mobile-nav__glyph--compass', animate && 'is-entering')} viewBox="0 0 24 24" width="20" height="20" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <motion.path
-          d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"
-          initial={animate ? { transform: 'rotate(-360deg)' } : false}
-          animate={{ transform: 'rotate(0deg)' }}
-          transition={{ duration: 0.42, ease: ICON_EASE }}
-          style={{ transformBox: 'view-box', transformOrigin: '50% 50%' }}
-        />
-      </svg>
-    );
-  }
-
-  if (to !== '/ajustes') {
-    return <Icon className={cn('browser-mobile-nav__glyph', animate && 'is-entering')} />;
-  }
-
+function ChainsawUnderline() {
   return (
-    <motion.span
-      initial={animate ? { transform: 'rotate(-90deg)' } : false}
-      animate={{ transform: 'rotate(0deg)' }}
-      transition={{ duration: 0.24, ease: ICON_EASE }}
-      className="grid h-full w-full place-items-center"
-    >
-      <Icon className={cn('browser-mobile-nav__glyph browser-mobile-nav__glyph--settings', animate && 'is-entering')} />
-    </motion.span>
+    <svg aria-hidden="true" viewBox="0 0 76 10" className="h-full w-full overflow-visible" fill="none" stroke="hsl(var(--primary))" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M0 5H76" strokeWidth="1.7" />
+      {underlineTeeth.map(({ x, top, bottom, topLean, bottomLean }) => (
+        <g key={x}>
+          <path d={`M${x - 2} 5L${x + topLean} ${5 - top}L${x + 2} 5Z`} fill="hsl(var(--primary))" stroke="none" />
+          <path d={`M${x - 2} 5L${x + bottomLean} ${5 + bottom}L${x + 2} 5Z`} fill="hsl(var(--primary))" stroke="none" />
+        </g>
+      ))}
+    </svg>
   );
 }
 
@@ -89,14 +62,35 @@ export default function BrowserMobileNav({ tutorialNavOnly = false }) {
   const active = activeSection(location);
   const activeIndex = items.findIndex(({ to }) => to.split('?')[0] === active);
   const reduceMotion = usePerformanceMode();
-  const previousActiveIndex = useRef(activeIndex);
-  const [activeVisit, setActiveVisit] = useState(0);
+  const previousIndicatorIndex = useRef(activeIndex);
+  const indicatorSequence = useRef(0);
+  const indicatorControls = useAnimationControls();
+  const [indicatorIndex, setIndicatorIndex] = useState(activeIndex);
 
   useEffect(() => {
-    if (previousActiveIndex.current === activeIndex) return;
-    previousActiveIndex.current = activeIndex;
-    setActiveVisit((visit) => visit + 1);
-  }, [activeIndex]);
+    if (activeIndex === -1 || previousIndicatorIndex.current === activeIndex) return;
+    previousIndicatorIndex.current = activeIndex;
+    const sequence = ++indicatorSequence.current;
+
+    if (reduceMotion) {
+      setIndicatorIndex(activeIndex);
+      indicatorControls.set({ scaleX: 1 });
+      return;
+    }
+
+    const transitionIndicator = async () => {
+      await indicatorControls.start({ scaleX: 0, transition: { duration: 0.12, ease: ICON_EASE } });
+      if (sequence !== indicatorSequence.current) return;
+
+      setIndicatorIndex(activeIndex);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (sequence !== indicatorSequence.current) return;
+
+      indicatorControls.start({ scaleX: 1, transition: { duration: 0.16, ease: ICON_EASE } });
+    };
+
+    transitionIndicator();
+  }, [activeIndex, reduceMotion, indicatorControls]);
 
   const handleRouteClick = (to, event, selected) => {
     if (tutorialNavOnly || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -154,9 +148,21 @@ export default function BrowserMobileNav({ tutorialNavOnly = false }) {
           aria-hidden="true"
           className="browser-mobile-nav__indicator"
           initial={false}
-          animate={{ x: `${activeIndex * 100}%` }}
-          transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 34, mass: 0.9 }}
-        />
+          animate={{ x: `${indicatorIndex * 100}%` }}
+          transition={{ duration: 0 }}
+        >
+          <motion.span
+            className="browser-mobile-nav__indicator-content"
+            initial={false}
+            animate={indicatorControls}
+            style={{ transformOrigin: '50% 50%' }}
+          >
+            <span className="browser-mobile-nav__default-underline" />
+            <span className="browser-mobile-nav__chainsaw-underline">
+              <ChainsawUnderline />
+            </span>
+          </motion.span>
+        </motion.span>
       )}
       {items.map(({ to, label, icon: Icon }, index) => {
         const selected = activeIndex === index;
@@ -172,12 +178,8 @@ export default function BrowserMobileNav({ tutorialNavOnly = false }) {
             className={cn('browser-mobile-nav__item', selected && 'is-active')}
             onClick={(event) => handleRouteClick(to, event, selected)}
           >
-            <span
-              key={selected ? `active-${activeVisit}` : 'inactive'}
-              aria-hidden="true"
-              className="grid h-[19px] w-[19px] place-items-center"
-            >
-              <AnimatedNavIcon to={to} Icon={Icon} animate={selected && activeVisit > 0 && !reduceMotion} />
+            <span aria-hidden="true" className="grid h-[19px] w-[19px] place-items-center">
+              <Icon className="browser-mobile-nav__glyph" />
             </span>
             <span>{t(label)}</span>
           </Link>

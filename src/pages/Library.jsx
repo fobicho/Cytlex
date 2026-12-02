@@ -99,11 +99,16 @@ const mangaUrlKey = (url) => {
 const sameMangaUrl = (left, right) => Boolean(left && right) && mangaUrlKey(left) === mangaUrlKey(right);
 const unreadKeyFor = (manga, sourceId = sourceIdFor(manga)) => `${sourceId}|${manga.url}`;
 const invalidateUnreadCountsForUrl = (mangaUrl) => {
-  if (!mangaUrl) return;
+  if (!mangaUrl) return false;
+  let invalidated = false;
   for (const key of unreadCountCache.keys()) {
     const separator = key.indexOf('|');
-    if (separator >= 0 && sameMangaUrl(key.slice(separator + 1), mangaUrl)) unreadCountCache.delete(key);
+    if (separator >= 0 && sameMangaUrl(key.slice(separator + 1), mangaUrl)) {
+      unreadCountCache.delete(key);
+      invalidated = true;
+    }
   }
+  return invalidated;
 };
 const compareLibraryTitles = (a, b) => libraryTitleCollator.compare(String(a.title || ''), String(b.title || ''));
 const normalizeLibrarySearch = (value) => String(value || '').trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
@@ -323,9 +328,12 @@ const unreadCountFor = (manga, sourceId) => {
 };
 
 progress.subscribe((change) => {
-  if (change?.type === 'reset') unreadCountCache.clear();
-  else if (change?.mangaUrl) invalidateUnreadCountsForUrl(change.mangaUrl);
-  persistUnreadCountCache();
+  if (change?.type === 'reset') {
+    unreadCountCache.clear();
+    persistUnreadCountCache();
+  } else if (change?.mangaUrl && invalidateUnreadCountsForUrl(change.mangaUrl)) {
+    persistUnreadCountCache();
+  }
 });
 chapterIndex.subscribe((change) => {
   if (change?.type === 'set' || change?.type === 'drop') {

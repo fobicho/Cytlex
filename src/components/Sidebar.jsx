@@ -162,6 +162,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
   const [routeGlyphs] = useState(() => ({ japanese: randomSidebarGlyphs(), binary: randomBinaryGlyphs() }));
   const [glyphAnimationDelay] = useState(() => `${-((Date.now() - SIDEBAR_GLYPH_EPOCH) % 12000) / 1000}s`);
   const [routeTops, setRouteTops] = useState({});
+  const [supportTop, setSupportTop] = useState(0);
   const activeUsersEnabled = useSyncExternalStore(
     cloudSync.subscribe,
     () => cloudSync.getState().configured,
@@ -198,11 +199,15 @@ export default function Sidebar({ tutorialNavOnly = false }) {
       if (!sidebar || !nav) return;
       const sidebarTop = sidebar.getBoundingClientRect().top;
       const positions = [...nav.querySelectorAll('a[aria-label]')].map((route) => route.getBoundingClientRect().top - sidebarTop);
+      const donationTop = nav.querySelector('.sidebar-donations-ribbon')?.getBoundingClientRect().top - sidebarTop;
       setRouteTops((current) => (
         positions.length === current.length && positions.every((top, index) => Math.abs(top - current[index]) < 0.5)
           ? current
           : positions
       ));
+      if (Number.isFinite(donationTop)) {
+        setSupportTop((current) => Math.abs(donationTop - current) < 0.5 ? current : donationTop);
+      }
     };
 
     updatePosition();
@@ -419,7 +424,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                     ? `transition-[gap,padding,color,border-color] ${theme === 'chainsaw-man' ? 'duration-200' : 'duration-300'} [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]`
                     : `transition-[color,border-color] ${theme === 'chainsaw-man' ? 'duration-200' : 'duration-300'} [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]`,
                   isVisualActive
-                    ? theme === 'chainsaw-man'
+                    ? theme === 'chainsaw-man' && !collapsed
                       ? 'bg-transparent font-semibold text-primary'
                       : 'bg-primary/10 font-semibold text-primary ring-1 ring-inset ring-primary/25'
                     : 'font-medium text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50'
@@ -435,7 +440,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   fontSize: fontPx(14, scale, 11)
                 }}
               >
-                {isVisualActive && theme !== 'chainsaw-man' && (
+                {isVisualActive && (theme !== 'chainsaw-man' || collapsed) && (
                   <span
                     aria-hidden="true"
                     className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary"
@@ -449,9 +454,9 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                           key="active-route-icon"
                           aria-hidden="true"
                           className="absolute inset-0 grid place-items-center"
-                          initial={{ opacity: 0, transform: 'translateX(-10px)' }}
-                          animate={{ opacity: 1, transform: 'translateX(0)' }}
-                          exit={{ opacity: 0, transform: 'translateX(-10px)', transition: reduceMotion ? { duration: 0 } : { duration: 0.16, ease: CONTENT_EASE } }}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0, transition: reduceMotion ? { duration: 0 } : { duration: 0.16, ease: CONTENT_EASE } }}
                           transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE }}
                         >
                           <Icon className="shrink-0" aria-hidden="true" strokeWidth={1.9} style={{ width: `${routeIconSize}px`, height: `${routeIconSize}px` }} />
@@ -472,7 +477,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                         transitionTimingFunction: 'cubic-bezier(0.77, 0, 0.175, 1)'
                       }}
                     >
-                      <ActiveRouteLabel label={t(item.label)} active={!collapsed} centered />
+                      {!collapsed && <ActiveRouteLabel label={t(item.label)} active={isVisualActive} centered />}
                     </motion.span>
                   </>
                 ) : (
@@ -483,9 +488,9 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                           key="collapsed-icon"
                           aria-hidden="true"
                           className="absolute inset-0 grid place-items-center"
-                          initial={{ opacity: 0, transform: 'translateX(-10px)' }}
-                          animate={{ opacity: 1, transform: 'translateX(0)' }}
-                          exit={{ opacity: 0, transform: 'translateX(-10px)', transition: reduceMotion ? { duration: 0 } : { duration: 0.16, ease: CONTENT_EASE } }}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0, transition: reduceMotion ? { duration: 0 } : { duration: 0.16, ease: CONTENT_EASE } }}
                           transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE }}
                         >
                           <Icon className="shrink-0" aria-hidden="true" strokeWidth={1.9} style={{ width: `${routeIconSize}px`, height: `${routeIconSize}px` }} />
@@ -498,7 +503,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                         transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: routeLabelDelay }}
                         className="min-w-0 whitespace-nowrap leading-normal"
                       >
-                        <ActiveRouteLabel label={t(item.label)} active={false} />
+                        {!collapsed && <ActiveRouteLabel label={t(item.label)} active={false} />}
                       </motion.span>
                     </span>
                   </>
@@ -510,11 +515,11 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         <motion.span
           aria-hidden="true"
           className="sidebar-glyph-viewport sidebar-active-route-glyph-ribbon z-[1]"
-          initial={{ opacity: 0 }}
+          initial={false}
           animate={{
             opacity: activeRouteIndex >= 0 && !collapsed ? 0.68 : 0
           }}
-          transition={reduceMotion ? { duration: 0 } : {
+          transition={reduceMotion || theme === 'chainsaw-man' ? { duration: 0 } : {
             opacity: { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 }
           }}
           style={{
@@ -600,7 +605,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             className={cn(
               'sidebar-donations-ribbon relative w-full flex items-center overflow-hidden rounded-md font-semibold',
               'transition-[gap,padding,color,background-color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]',
-              'bg-primary/10 text-primary ring-1 ring-inset ring-primary/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+              `${theme === 'chainsaw-man' && !collapsed ? 'bg-transparent text-primary' : 'bg-primary/10 text-primary ring-1 ring-inset ring-primary/25'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`
             )}
             style={{
               justifyContent: 'center',
@@ -613,7 +618,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
               fontSize: fontPx(14, scale, 11)
             }}
           >
-            <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary" />
+            {(theme !== 'chainsaw-man' || collapsed) && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary" />}
             <AnimatePresence initial={false}>
               {collapsed && (
                 <motion.div
@@ -651,24 +656,37 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                 transitionTimingFunction: 'cubic-bezier(0.77, 0, 0.175, 1)'
               }}
             >
-              <ActiveRouteLabel label={supportLabel} active={!collapsed} centered showGlyphs glyphs={routeGlyphs.japanese} binaryGlyphs={routeGlyphs.binary} glyphAnimationDelay={glyphAnimationDelay} glyphViewportHeight={routeLabelHeight} />
+              {!collapsed && <ActiveRouteLabel label={supportLabel} active={true} centered showGlyphs glyphs={routeGlyphs.japanese} binaryGlyphs={routeGlyphs.binary} glyphAnimationDelay={glyphAnimationDelay} glyphViewportHeight={routeLabelHeight} />}
             </motion.span>
           </button>
           </div>
         </div>
       </nav>
 
-      {theme === 'chainsaw-man' && activeRouteIndex >= 0 && !collapsed && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0 z-[2] overflow-visible"
-          style={{
-            top: routeTops[activeRouteIndex] ?? headerHeight + navigationPadding + activeRouteIndex * (routeHeight + navigationGap),
-            width: `calc(100% - ${navigationPadding * 2}px + ${px(20, scale, 16)}px)`,
-            height: `${routeHeight}px`
-          }}
-        >
-          <ChainsawRouteIcon animate={!reduceMotion} />
+      {theme === 'chainsaw-man' && !collapsed && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
+          {activeRouteIndex >= 0 && (
+            <div
+              className="absolute left-0 overflow-visible"
+              style={{
+                top: routeTops[activeRouteIndex] ?? headerHeight + navigationPadding + activeRouteIndex * (routeHeight + navigationGap),
+                width: `calc(100% - ${navigationPadding * 2}px + ${px(20, scale, 16)}px)`,
+                height: `${routeHeight}px`
+              }}
+            >
+              <ChainsawRouteIcon animate={!reduceMotion} />
+            </div>
+          )}
+          <div
+            className="absolute left-0 overflow-visible"
+            style={{
+              top: supportTop,
+              width: `calc(100% - ${navigationPadding * 2}px + ${px(20, scale, 16)}px)`,
+              height: `${routeHeight}px`
+            }}
+          >
+            <ChainsawRouteIcon animate={!reduceMotion} />
+          </div>
         </div>
       )}
 

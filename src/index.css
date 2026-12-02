@@ -615,6 +615,9 @@
   }
 
   [data-theme='chainsaw-man'] {
+    --chainsaw-tooth-color: #c7b6ad;
+    --chainsaw-metal: #c7b6ad;
+    --chainsaw-handle-metal: #b9a9a0;
     --background: 0 0% 7%;
     --foreground: 30 18% 93%;
     --card: 0 0% 10%;
@@ -653,6 +656,9 @@
   }
 
   [data-theme='chainsaw-man'][data-mode='light'] {
+    --chainsaw-tooth-color: #5d4a42;
+    --chainsaw-metal: #75645c;
+    --chainsaw-handle-metal: #66564f;
     --background: 30 30% 96%;
     --foreground: 0 0% 12%;
     --card: 30 35% 99%;
@@ -1242,20 +1248,10 @@ img.manga-cover-corners {
 .browser-mobile-nav__glyph {
   fill: currentColor;
   fill-opacity: 0;
-  transition: fill-opacity 180ms ease;
 }
 
 .browser-mobile-nav__item.is-active .browser-mobile-nav__glyph {
   fill-opacity: 0.22;
-}
-
-.browser-mobile-nav__item.is-active .browser-mobile-nav__glyph.is-entering {
-  transition-delay: 420ms;
-}
-
-.browser-mobile-nav__glyph--compass circle,
-.browser-mobile-nav__glyph--settings circle {
-  fill: hsl(var(--sidebar-background));
 }
 
 .browser-mobile-nav__indicator {
@@ -1263,17 +1259,47 @@ img.manga-cover-corners {
   bottom: calc(5px + env(safe-area-inset-bottom));
   left: var(--nav-padding-x);
   width: calc((100% - 2 * var(--nav-padding-x)) / 4);
+  height: 2px;
   pointer-events: none;
 }
 
-.browser-mobile-nav__indicator::after {
-  content: '';
+.browser-mobile-nav__indicator-content {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.browser-mobile-nav__default-underline {
   display: block;
   width: 56px;
   height: 2px;
   margin-inline: auto;
   border-radius: 9999px;
   background: hsl(var(--primary));
+}
+
+.browser-mobile-nav__chainsaw-underline {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 76px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+}
+
+:root[data-theme='chainsaw-man'] .browser-mobile-nav__indicator {
+  bottom: calc(2px + env(safe-area-inset-bottom));
+  height: 8px;
+}
+
+:root[data-theme='chainsaw-man'] .browser-mobile-nav__default-underline {
+  display: none;
+}
+
+:root[data-theme='chainsaw-man'] .browser-mobile-nav__chainsaw-underline {
+  display: block;
 }
 
 @media (max-width: 767px) {
