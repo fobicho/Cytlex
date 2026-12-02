@@ -1,16 +1,25 @@
 import { useId } from 'react';
 import { cn } from '../lib/utils.js';
 
-export default function CytlexLogoMark({ className, style, reduceMotion, strokeWidth = 23, decorative = false, themeColor = false }) {
+export default function CytlexLogoMark({ className, style, reduceMotion, strokeWidth = 23, decorative = false, themeColor = false, highlightSweep = false }) {
   const gradientId = `cytlex-logo-gradient-${useId().replace(/:/g, '')}`;
   const gradientStops = themeColor
-    ? [
-        ['0%', 'hsl(var(--primary))', 1],
-        ['28%', 'var(--sidebar-ribbon-gradient-shift)', 1],
-        ['55%', 'hsl(var(--primary))', 1],
-        ['78%', 'var(--sidebar-ribbon-gradient-shift)', 1],
-        ['100%', 'hsl(var(--primary))', 1]
-      ]
+    ? highlightSweep
+      ? [
+          ['0%', 'var(--splash-logo-primary, hsl(var(--primary)))', 1],
+          ['42%', 'var(--splash-logo-primary, hsl(var(--primary)))', 1],
+          ['47%', 'var(--sidebar-ribbon-gradient-shift)', 1],
+          ['53%', 'var(--sidebar-ribbon-gradient-shift)', 1],
+          ['58%', 'var(--splash-logo-primary, hsl(var(--primary)))', 1],
+          ['100%', 'var(--splash-logo-primary, hsl(var(--primary)))', 1]
+        ]
+      : [
+          ['0%', 'var(--splash-logo-primary, hsl(var(--primary)))', 1],
+          ['28%', 'var(--sidebar-ribbon-gradient-shift)', 1],
+          ['55%', 'var(--splash-logo-primary, hsl(var(--primary)))', 1],
+          ['78%', 'var(--sidebar-ribbon-gradient-shift)', 1],
+          ['100%', 'var(--splash-logo-primary, hsl(var(--primary)))', 1]
+        ]
     : [
         ['0%', '#f9a8d4', 1],
         ['28%', '#ec4899', 1],
@@ -38,8 +47,10 @@ export default function CytlexLogoMark({ className, style, reduceMotion, strokeW
               attributeName="gradientTransform"
               type="translate"
               values="-0.45 -0.45; 0.55 0.55"
-              calcMode="linear"
-              dur="8s"
+              calcMode={highlightSweep ? 'spline' : 'linear'}
+              keyTimes={highlightSweep ? '0; 1' : undefined}
+              keySplines={highlightSweep ? '0.77 0 0.175 1' : undefined}
+              dur={highlightSweep ? '1.4s' : '8s'}
               repeatCount="indefinite"
             />
           )}

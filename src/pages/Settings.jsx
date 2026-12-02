@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Check, Palette, Library as LibraryIcon, BookOpen, Puzzle, Tags, Trash2, Link2, RefreshCw, LogOut, Loader2, Database, Download, Upload, CircleHelp, Info, Settings as SettingsIcon, Monitor, Sun, Moon, Columns3, Heart } from 'lucide-react';
+import { Plus, Pencil, Check, Palette, Library as LibraryIcon, BookOpen, Puzzle, Tags, Trash2, Link2, RefreshCw, LogOut, Loader2, Database, Download, Upload, CircleHelp, Info, Settings as SettingsIcon, Monitor, Sun, Moon, Columns3, Heart, GitCommitHorizontal } from 'lucide-react';
 import { CONTENT_WARNING_RATINGS, resolveMode, settings } from '../lib/settings.js';
 import { isMangaCover, isUnresolvedMihonSource, lib } from '../lib/library.js';
 import { api } from '../lib/api.js';
@@ -41,6 +41,7 @@ import SubrouteTabLabel from '../components/SubrouteTabLabel.jsx';
 import { attachHorizontalScrollFade } from '../lib/horizontalScrollFade.js';
 import { cloudSync } from '../lib/cloudSync.js';
 import Tracking from './Tracking.jsx';
+import GitHubUpdatesPanel from '../components/GitHubUpdatesPanel.jsx';
 
 let importedEnrichmentQueue = Promise.resolve();
 
@@ -553,6 +554,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'extensiones', label: 'Extensiones', icon: Puzzle },
   { id: 'seguimiento', label: 'Seguimiento', icon: Link2 },
   { id: 'respaldo', label: 'Respaldo', icon: Database },
+  { id: 'novedades', label: 'Novedades', icon: GitCommitHorizontal },
   { id: 'apoyo', label: '¿Deseas apoyar a Cytlex?', icon: Heart }
 ];
 const READER_MODES = [
@@ -650,7 +652,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const isBrowserApp = typeof window !== 'undefined' && !window.cytlex;
   const tutorialImportRunning = Boolean(tutorialImportControls && (backupBusy || mihonBusy));
   const settingsContentPadding = px(16, scale, 12);
-  const settingsScrollbarCompensation = section === 'seguimiento' && trackingListProvider ? 4 : 0;
+  const settingsScrollbarCompensation = 4;
 
   useLayoutEffect(() => {
     onTutorialImportBusyChange?.(tutorialImportRunning);
@@ -2442,6 +2444,8 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
         )}
       </div>
     );
+  } else if (section === 'novedades') {
+    content = <GitHubUpdatesPanel scale={scale} />;
   } else if (section === 'apoyo') {
     content = (
       <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
@@ -2606,7 +2610,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           className="min-w-0"
           style={{
             padding: settingsContentPadding,
-            paddingRight: Math.max(0, settingsContentPadding - settingsScrollbarCompensation),
+            paddingRight: `calc(${settingsContentPadding} - ${settingsScrollbarCompensation}px)`,
             paddingTop: px(12, scale, 10),
             paddingBottom: px(12, scale, 10)
           }}

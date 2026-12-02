@@ -11,6 +11,7 @@ import { useI18n } from '../lib/i18n.js';
 import { cloudSync } from '../lib/cloudSync.js';
 import { useScale, px, fontPx } from '../lib/useScale.js';
 import CytlexLogoMark from './CytlexLogoMark.jsx';
+import ChainsawRouteIcon from './ChainsawRouteIcon.jsx';
 import MatrixCodeRain from './MatrixCodeRain.jsx';
 
 const navItems = [
@@ -157,8 +158,10 @@ function routeSection(location) {
 export default function Sidebar({ tutorialNavOnly = false }) {
   const { t, language } = useI18n();
   const [collapsed, setCollapsed] = useState(settings.get().sidebarCollapsed);
+  const [theme, setTheme] = useState(settings.get().theme);
   const [routeGlyphs] = useState(() => ({ japanese: randomSidebarGlyphs(), binary: randomBinaryGlyphs() }));
   const [glyphAnimationDelay] = useState(() => `${-((Date.now() - SIDEBAR_GLYPH_EPOCH) % 12000) / 1000}s`);
+  const [routeTops, setRouteTops] = useState({});
   const activeUsersEnabled = useSyncExternalStore(
     cloudSync.subscribe,
     () => cloudSync.getState().configured,
@@ -185,6 +188,39 @@ export default function Sidebar({ tutorialNavOnly = false }) {
   const navigationGap = Math.max(2, Math.round(4 * scale));
   const routeLabelHeight = Math.round(Math.max(11, Math.round(14 * scale * 0.95)) * 1.5);
   const activeRouteIndex = visibleNavItems.findIndex((item) => routeSection(location) === item.to || location.pathname === item.to);
+
+  useLayoutEffect(() => {
+    if (theme !== 'chainsaw-man') return undefined;
+
+    const sidebar = document.querySelector('.sidebar-navigation')?.closest('aside');
+    const updatePosition = () => {
+      const nav = sidebar?.querySelector('.sidebar-navigation');
+      if (!sidebar || !nav) return;
+      const sidebarTop = sidebar.getBoundingClientRect().top;
+      const positions = [...nav.querySelectorAll('a[aria-label]')].map((route) => route.getBoundingClientRect().top - sidebarTop);
+      setRouteTops((current) => (
+        positions.length === current.length && positions.every((top, index) => Math.abs(top - current[index]) < 0.5)
+          ? current
+          : positions
+      ));
+    };
+
+    updatePosition();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition);
+    if (sidebar) observer?.observe(sidebar);
+    const nav = sidebar?.querySelector('.sidebar-navigation');
+    if (nav) {
+      observer?.observe(nav);
+      nav.addEventListener('scroll', updatePosition, { passive: true });
+    }
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      observer?.disconnect();
+      nav?.removeEventListener('scroll', updatePosition);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [collapsed, scale, theme]);
+
   useLayoutEffect(() => {
     const updateLabelMask = () => {
       if (collapsed) return;
@@ -260,6 +296,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
 
   useEffect(() => settings.subscribe((s) => {
     setCollapsed(s.sidebarCollapsed);
+    setTheme(s.theme);
   }), []);
 
   const toggle = () => settings.set({ sidebarCollapsed: !collapsed });
@@ -322,6 +359,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
       >
         {visibleNavItems.map((item) => {
           const isActive = routeSection(location) === item.to || location.pathname === item.to;
+          const isVisualActive = isActive;
           const destination = item.to === '/explorar'
             ? isActive ? exploreHomeRoute(location) : exploreReturnRoute()
             : item.to === '/biblioteca' && !isActive
@@ -374,33 +412,36 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             >
               <div
                 className={cn(
-                  'relative flex items-center overflow-hidden rounded-md',
-                  isActive && 'sidebar-active-route-ribbon',
-                  isActive
-                    ? 'transition-[gap,padding,color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]'
-                    : 'transition-[color,border-color] duration-300 [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]',
-                  isActive
-                    ? 'bg-primary/10 font-semibold text-primary ring-1 ring-inset ring-primary/25'
+                  'relative flex items-center rounded-md',
+                  'overflow-hidden',
+                  isVisualActive && 'sidebar-active-route-ribbon',
+                  isVisualActive
+                    ? `transition-[gap,padding,color,border-color] ${theme === 'chainsaw-man' ? 'duration-200' : 'duration-300'} [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]`
+                    : `transition-[color,border-color] ${theme === 'chainsaw-man' ? 'duration-200' : 'duration-300'} [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]`,
+                  isVisualActive
+                    ? theme === 'chainsaw-man'
+                      ? 'bg-transparent font-semibold text-primary'
+                      : 'bg-primary/10 font-semibold text-primary ring-1 ring-inset ring-primary/25'
                     : 'font-medium text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50'
                 )}
                 style={{
                   paddingTop: `${routeVerticalPadding}px`,
                   paddingBottom: `${routeVerticalPadding}px`,
                   justifyContent: 'center',
-                  gap: isActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
-                  paddingLeft: isActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
-                  paddingRight: isActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
+                  gap: isVisualActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
+                  paddingLeft: isVisualActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
+                  paddingRight: isVisualActive && !collapsed ? `${Math.max(6, Math.round(8 * scale))}px` : 0,
                   height: `${routeHeight}px`,
                   fontSize: fontPx(14, scale, 11)
                 }}
               >
-                {isActive && (
+                {isVisualActive && theme !== 'chainsaw-man' && (
                   <span
                     aria-hidden="true"
                     className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary"
                   />
                 )}
-                {isActive ? (
+                {isVisualActive ? (
                   <>
                     <AnimatePresence initial={false}>
                       {collapsed && (
@@ -616,6 +657,20 @@ export default function Sidebar({ tutorialNavOnly = false }) {
           </div>
         </div>
       </nav>
+
+      {theme === 'chainsaw-man' && activeRouteIndex >= 0 && !collapsed && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 z-[2] overflow-visible"
+          style={{
+            top: routeTops[activeRouteIndex] ?? headerHeight + navigationPadding + activeRouteIndex * (routeHeight + navigationGap),
+            width: `calc(100% - ${navigationPadding * 2}px + ${px(20, scale, 16)}px)`,
+            height: `${routeHeight}px`
+          }}
+        >
+          <ChainsawRouteIcon animate={!reduceMotion} />
+        </div>
+      )}
 
       <div
         inert={tutorialNavOnly}

@@ -46,6 +46,12 @@ export const THEMES = [
     name: 'Matrix',
     desc: 'Verde digital',
     swatch: { dark: ['#050d08', '#00ff66'], light: ['#eaf7ee', '#078c3c'] }
+  },
+  {
+    id: 'chainsaw-man',
+    name: 'Chainsaw Man',
+    desc: 'Sangre y carbón',
+    swatch: { dark: ['#111111', '#d93636'], light: ['#f8f3ec', '#c62832'] }
   }
 ];
 

@@ -68,6 +68,8 @@ export default function Splash({ trigger = 0, onDone = null, onExitStart = null 
         <CytlexLogoMark
           className="splash-brand-mark"
           reduceMotion={reduceMotion}
+          themeColor
+          highlightSweep
         />
         <span className="splash-brand-name font-brand font-semibold leading-none tracking-tight text-foreground">Cytlex</span>
       </motion.div>

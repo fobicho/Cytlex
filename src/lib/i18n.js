@@ -9,7 +9,12 @@ export function I18nProvider({ languageOverride, children }) {
 
 const messages = {
   en: {
-    'Apariencia': 'Appearance', 'Biblioteca': 'Library', 'Lector': 'Reader', 'Categorías': 'Categories', 'Perfil': 'Profile', '¿Deseas apoyar a Cytlex?': 'Would you like to support Cytlex?',
+    'Apariencia': 'Appearance', 'Biblioteca': 'Library', 'Lector': 'Reader', 'Categorías': 'Categories', 'Perfil': 'Profile', 'Novedades': 'Updates', '¿Deseas apoyar a Cytlex?': 'Would you like to support Cytlex?',
+    'Novedades de Cytlex': 'Cytlex updates', 'Cambios publicados en el repositorio oficial en GitHub.': 'Changes published in the official repository on GitHub.',
+    'Repositorio': 'Repository', 'Actualizado {date}': 'Updated {date}', 'Cargando novedades…': 'Loading updates…',
+    'No se pudieron cargar las novedades de GitHub.': 'Could not load updates from GitHub.',
+    'Ver cambio {sha} en GitHub': 'View change {sha} on GitHub', 'Cambio sin título': 'Untitled change',
+    'Todavía no hay cambios publicados.': 'There are no published changes yet.', 'por {author}': 'by {author}',
     'Extensiones': 'Extensions', 'Seguimiento': 'Tracking', 'Respaldo': 'Backup', 'Explorar': 'Explore',
     'Elige el servicio que quieres usar para este manga.': 'Choose the service you want to use for this manga.',
     'Comprobando servicios…': 'Checking connected services…',
@@ -19,7 +24,7 @@ const messages = {
     'Monocromático': 'Monochrome', 'Beige pastel': 'Pastel beige', 'Esmeralda': 'Emerald',
     'Violeta': 'Violet', 'Rosa': 'Pink', 'Océano': 'Ocean', 'Azul frío': 'Cool blue',
     'Blanco y negro': 'Black and white', 'Cálido': 'Warm', 'Verde': 'Green', 'Morado': 'Purple',
-    'Suave': 'Soft', 'Rosa suave': 'Soft pink', 'Azul': 'Blue', 'Frío': 'Cool', 'Cian': 'Cyan', 'Idioma': 'Language', 'Modo rendimiento': 'Performance mode',
+    'Suave': 'Soft', 'Rosa suave': 'Soft pink', 'Azul': 'Blue', 'Frío': 'Cool', 'Cian': 'Cyan', 'Sangre y carbón': 'Blood and charcoal', 'Idioma': 'Language', 'Modo rendimiento': 'Performance mode',
     'Detiene las animaciones continuas sin bloquear los cambios de la interfaz.': 'Stop continuous animations without blocking interface changes.',
     'Inicia sesión o crea una cuenta para sincronizar tus datos entre dispositivos.': 'Sign in or create an account to sync your data across devices.',
     'Usar el idioma del dispositivo': 'Use device language',
