@@ -18,20 +18,20 @@ const items = [
 const ICON_EASE = [0.23, 1, 0.32, 1];
 const underlineTeeth = [
   { x: 3, top: 2.8, bottom: 1.7, topLean: -0.8, bottomLean: 0.5 },
-  { x: 12, top: 1.5, bottom: 3.2, topLean: 0.6, bottomLean: -0.8 },
-  { x: 21, top: 3.8, bottom: 2.1, topLean: -0.4, bottomLean: -0.7 },
-  { x: 30, top: 2.1, bottom: 3.6, topLean: 0.9, bottomLean: 0.3 },
-  { x: 39, top: 3.2, bottom: 1.5, topLean: 0.3, bottomLean: -0.6 },
-  { x: 48, top: 1.4, bottom: 2.8, topLean: -0.7, bottomLean: 0.8 },
-  { x: 57, top: 2.6, bottom: 1.9, topLean: 0.5, bottomLean: -0.3 },
-  { x: 66, top: 1.8, bottom: 3.3, topLean: -0.6, bottomLean: 0.7 },
-  { x: 73, top: 3.1, bottom: 2.2, topLean: 0.5, bottomLean: -0.4 }
+  { x: 11, top: 1.5, bottom: 3.2, topLean: 0.6, bottomLean: -0.8 },
+  { x: 19, top: 3.8, bottom: 2.1, topLean: -0.4, bottomLean: -0.7 },
+  { x: 28, top: 2.1, bottom: 3.6, topLean: 0.9, bottomLean: 0.3 },
+  { x: 36, top: 3.2, bottom: 1.5, topLean: 0.3, bottomLean: -0.6 },
+  { x: 44, top: 1.4, bottom: 2.8, topLean: -0.7, bottomLean: 0.8 },
+  { x: 52, top: 2.6, bottom: 1.9, topLean: 0.5, bottomLean: -0.3 },
+  { x: 61, top: 1.8, bottom: 3.3, topLean: -0.6, bottomLean: 0.7 },
+  { x: 67, top: 3.1, bottom: 2.2, topLean: 0.5, bottomLean: -0.4 }
 ];
 
 function ChainsawUnderline() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 76 10" className="h-full w-full overflow-visible" fill="none" stroke="hsl(var(--primary))" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M0 5H76" strokeWidth="1.7" />
+    <svg aria-hidden="true" viewBox="0 0 70 10" className="h-full w-full overflow-visible" fill="none" stroke="hsl(var(--primary))" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M0 5H70" strokeWidth="1.7" />
       {underlineTeeth.map(({ x, top, bottom, topLean, bottomLean }) => (
         <g key={x}>
           <path d={`M${x - 2} 5L${x + topLean} ${5 - top}L${x + 2} 5Z`} fill="hsl(var(--primary))" stroke="none" />

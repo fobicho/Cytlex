@@ -2008,14 +2008,14 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
             {t('Repositorio de extensiones')}
           </div>
         </div>
-        <div className="flex items-center" style={{ gap: px(8, scale, 6) }}>
+        <div className="flex flex-wrap items-center" style={{ gap: px(8, scale, 6) }}>
           <Input
             value={repoInput}
             onChange={(e) => setRepoInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') addRepo(); }}
             placeholder="https://…/index.json"
             spellCheck={false}
-            className="bg-muted/50 border-none font-mono"
+            className="min-w-0 flex-1 basis-40 bg-muted/50 border-none font-mono"
             aria-label={t('Repositorio de extensiones')}
             style={{
               height: px(34, scale, 28),
@@ -2034,11 +2034,31 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           >
             <Plus style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={s.extIndexUrl === DEFAULT_EXTENSION_REPOSITORY}
+            aria-pressed={s.extIndexUrl === DEFAULT_EXTENSION_REPOSITORY}
+            onClick={() => {
+              set({ extIndexUrl: DEFAULT_EXTENSION_REPOSITORY });
+              setRepoInput('');
+              setConfirmRemoveRepo(false);
+            }}
+            className="shrink-0"
+            style={{ height: px(34, scale, 28), fontSize: fontPx(12, scale, 10), paddingLeft: px(10, scale, 8), paddingRight: px(10, scale, 8) }}
+          >
+            {s.extIndexUrl === DEFAULT_EXTENSION_REPOSITORY
+              ? t('Repositorio agregado')
+              : s.extIndexUrl
+                ? t('Usar repositorio oficial')
+                : <><Plus aria-hidden="true" style={{ width: px(14, scale, 12), height: px(14, scale, 12), marginRight: px(6, scale, 4) }} />{t('Repositorio oficial')}</>}
+          </Button>
         </div>
         {s.extIndexUrl && (
           <div
             className="flex items-center"
-            style={{ gap: px(6, scale, 4), marginTop: px(10, scale, 7), paddingTop: px(10, scale, 7) }}
+            style={{ gap: px(6, scale, 4), marginTop: px(2, scale, 2), paddingTop: px(10, scale, 7) }}
           >
             <span
               className="flex-1 min-w-0 truncate font-mono text-foreground"

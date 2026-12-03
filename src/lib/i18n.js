@@ -211,7 +211,7 @@ const messages = {
     'Diálogo': 'Dialog', 'Limpiar búsqueda': 'Clear search', 'Cerrar búsqueda': 'Close search', 'Buscar actualizaciones': 'Check for updates',
     'Conecta tu cuenta primero!': 'Connect your account first!', 'Buscar un manga...': 'Search for manga...',
     'Idioma del sistema': 'System language', 'English': 'English', 'Bienvenido a': 'Welcome to',
-    'Repositorio oficial de': 'Official repository for', 'Agregando…': 'Adding…', 'Repositorio agregado': 'Repository added',
+    'Repositorio oficial': 'Official repository', 'Repositorio oficial de': 'Official repository for', 'Agregando…': 'Adding…', 'Repositorio agregado': 'Repository added',
     'Usar repositorio oficial': 'Use official repository',
     'Cambia los colores que se ven en la aplicación': 'Choose the app color scheme.',
     'Reduce tamaño de portadas': 'Decrease cover size', 'Aumentar tamaño de portadas': 'Increase cover size',

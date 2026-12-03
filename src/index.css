@@ -1284,7 +1284,7 @@ img.manga-cover-corners {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 76px;
+  width: 56px;
   height: 8px;
   transform: translate(-50%, -50%);
 }
@@ -1807,19 +1807,46 @@ img.manga-cover-corners {
 }
 
 :root[data-theme='matrix'] .sidebar-active-route-name-selected.sidebar-route-glitch-upper::after {
-  animation: cx-matrix-route-glitch-upper 180ms steps(1, end) both;
+  animation: cx-matrix-route-glitch-upper 220ms steps(1, end) both;
 }
 
 :root[data-theme='matrix'] .sidebar-active-route-name-selected.sidebar-route-glitch-lower::after {
-  animation: cx-matrix-route-glitch-lower 180ms steps(1, end) both;
+  animation: cx-matrix-route-glitch-lower 220ms steps(1, end) both;
 }
 
 :root[data-theme='matrix'] .sidebar-active-route-name-selected.sidebar-route-glitch-center::after {
-  animation: cx-matrix-route-glitch-center 180ms steps(1, end) both;
+  animation: cx-matrix-route-glitch-center 220ms steps(1, end) both;
 }
 
 .sidebar-active-route-name-static::after {
   animation: none !important;
+}
+
+:root[data-theme='matrix'] .sidebar-route-character-glitch {
+  position: relative;
+  display: inline-block;
+}
+
+:root[data-theme='matrix'] .sidebar-route-character-glitch__source {
+  visibility: hidden;
+}
+
+:root[data-theme='matrix'] .sidebar-route-character-glitch__replacement {
+  position: absolute;
+  inset: 0;
+  display: inline-block;
+  color: hsl(var(--foreground));
+  text-align: center;
+  text-shadow: -1px 0 hsl(var(--primary)), 1px 0 hsl(var(--foreground) / 70%);
+  animation: cx-matrix-character-glitch 500ms steps(1, end) both;
+}
+
+@keyframes cx-matrix-character-glitch {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-2px) skewX(-12deg); }
+  38% { transform: translateX(2px) skewX(8deg); }
+  61% { transform: translate(-1px, -1px) skewX(-5deg); }
+  82% { transform: translateX(1px); }
 }
 
 @keyframes cx-matrix-code-fall {

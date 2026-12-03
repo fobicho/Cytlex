@@ -32,15 +32,19 @@ const SIDEBAR_TRANSITION = { type: 'spring', duration: 0.38, bounce: 0 };
 const SIDEBAR_SCALE_MIN = 0.72;
 function ActiveRouteLabel({ label, active, centered = false, showGlyphs = false, glyphs, binaryGlyphs, glyphAnimationDelay, glyphViewportHeight }) {
   const [glitchBurst, setGlitchBurst] = useState('');
+  const [characterGlitch, setCharacterGlitch] = useState(null);
   const performanceMode = usePerformanceMode();
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = performanceMode || systemReducedMotion;
+  const matrixTheme = document.documentElement.dataset.theme === 'matrix';
 
   useEffect(() => {
     if (!active || reduceMotion) {
       setGlitchBurst('');
+      setCharacterGlitch(null);
       return undefined;
     }
+    setCharacterGlitch(null);
 
     let burstTimer;
     let resetTimer;
@@ -50,7 +54,9 @@ function ActiveRouteLabel({ label, active, centered = false, showGlyphs = false,
 
     const nextBurst = () => {
       if (burstQueue.length === 0) {
-        burstQueue = ['upper', 'lower', 'center'];
+        burstQueue = matrixTheme
+          ? ['upper', 'lower', 'center', 'character']
+          : ['upper', 'lower', 'center'];
         for (let index = burstQueue.length - 1; index > 0; index -= 1) {
           const swapIndex = Math.floor(Math.random() * (index + 1));
           [burstQueue[index], burstQueue[swapIndex]] = [burstQueue[swapIndex], burstQueue[index]];
@@ -66,12 +72,33 @@ function ActiveRouteLabel({ label, active, centered = false, showGlyphs = false,
     const scheduleBurst = () => {
       burstTimer = window.setTimeout(() => {
         if (stopped) return;
-        setGlitchBurst(nextBurst());
+        const burst = nextBurst();
+        if (burst === 'character') {
+          const characters = Array.from(label);
+          const candidates = characters
+            .map((character, index) => ({ character, index }))
+            .filter(({ character }) => /\p{L}/u.test(character));
+          const target = candidates[Math.floor(Math.random() * candidates.length)];
+          const replacements = ['0', '1', '7', '#', '%', '@', '&'];
+          setGlitchBurst('');
+          setCharacterGlitch(target && {
+            index: target.index,
+            replacement: replacements[Math.floor(Math.random() * replacements.length)]
+          });
+          resetTimer = window.setTimeout(() => {
+            setCharacterGlitch(null);
+            scheduleBurst();
+          }, 500);
+          return;
+        }
+
+        setCharacterGlitch(null);
+        setGlitchBurst(burst);
         resetTimer = window.setTimeout(() => {
           setGlitchBurst('');
           scheduleBurst();
-        }, 180);
-      }, 700 + Math.random() * 2700);
+        }, 220);
+      }, 350 + Math.random() * 1200);
     };
 
     scheduleBurst();
@@ -80,7 +107,7 @@ function ActiveRouteLabel({ label, active, centered = false, showGlyphs = false,
       window.clearTimeout(burstTimer);
       window.clearTimeout(resetTimer);
     };
-  }, [active, reduceMotion]);
+  }, [active, label, matrixTheme, reduceMotion]);
 
   useEffect(() => {
     if (!document.getElementById('cytlex-sidebar-noto-jp')) {
@@ -91,6 +118,9 @@ function ActiveRouteLabel({ label, active, centered = false, showGlyphs = false,
       document.head.appendChild(font);
     }
   }, []);
+
+  const characters = characterGlitch && active ? Array.from(label) : null;
+  const glitchIndex = characterGlitch?.index;
 
   return (
     <span className={cn('sidebar-active-route-label', centered && 'justify-center')}>
@@ -138,7 +168,16 @@ function ActiveRouteLabel({ label, active, centered = false, showGlyphs = false,
         )}
         data-label={label}
       >
-        {label}
+        {characters && Number.isInteger(glitchIndex) ? (
+          <>
+            {characters.slice(0, glitchIndex).join('')}
+            <span className="sidebar-route-character-glitch">
+              <span className="sidebar-route-character-glitch__source">{characters[glitchIndex]}</span>
+              <span aria-hidden="true" className="sidebar-route-character-glitch__replacement">{characterGlitch.replacement}</span>
+            </span>
+            {characters.slice(glitchIndex + 1).join('')}
+          </>
+        ) : label}
       </motion.span>
     </span>
   );
