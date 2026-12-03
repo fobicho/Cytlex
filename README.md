@@ -1,166 +1,85 @@
-<div align="center">
-
-<img src="./public/logo.svg" alt="Cytlex" width="120" />
-
 # Cytlex
 
-**Lector de manga de escritorio para Windows.**
+Aplicación web de lectura de manga construida con React y Vite. El proyecto incluye extensiones de fuentes, un proxy de solicitudes externas y sincronización opcional de datos con Supabase.
 
-Comodidad garantizada, inspirado en el gigante Tachiyomi como un port directo para Windows. Próximamente para celulares Android/iOS.
+## Stack
 
-`Electron 44` · `React 19` · `Vite 8` · `Tailwind CSS` · `v0.1.0` · `MIT`
+- React 19 y React Router 7
+- Vite 8, Tailwind CSS 3 y Framer Motion
+- Cloudflare Pages Functions para `/api/proxy`
+- Supabase para cuentas, sincronización remota y presencia, si se configura
+- IndexedDB y `localStorage` para persistencia local
 
-</div>
+## Desarrollo local
 
----
+Requisitos: Node.js y npm.
 
-## Características
-
-### Biblioteca
-- Favoritos organizados por categorías.
-- Vista en cuadrícula o lista compacta, con tamaño de portada ajustable.
-- Actualizaciones manuales para refrescar los nuevos capítulos de una obra.
-
-### Explorar
-- Búsqueda simultánea en todas las extensiones instaladas.
-- Resultados agrupados por fuente en carruseles horizontales.
-- Listado completo de extensiones extraídas directamente del repo configurado.
-
-### Lector
-- Modo de lectura vertical o paginado.
-- Barra flotante auto ocultable con: volver, selector de capítulo, selector de
-página, cambio de modo y pantalla completa.
-- Navegación mediante botones en pantalla y teclado.
-- Descarga de paneles con clic derecho.
-
-### Detalle de una obra
-- Portada, autor, títulos alternativos, sinopsis expandible con máscara de degradado.
-- Badges de estado, tipo y géneros.
-- Añadir a biblioteca eligiendo categorías en un desplegable en línea.
-- Lista de capítulos con estado leído/no leído, marcar leído/no leído, marcar todos los
-  anteriores y orden ascendente/descendente.
-- Panel AniList superpuesto para vincular la obra y editar su entrada.
-
-### Seguimiento con AniList
-- Sincronización de progreso automática.
-- Página Tracking con la lista de AniList agrupada por estado, con progreso, puntuación
-y enlace a la obra local.
-- Formulario de entrada y navegador de personajes.
-
-### Notificaciones
-- Aviso de capítulos nuevos en la biblioteca, con intervalos configurables.
-- Aviso de actualizaciones de extensiones.
-- Notificaciones en segundo plano en Windows. Al hacer clic en la notificación, la
-  app. se abre directamente en la obra.
-- Anti-spam integrado.
-
-### Interfaz
-- Ventana sin bordes con barra de título personalizada y controles nativos.
-- Escalado automático, la pantalla se adapta proporcionalmente al tamaño de la ventana.
-- 6 temas distintos para personalizar la experiencia.
-- Recordatorio de estado de ventana, con tamaño y posición persistente.
-
----
-
-## Fuentes y extensiones
-
-Listado de extensiones, configurable directamente en la pestaña de Ajustes:
-
-```
-https://fobicho.github.io/Cytlex/index.json
+```bash
+npm install
+npm run dev
 ```
 
-El índice es un array JSON de manifiestos que se publica por GitHub Pages.
-Actualmente posee las siguientes fuentes:
+Vite usa `http://localhost:5174` y falla si el puerto está ocupado. Para aceptar conexiones desde la red local, usa `npm run dev:web`.
 
-| id | Nombre | Tipo |
-|----|--------|------|
-| `leercapitulo` | LeerCapitulo | module |
-| `mangalect` | MangaLect | module |
-| `onfmangas` | ONF Mangas | module |
-| `olympusscanlation` | Olympus Scanlation | module |
-| `zonatmo` | ZonaTMO | module |
-| `mangaoni` | MangaOni | module |
-
-MangaLect, ONF y Olympus se reescribieron a partir del catálogo de
-[Keiyoushi](https://github.com/keiyoushi/extensions), en Cytlex funcionan
-como módulos JS propios. Muchas gracias.
-
----
-
-## Dónde se guardan los datos
-
-### `localStorage` (renderer)
-
-| Clave | Contenido |
-|-------|-----------|
-| `cytlex:settings:v1` | Ajustes. |
-| `cytlex:favs` | Biblioteca de favoritos. |
-| `cytlex:cats:v1` | Categorías de la biblioteca. |
-| `cytlex:extensions:v1` | Extensiones instaladas: manifiesto + código. |
-| `cytlex:progress:v1` | Progreso de lectura por capítulo. |
-| `cytlex:tracking:v1` | Vínculos manga ↔ AniList. |
-| `cytlex:chapterIndex:v1` | Índice de capítulos cacheado por obra. |
-| `cytlex:ext-notified:v1` | Actualizaciones de extensiones ya avisadas. |
-| `cytlex:chapterOrder:v2` | Orden de capítulos por obra. |
-| `cytlex:anilistSeeded` | Marcas de progreso inicializadas desde AniList. |
-
----
-
-## Arquitectura técnica
-
-```
-┌──────────────────────────────┐
-│   Proceso principal Electron │
-│  main.js ── ventana + IPC    │
-│  preload.cjs ── puente       │
-│  auth.cjs ── OAuth AniList   │
-└───────────────┬──────────────┘
-                │  window.cytlex  (contextBridge)
-┌───────────────▼──────────────┐
-│   Renderer React (Vite)      │
-│  HashRouter · 7 vistas       │
-│  lib/ (20 módulos)           │
-│  localStorage (datos)        │
-└──────────────────────────────┘
+```bash
+npm run build
+npm run preview
 ```
 
-### API del puente (`window.cytlex`)
+La compilación web se genera en `dist/`. `npm run preview` sirve esa compilación localmente e incluye el manejador de proxy de desarrollo.
 
-Expuesta con `contextIsolation: true` y `nodeIntegration: false`:
+### Variables de entorno
 
-| Grupo | Métodos |
-|-------|---------|
-| HTTP | `httpGet(url)`, `httpHead(url)`, `httpPost(payload)` |
-| Imágenes | `fetchImage(url)`, `downloadImage({ url, suggested })` |
-| Notificaciones | `notify(payload)`, `notifySupported()`, `setBackgroundCheck(on, hours)`, `confirmTask()`, `onNotifyClick(cb)` |
-| AniList | `authLogin()`, `authLogout()`, `authStatus()`, `authGql(payload)` |
-| Ventana | `toggleFullscreen()`, `isFullscreen()`, `minimize()`, `toggleMaximize()`, `isMaximized()`, `close()`, `onMaximizedChange(cb)` |
-| Fondo | `isBackground()`, `exitBackground()` |
+La sincronización de cuentas requiere `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. Copia `.env.example` a `.env` y completa esos valores para habilitar Supabase. Sin ellos, la app mantiene los datos en el navegador y desactiva la sincronización remota.
 
----
+En Windows, `CYTLEX_DEV_MANGADEX_DNS=1` permite que el proxy local resuelva dominios de MangaDex con el resolver alternativo `1.1.1.1`. Solo afecta el proceso de Vite. Reinicia el servidor después de cambiar la variable.
 
-## Seguridad
+## Arquitectura
 
-- El renderer corre con `contextIsolation: true` y `nodeIntegration: false`; todo pasa por el
-  puente `contextBridge`.
-- La sesión de AniList se almacena **cifrada** con `safeStorage` de Electron cuando está disponible.
-- La ventana de login OAuth usa su propio `webPreferences` aislado.
+| Ruta | Responsabilidad |
+| --- | --- |
+| `src/main.jsx` | Inicializa React, el router, tema, splash y tutorial. Usa `BrowserRouter` en web y `HashRouter` con protocolo `file:`. |
+| `src/App.jsx` | Navegación y composición de vistas. |
+| `src/pages/` | Biblioteca, exploración, ficha de manga, lector, cuenta, seguimiento y ajustes. |
+| `src/components/` | Navegación, paneles, tarjetas y componentes compartidos. |
+| `src/lib/` | API, extensiones, HTTP, caché, biblioteca, progreso, respaldos, autenticación y sincronización. |
+| `functions/api/proxy.js` | Proxy HTTP de Cloudflare Pages, compartido con Vite durante desarrollo y preview. |
+| `docs/index.json`, `docs/ext/` | Índice y módulos publicados del repositorio oficial de extensiones. |
 
-> **Las extensiones son código que se descarga y ejecuta dentro de la aplicación.**
-> Instala solo desde índices en los que confíes.
+En la web, las rutas principales son `/biblioteca`, `/explorar`, `/resultados`, `/manga`, `/leer`, `/ajustes` y `/seguimiento`. El router de archivos de Electron conserva rutas hash para el protocolo `file:`.
 
----
+## Solicitudes HTTP y proxy
 
-## Aviso legal
+Las extensiones se ejecutan en iframes con sandbox y origen opaco. Sus solicitudes HTTP pasan por `src/lib/browserHttp.js` y `/api/proxy`; el proxy valida los hosts de destino y las redirecciones antes de enviar la solicitud.
 
-Cytlex no aloja ni distribuye ningún contenido de manga. Es un cliente que apunta a sitios
-de terceros. Todo el contenido pertenece a sus autores y a los sitios que lo publican, y cada
-fuente se usa bajo responsabilidad del usuario. Las extensiones son únicamente código de
-interoperabilidad.
+Límites principales del proxy:
 
----
+- Cuerpo de una solicitud POST: 1 MB.
+- Solicitud individual a una fuente: 12 segundos.
+- Respuesta normal: hasta 64 MiB.
+- Lotes de texto: hasta 50 solicitudes, 8 MiB por respuesta, 64 MiB en total y seis conexiones simultáneas.
+- Lotes de imágenes: hasta 50 imágenes, 8 MiB por imagen, 128 MiB en total y seis conexiones simultáneas. El lector solicita hasta 40 imágenes por lote.
+
+El manejador local de Vite aplica estos límites sin invocar la Cloudflare Function desplegada. Las consultas directas a servicios externos, como GitHub o AniList, siguen usando la red de esos servicios.
+
+## Extensiones
+
+El índice oficial se publica en [GitHub Pages](https://fobicho.github.io/Cytlex/index.json) desde [`docs/index.json`](./docs/index.json). Los módulos de fuente viven en `docs/ext/`. Cytlex descarga e instala las extensiones desde la interfaz; no las activa automáticamente al añadir un repositorio.
+
+Al publicar cambios en una extensión, actualiza su versión en el índice. Las instalaciones existentes deben actualizar la extensión desde Cytlex para recibir el nuevo módulo.
+
+## Persistencia
+
+| Almacenamiento | Datos |
+| --- | --- |
+| `localStorage` | Ajustes (`cytlex:settings:v1`), biblioteca (`cytlex:favs`), categorías (`cytlex:cats:v1`), extensiones, progreso, índice y orden de capítulos, seguimiento y estado de sincronización. |
+| `sessionStorage` | Sesión web de AniList. |
+| IndexedDB `cytlex-offline-chapters` | Capítulos e imágenes descargados expresamente para lectura sin conexión. |
+| IndexedDB `cytlex-library-covers` | Miniaturas persistentes de la biblioteca. |
+| IndexedDB `cytlex-source-cache` | Respuestas cacheadas de fuentes. |
+
+Los datos locales pertenecen al origen del navegador. La cuenta de Cytlex puede sincronizar biblioteca, progreso y ajustes cuando Supabase está configurado y el usuario inicia sesión. Las descargas de capítulos permanecen locales y no se incluyen en la sincronización remota.
 
 ## Licencia
 
-[MIT](./package.json) © fobicho
+MIT. La declaración está en [`package.json`](./package.json).
