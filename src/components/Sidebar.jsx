@@ -634,11 +634,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
           <div inert={tutorialNavOnly} className="shrink-0" style={{ padding: '0px' }}>
           <button
             type="button"
-            onClick={() => {
-              const url = 'https://ko-fi.com/fobicho';
-              if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
-              else window.open(url, '_blank', 'noopener');
-            }}
+            onClick={() => navigate('/ajustes?section=apoyo')}
             title={supportLabel}
             aria-label={supportLabel}
             className={cn(

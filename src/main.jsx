@@ -36,6 +36,11 @@ if (Router === BrowserRouter) {
 }
 
 consumeBrowserOAuthCallback();
+try {
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith('cytlex:spotify:')) sessionStorage.removeItem(key);
+  }
+} catch {}
 const comickOAuthCallback = consumeComickOAuthCallback();
 migrateLegacyStorage();
 

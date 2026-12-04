@@ -2523,6 +2523,36 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           </Button>
         </div>
       </Card>
+      <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
+        <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
+          <div
+            className="extension-logo-tile grid shrink-0 place-items-center overflow-hidden bg-secondary"
+            style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
+          >
+            <svg viewBox="0 0 30 20" aria-hidden="true" style={{ width: px(28, scale, 23), height: px(19, scale, 15) }}>
+              <rect width="30" height="20" rx="1" fill="#fff" />
+              <path d="M0 10h30v10H0z" fill="#d52b1e" />
+              <path d="M0 0h10v10H0z" fill="#0039a6" />
+              <path d="m5 1.5 1.03 3.17h3.34L6.67 6.63l1.03 3.17L5 7.84l-2.7 1.96 1.03-3.17-2.7-1.96h3.34z" fill="#fff" />
+            </svg>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold" style={{ fontSize: fontPx(15, scale, 13) }}>{t('Pago local')}</div>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              const url = 'https://discord.gg/HU8fdmjgmE';
+              if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
+              else window.open(url, '_blank', 'noopener');
+            }}
+            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
+          >
+            {t('Coordinar por Discord')}
+          </Button>
+        </div>
+      </Card>
       </div>
     );
   }

@@ -151,13 +151,12 @@ export async function consumeComickOAuthCallback() {
   try {
     attempt = JSON.parse(storage.getItem(ATTEMPT_KEY) || 'null');
   } catch {}
+  if (!attempt || params.getAll('state').length !== 1 || params.get('state') !== attempt.state) return false;
   storage.removeItem(ATTEMPT_KEY);
 
   const returnPath = safeReturnPath(attempt?.returnPath);
   try {
-    if (!attempt || Date.now() - Number(attempt.createdAt) > 10 * 60_000
-      || params.getAll('state').length !== 1
-      || params.get('state') !== attempt.state) {
+    if (Date.now() - Number(attempt.createdAt) > 10 * 60_000) {
       throw new Error('La autorización de Comick no es válida o ha caducado. Inténtalo de nuevo.');
     }
     if (params.has('error')) {
