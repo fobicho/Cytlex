@@ -52,6 +52,8 @@ export function ToastProvider({ children }) {
     <ToastCtx.Provider value={api}>
       {children}
       <div
+        role="status"
+        aria-live="polite"
         className="pointer-events-none fixed z-[100] flex flex-col"
         style={{ top: `calc(${px(48, scale, 40)} + env(safe-area-inset-top, 0px))`, right: `calc(${px(16, scale, 12)} + env(safe-area-inset-right, 0px))`, gap: px(8, scale, 6), width: px(340, scale, 272), maxWidth: `calc(100vw - ${px(32, scale, 24)} - env(safe-area-inset-right, 0px))` }}
       >

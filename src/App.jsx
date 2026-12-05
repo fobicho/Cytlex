@@ -17,7 +17,7 @@ import { lastSearch, resultsScroll, catalogScroll, sourceCatalogState, rememberE
 import { useToast } from './components/Toast.jsx';
 import { appWindow } from './lib/appWindow.js';
 import { px, fontPx, useScale } from './lib/useScale.js';
-import { Search } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
 import { Input } from './components/ui/input.jsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePerformanceMode } from './lib/usePerformanceMode.js';
@@ -140,6 +140,93 @@ export default function App({ tutorialMode = false }) {
     const stopCloudSync = cloudSync.start();
     return stopCloudSync;
   }, []);
+  useEffect(() => {
+    if (tutorialMode || window.cytlex || !('serviceWorker' in navigator)) return undefined;
+    let registration;
+    let notificationId = null;
+    let reloadAfterUpdate = false;
+    let updateTimer;
+    let disposed = false;
+    const dismissedKey = 'cytlex:update-notice-dismissed:v1';
+    const isDismissed = () => {
+      try { return sessionStorage.getItem(dismissedKey) === '1'; } catch { return false; }
+    };
+    const clearDismissed = () => {
+      try { sessionStorage.removeItem(dismissedKey); } catch {}
+    };
+    const showNotification = () => {
+      if (disposed || notificationId !== null || isDismissed()) return;
+      notificationId = toast({
+        title: 'Actualización disponible',
+        description: 'Hay una nueva versión de Cytlex. Actualiza ahora o cierra este aviso para seguir usando la página.',
+        variant: 'info',
+        icon: RefreshCw,
+        duration: null,
+        action: {
+          label: 'Actualizar ahora',
+          onClick: () => {
+            clearDismissed();
+            reloadAfterUpdate = true;
+            registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+          }
+        },
+        onDismiss: () => {
+          try { sessionStorage.setItem(dismissedKey, '1'); } catch {}
+          notificationId = null;
+        }
+      });
+    };
+    const watchInstallingWorker = () => {
+      const worker = registration?.installing;
+      if (!worker) return;
+      const onStateChange = () => {
+        if (worker.state !== 'installed') return;
+        worker.removeEventListener('statechange', onStateChange);
+        if (!navigator.serviceWorker.controller) return;
+        clearDismissed();
+        showNotification();
+      };
+      worker.addEventListener('statechange', onStateChange);
+      onStateChange();
+    };
+    const onUpdateFound = () => {
+      clearDismissed();
+      watchInstallingWorker();
+    };
+    const checkForUpdate = () => {
+      if (!registration || document.visibilityState === 'hidden') return;
+      registration.update().catch(() => {});
+    };
+    const onControllerChange = () => {
+      if (!reloadAfterUpdate) return;
+      reloadAfterUpdate = false;
+      clearDismissed();
+      window.location.reload();
+    };
+
+    navigator.serviceWorker.ready.then((readyRegistration) => {
+      if (disposed) return;
+      registration = readyRegistration;
+      registration.addEventListener('updatefound', onUpdateFound);
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+      if (registration.waiting && navigator.serviceWorker.controller) showNotification();
+      if (registration.installing) watchInstallingWorker();
+      checkForUpdate();
+      updateTimer = window.setInterval(checkForUpdate, 10 * 60 * 1000);
+      window.addEventListener('focus', checkForUpdate);
+      document.addEventListener('visibilitychange', checkForUpdate);
+    }).catch(() => {});
+
+    return () => {
+      disposed = true;
+      window.clearInterval(updateTimer);
+      window.removeEventListener('focus', checkForUpdate);
+      document.removeEventListener('visibilitychange', checkForUpdate);
+      registration?.removeEventListener('updatefound', onUpdateFound);
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      if (notificationId !== null) dismiss(notificationId);
+    };
+  }, [dismiss, toast, tutorialMode]);
   useEffect(() => {
     const warn = () => {
       if (progressWarning.current) return;
