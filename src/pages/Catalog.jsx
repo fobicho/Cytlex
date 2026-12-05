@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Search, Loader2, ChevronRight, ChevronLeft } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
@@ -14,6 +14,7 @@ import { clearSearchCoverCache, createSearchCoverBatch, preloadSearchCover } fro
 import MangaCard from '../components/MangaCard.jsx';
 import ExtensionsPanel from '../components/ExtensionsPanel.jsx';
 import SourcesCatalog from '../components/SourcesCatalog.jsx';
+import AniListRecommendations from '../components/AniListRecommendations.jsx';
 import { SourceBadge } from '../components/SourceBadge.jsx';
 import { Button, buttonVariants } from '../components/ui/button.jsx';
 import { Dialog } from '../components/ui/dialog.jsx';
@@ -30,7 +31,8 @@ import { attachHorizontalScrollFade } from '../lib/horizontalScrollFade.js';
 const TABS = [
   { id: 'mangas', label: 'Mangas' },
   { id: 'extensiones', label: 'Extensiones' },
-  { id: 'fuentes', label: 'Catálogos' }
+  { id: 'fuentes', label: 'Catálogos' },
+  { id: 'recomendaciones', label: 'Descubrir' }
 ];
 
 const catalogScroller = () => Array.from(document.querySelectorAll('.catalog-page-scroll')).find((element) => element.offsetParent !== null) || document.querySelector('main');
@@ -289,6 +291,20 @@ function SourceSection({ r, coverSize, scale = 1, animate = false, active = true
 }
 
 let sessionTab = 'mangas';
+const recommendationFilterKeys = ['genre', 'status', 'sort', 'direction'];
+const recommendationFilterStorageKey = 'cytlex:explore:discover-filters:v1';
+let recommendationFilterSearch = '';
+const saveRecommendationFilters = (search) => {
+  recommendationFilterSearch = search;
+  try { window.sessionStorage.setItem(recommendationFilterStorageKey, search); } catch {}
+};
+const loadRecommendationFilters = () => {
+  try { recommendationFilterSearch = window.sessionStorage.getItem(recommendationFilterStorageKey) || recommendationFilterSearch; } catch {}
+  return recommendationFilterSearch;
+};
+const serializeRecommendationFilters = (params) => new URLSearchParams(
+  [...params].filter(([key]) => recommendationFilterKeys.includes(key))
+).toString();
 let animateSearch = false;
 let activeSearchRun = 0;
 let activeMigrationSearchRun = 0;
@@ -298,7 +314,9 @@ let activeSearchKey = '';
 const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = false, active = true, migrationInline = null }) {
   const { language, t: tr } = useI18n();
   const loc = locationOverride;
+  const routeLocation = useLocation();
   const navigate = useNavigate();
+  const activeSearch = routeLocation.pathname === '/explorar' ? routeLocation.search : loc.search;
   const searchParams = new URLSearchParams(loc.search);
   const excludedSourceId = searchParams.get('excludeSource') || '';
   const migrationFromUrl = searchParams.get('migrationFrom') || '';
@@ -312,7 +330,8 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
     : '';
   const [tab, setTab] = useState(() => {
     const t = new URLSearchParams(loc.search).get('tab');
-    return t === 'mangas' || t === 'extensiones' || t === 'fuentes' ? t : sessionTab;
+    if (migrationMode) return 'mangas';
+    return t === 'mangas' || t === 'recomendaciones' || t === 'extensiones' || t === 'fuentes' ? t : sessionTab;
   });
   const tabsRef = useRef(null);
   const toolbarRef = useRef(null);
@@ -335,6 +354,8 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
   const scale = useScale();
   const prefersReducedMotion = usePerformanceMode();
   const isBrowserApp = typeof window !== 'undefined' && (!window.cytlex || !!migrationInline);
+  const isRecommendationSearch = searchParams.get('tab') === 'recomendaciones';
+  const recommendationSearchActive = tab === 'recomendaciones' && !!searchParams.get('q');
 
   useLayoutEffect(() => {
     const area = scrollAreaRef.current;
@@ -358,19 +379,6 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
     rememberExploreTab(tab);
     rememberExploreLocation(loc);
   }, [migrationMode, tab, loc.pathname, loc.search]);
-  useEffect(() => {
-    // Catalog stays mounted behind the manga detail page. Keep its blob URLs
-    // alive while those cards are hidden so returning to Explore preserves covers.
-    if (tab === 'mangas') return;
-    coverBatchRef.current?.cancel();
-    clearSearchCoverCache();
-    if (!lastSearch.results) return;
-    lastSearch.results = lastSearch.results.map((result) => ({
-      ...result,
-      items: result.items.map(({ coverCached, ...item }) => item)
-    }));
-    setResults(lastSearch.results);
-  }, [active, tab]);
   useEffect(() => () => {
     if (tab === 'fuentes') sourceCatalogState.requestRestore();
   }, [tab]);
@@ -430,8 +438,12 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
       setResults(migrationSearchSnapshot.results);
       return;
     }
-    lastSearch.results = fn(lastSearch.results);
-    setResults(lastSearch.results);
+    if (!isRecommendationSearch) {
+      lastSearch.results = fn(lastSearch.results);
+      setResults(lastSearch.results);
+    } else {
+      setResults((current) => fn(current));
+    }
   };
 
   const runSearch = (query = q) => {
@@ -443,8 +455,8 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
       : enabledSources(adultExtensionsEnabled).filter(({ manifest }) => manifest.id !== excludedSourceId);
     if (!list.length && !excludedSourceId) return;
     const searchKey = JSON.stringify([searchQuery, adultExtensionsEnabled, list.map(({ manifest }) => manifest.id).sort()]);
-    if (!migrationMode && activeSearchKey === searchKey && lastSearch.results?.some((result) => result.status === 'loading')) return;
-    if (!migrationMode) activeSearchKey = searchKey;
+    if (!migrationMode && !isRecommendationSearch && activeSearchKey === searchKey && lastSearch.results?.some((result) => result.status === 'loading')) return;
+    if (!migrationMode && !isRecommendationSearch) activeSearchKey = searchKey;
     if (!migrationMode) scrollMemory.catalog = 0;
     const main = catalogScroller();
     if (main) main.scrollTop = 0;
@@ -456,9 +468,11 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
       catalogScroll.clear();
       clearSearchCoverCache();
       animateSearch = true;
-      lastSearch.q = searchQuery;
-      lastSearch.genre = '';
-      lastSearch.adultExtensionsEnabled = adultExtensionsEnabled;
+      if (!isRecommendationSearch) {
+        lastSearch.q = searchQuery;
+        lastSearch.genre = '';
+        lastSearch.adultExtensionsEnabled = adultExtensionsEnabled;
+      }
     }
     const coverBatch = createSearchCoverBatch();
     coverBatchRef.current = coverBatch;
@@ -466,7 +480,7 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
       .map((s) => ({ id: s.manifest.id, manifest: s.manifest, status: 'loading', items: [], page: 1, totalPages: 1, hasMore: false }))
       .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name, 'es', { sensitivity: 'base' }));
     if (migrationMode) migrationSearchSnapshot = { key: migrationSearchKey, results: initialResults };
-    else lastSearch.results = initialResults;
+    else if (!isRecommendationSearch) lastSearch.results = initialResults;
     setResults(initialResults);
 
     const coverJobs = [];
@@ -549,6 +563,12 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
   const openMangaDetail = (manga, sourceId) => {
     const params = new URLSearchParams({ u: manga.url, s: sourceId, from: migrationInline?.origin || 'explorar' });
     if (migrationMode) params.set('back', migrationInline?.returnTo || `/explorar?${loc.search.replace(/^\?/, '')}`);
+    else if (isRecommendationSearch || tab === 'recomendaciones') {
+      const backParams = new URLSearchParams(activeSearch);
+      backParams.set('tab', 'recomendaciones');
+      backParams.delete('quick');
+      params.set('back', `/explorar?${backParams}`);
+    }
     setMigrationSelection(null);
     setMigrationError('');
     navigate(`/manga?${params.toString()}`);
@@ -556,8 +576,29 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
 
   const navigateToTab = (nextTab) => {
     if (!nextTab || nextTab === tab) return;
+    if (tab === 'recomendaciones' && nextTab === 'mangas') {
+      activeSearchRun += 1;
+      activeSearchKey = '';
+      coverBatchRef.current?.cancel();
+      if (lastSearch.q === q) {
+        lastSearch.q = '';
+        lastSearch.genre = '';
+        lastSearch.results = null;
+      }
+      setQ('');
+      setResults(null);
+    }
     setTab(nextTab);
-    const params = new URLSearchParams(loc.search);
+    const params = new URLSearchParams(activeSearch);
+    if (tab === 'recomendaciones') {
+      saveRecommendationFilters(serializeRecommendationFilters(params));
+    } else if (nextTab === 'recomendaciones') {
+      loadRecommendationFilters();
+    }
+    recommendationFilterKeys.forEach((key) => params.delete(key));
+    if (nextTab === 'recomendaciones' && recommendationFilterSearch) {
+      new URLSearchParams(recommendationFilterSearch).forEach((value, key) => params.set(key, value));
+    }
     params.set('tab', nextTab);
     params.delete('source');
     params.delete('q');
@@ -568,22 +609,39 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
     navigate({ pathname: loc.pathname, search: `?${params}` }, { replace: true });
   };
 
+  const searchRecommendedManga = (title) => {
+    const main = catalogScroller();
+    if (main) scrollMemory.recommendations = main.scrollTop;
+    scrollMemory.restoreRecommendations = true;
+    const params = new URLSearchParams(activeSearch);
+    params.set('tab', 'recomendaciones');
+    params.set('q', title);
+    params.delete('source');
+    params.delete('quick');
+    params.delete('migrationFrom');
+    params.delete('migrationSource');
+    params.delete('migrationTargets');
+    navigate({ pathname: loc.pathname, search: `?${params}` });
+  };
+
   const returnWithinActiveTab = () => {
     if (tab === 'fuentes' && searchParams.has('source')) {
       window.dispatchEvent(new Event(SOURCE_CATALOG_HOME_EVENT));
       return;
     }
-    if (tab !== 'mangas' || migrationMode || (!q.trim() && !results)) return;
+    if (!['mangas', 'recomendaciones'].includes(tab) || migrationMode || (!q.trim() && !results)) return;
 
     activeSearchRun += 1;
     activeSearchKey = '';
     coverBatchRef.current?.cancel();
-    lastSearch.q = '';
-    lastSearch.genre = '';
-    lastSearch.results = null;
+    if (tab === 'mangas') {
+      lastSearch.q = '';
+      lastSearch.genre = '';
+      lastSearch.results = null;
+    }
     setQ('');
     setResults(null);
-    const params = new URLSearchParams(loc.search);
+    const params = new URLSearchParams(activeSearch);
     params.delete('q');
     params.delete('quick');
     const search = params.toString();
@@ -636,15 +694,29 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
   }, [showAdultExtensions, tab, migrationMode]);
 
   useEffect(() => {
-    if (!migrationMode && !searchParams.get('q') && tab !== 'fuentes' && lastSearch.results?.some((r) => r.status === 'loading')) {
+    if (!migrationMode && tab === 'mangas' && !searchParams.get('q') && lastSearch.results?.some((r) => r.status === 'loading')) {
       runSearch(lastSearch.q);
     }
-  }, [migrationMode]);
+  }, [migrationMode, tab]);
 
   useEffect(() => {
     const t = new URLSearchParams(loc.search).get('tab');
-    if (t === 'mangas' || t === 'extensiones' || t === 'fuentes') setTab(t);
-  }, [loc.search]);
+    if (!migrationMode && (t === 'mangas' || t === 'recomendaciones' || t === 'extensiones' || t === 'fuentes')) setTab(t);
+  }, [loc.search, migrationMode]);
+
+  useEffect(() => {
+    if (migrationMode || loc.pathname !== '/explorar') return;
+    const params = new URLSearchParams(loc.search);
+    if (params.get('tab') === 'recomendaciones') {
+      saveRecommendationFilters(serializeRecommendationFilters(params));
+      return;
+    }
+
+    if (!recommendationFilterKeys.some((key) => params.has(key))) return;
+    saveRecommendationFilters(serializeRecommendationFilters(params));
+    recommendationFilterKeys.forEach((key) => params.delete(key));
+    navigate({ pathname: loc.pathname, search: params.toString() ? `?${params}` : '' }, { replace: true });
+  }, [loc.pathname, loc.search, migrationMode, navigate]);
 
   const revealCatalogTab = (tabElement) => {
     const nav = tabsRef.current;
@@ -708,13 +780,41 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
         return;
       }
       runSearch(nq);
+    } else if (tab === 'recomendaciones' && q) {
+      activeSearchRun += 1;
+      activeSearchKey = '';
+      coverBatchRef.current?.cancel();
+      if (lastSearch.q === q) {
+        lastSearch.q = '';
+        lastSearch.genre = '';
+        lastSearch.results = null;
+      }
+      setQ('');
+      setResults(null);
     }
-  }, [loc.search]);
+  }, [loc.search, tab]);
+
+  useLayoutEffect(() => {
+    if (!active || tab !== 'recomendaciones' || !q || !scrollMemory.restoreRecommendationSearch) return undefined;
+    const main = catalogScroller();
+    if (!main) return undefined;
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        main.scrollTop = Math.min(scrollMemory.recommendationSearch, Math.max(0, main.scrollHeight - main.clientHeight));
+        scrollMemory.restoreRecommendationSearch = false;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+    };
+  }, [active, tab, loc.search, q, results]);
 
   return (
     <div
       className={isBrowserApp ? 'flex h-full min-h-0 min-w-0 flex-col' : 'min-h-full min-w-0 flex flex-col'}
-      data-explore-start={tab === 'extensiones' || tab === 'fuentes' || (!q.trim() && !results) ? 'true' : 'false'}
+      data-explore-start={tab === 'extensiones' || tab === 'fuentes' || tab === 'recomendaciones' || (!q.trim() && !results) ? 'true' : 'false'}
       style={isBrowserApp ? { padding: `var(--web-page-padding, 16px) ${px(16, scale, 12)} 0` } : undefined}
     >
       <div
@@ -752,18 +852,22 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
             minHeight: tab === 'mangas' ? undefined : px(38, scale, 34)
           }}
         >
-          {migrationInline ? (
+          {migrationInline || recommendationSearchActive ? (
             <Button
               size="sm"
               variant="ghost"
               className="subroute-back-button -ml-3 hover:bg-transparent hover:text-foreground"
-              onClick={(e) => { e.currentTarget.blur(); migrationInline.onBack(); }}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                if (migrationInline) migrationInline.onBack();
+                else returnWithinActiveTab();
+              }}
               style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(8, scale, 6), paddingRight: px(8, scale, 6) }}
             >
               <ChevronLeft className="mr-1" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
               {tr('Volver')}
             </Button>
-          ) : TABS.map((t) => {
+          ) : (migrationMode ? TABS.filter((item) => item.id !== 'recomendaciones') : TABS).map((t) => {
             const active = tab === t.id;
             return (
               <button
@@ -773,8 +877,17 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
                   if (active) {
                     revealCatalogTab(event.currentTarget);
                     const main = catalogScroller();
+                    const hasMangaSearch = tab === 'mangas' && !migrationMode && (q.trim() || results);
+                    if (hasMangaSearch) {
+                      if (main?.scrollTop > 1) {
+                        main.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+                        return;
+                      }
+                      returnWithinActiveTab();
+                      return;
+                    }
                     if (main?.scrollTop > 1) {
-                      main.scrollTo({ top: 0, behavior: 'smooth' });
+                      main.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
                       return;
                     }
                     returnWithinActiveTab();
@@ -868,8 +981,9 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
           scrollArea._scrollbarTimer = window.setTimeout(() => scrollArea.classList.remove('is-scrolling'), 700);
         } : undefined}
       >
-      {tab === 'mangas' ? (
-        catalogSources.length === 0 ? (
+      {tab === 'mangas' || recommendationSearchActive ? (
+        <>
+        {catalogSources.length === 0 ? (
           <EmptyState
             face="（눈﹏눈）"
             title={tr('No hay extensiones instaladas')}
@@ -929,7 +1043,13 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
                         return;
                       }
                       const main = catalogScroller();
-                      if (main) scrollMemory.catalog = main.scrollTop;
+                      if (main) {
+                        scrollMemory.catalog = main.scrollTop;
+                        if (tab === 'recomendaciones' && q) {
+                          scrollMemory.recommendationSearch = main.scrollTop;
+                          scrollMemory.restoreRecommendationSearch = true;
+                        }
+                      }
                       openMangaDetail(manga, sourceId);
                     }}
                     returnTo={migrationMode ? migrationInline?.returnTo || `/explorar?${loc.search.replace(/^\?/, '')}` : ''}
@@ -940,7 +1060,16 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
               </>
             )}
           </>
-        )
+        )}
+        </>
+      ) : tab === 'recomendaciones' ? (
+        <AniListRecommendations
+          onSearch={searchRecommendedManga}
+          canSearch={catalogSources.length > 0}
+          scale={scale}
+          coverSize={cs}
+          active={active}
+        />
       ) : tab === 'extensiones' ? (
         <ExtensionsPanel tutorialPreview={tutorialPreview} active={active} />
       ) : (

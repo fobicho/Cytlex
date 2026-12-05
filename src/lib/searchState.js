@@ -4,7 +4,7 @@ export const lastSearch = { q: '', genre: '', results: null };
 export const MAX_SEARCH_RESULTS = 30;
 export const SOURCE_CATALOG_HOME_EVENT = 'cytlex:source-catalog-home';
 export const MANGA_CATALOG_HOME_EVENT = 'cytlex:manga-catalog-home';
-const EXPLORE_TABS = new Set(['mangas', 'extensiones', 'fuentes']);
+const EXPLORE_TABS = new Set(['mangas', 'recomendaciones', 'extensiones', 'fuentes']);
 let lastExploreTab = 'mangas';
 let lastExploreLocation = '/explorar?tab=mangas';
 let lastLibraryLocation = '/biblioteca';
@@ -31,6 +31,16 @@ export function rememberExploreLocation(location) {
   const isExploreDetail = location?.pathname === '/manga'
     && ['explorar', 'fuentes', 'resultados'].includes(params.get('from'));
   if (location?.pathname !== '/explorar' && !isExploreDetail) return;
+  if (isExploreDetail) {
+    const back = params.get('back');
+    if (back?.startsWith('/explorar?')) {
+      const backParams = new URLSearchParams(back.split('?')[1] || '');
+      const backTab = backParams.get('tab');
+      lastExploreLocation = back;
+      rememberExploreTab(backTab);
+      return;
+    }
+  }
   const search = location.search || '';
   const tab = isExploreDetail
     ? params.get('from') === 'fuentes' ? 'fuentes' : 'mangas'
@@ -105,7 +115,7 @@ export function recallMangaPreview(url, sourceId) {
   return mangaPreviews.get(coverCacheKey(url, sourceId));
 }
 
-export const scrollMemory = { catalog: 0 };
+export const scrollMemory = { catalog: 0, recommendations: 0, restoreRecommendations: false, recommendationSearch: 0, restoreRecommendationSearch: false };
 
 const libraryScrollMap = new Map();
 
@@ -193,6 +203,10 @@ export function resetSubrouteScroll(route) {
     libraryScroll.set(category, 0);
   } else if (pathname === '/explorar') {
     scrollMemory.catalog = 0;
+    scrollMemory.recommendations = 0;
+    scrollMemory.restoreRecommendations = false;
+    scrollMemory.recommendationSearch = 0;
+    scrollMemory.restoreRecommendationSearch = false;
     sourceCatalogState.saveScroll(0);
   } else if (pathname === '/resultados') {
     resultsScroll.set(new URLSearchParams(search).get('s'), 0);

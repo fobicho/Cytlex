@@ -5,7 +5,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UserRound, UsersRound } from 'lucide-react';
 import { RESET_PAGE_EVENT } from '../App.jsx';
 import { cn } from '../lib/utils.js';
-import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
+import { exploreHomeRoute, exploreReturnRoute, libraryReturnRoute, MANGA_CATALOG_HOME_EVENT, SOURCE_CATALOG_HOME_EVENT, resetSubrouteScroll } from '../lib/searchState.js';
 import { settings, SIDEBAR_WIDTH } from '../lib/settings.js';
 import { useI18n } from '../lib/i18n.js';
 import { cloudSync } from '../lib/cloudSync.js';
@@ -439,6 +439,16 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   return;
                 }
                 if (item.to === '/explorar' && isActive && location.pathname === '/explorar') {
+                  const searchParams = new URLSearchParams(location.search);
+                  const isMangaCatalog = destination === '/explorar?tab=mangas'
+                    && !searchParams.has('migrationFrom')
+                    && !searchParams.has('migrationSource')
+                    && !searchParams.has('migrationTargets');
+                  if (isMangaCatalog) {
+                    event.preventDefault();
+                    window.dispatchEvent(new Event(MANGA_CATALOG_HOME_EVENT));
+                    return;
+                  }
                   event.preventDefault();
                   if (`${location.pathname}${location.search}` !== destination) {
                     navigate(destination, { replace: true });

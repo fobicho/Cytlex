@@ -112,6 +112,8 @@ function mainAuthor(staff) {
 }
 
 const TTL_MS = 60 * 1000;
+const RECOMMENDATIONS_TTL_MS = 10 * 60 * 1000;
+const RECOMMENDATIONS_PAGE_SIZE = 30;
 
 const cached = (key, run, ttl = Infinity) => {
   const hit = cache.get(key);
@@ -128,6 +130,71 @@ const cached = (key, run, ttl = Infinity) => {
 };
 
 export const anilist = {
+  async recommendations({ page = 1, genre = '', status = '', sort = 'TRENDING_DESC' } = {}) {
+    const key = `recommendations|${RECOMMENDATIONS_PAGE_SIZE}|${page}|${genre}|${status}|${sort}`;
+    return cached(key, async () => {
+      const declarations = ['$page: Int', '$sort: [MediaSort]'];
+      const filters = ['type: MANGA', 'sort: $sort', 'isAdult: false'];
+      const variables = { page, sort: [sort, 'ID_DESC'] };
+      if (genre) {
+        declarations.push('$genre: String');
+        filters.push('genre: $genre');
+        variables.genre = genre;
+      }
+      if (status) {
+        declarations.push('$status: MediaStatus');
+        filters.push('status: $status');
+        variables.status = status;
+      }
+      const data = await gql(
+        `query (${declarations.join(', ')}) {
+          Page(page: $page, perPage: ${RECOMMENDATIONS_PAGE_SIZE}) {
+            pageInfo { currentPage hasNextPage }
+            media(${filters.join(', ')}) {
+              id
+              siteUrl
+              isAdult
+              status
+              format
+              trending
+              averageScore
+              popularity
+              favourites
+              updatedAt
+              startDate { year month day }
+              title { userPreferred romaji english }
+              coverImage { large }
+              genres
+            }
+          }
+        }`,
+        variables
+      );
+      const result = data?.Page;
+      const media = result?.media || [];
+      return {
+        pageInfo: result?.pageInfo || { currentPage: page, hasNextPage: false },
+        hasMore: result?.pageInfo?.hasNextPage ?? media.length === RECOMMENDATIONS_PAGE_SIZE,
+        items: media.filter((item) => !item?.isAdult).map((media) => ({
+          id: media.id,
+          url: media.siteUrl,
+          status: media.status || '',
+          format: media.format || '',
+          trending: media.trending ?? null,
+          score: media.averageScore ?? null,
+          popularity: media.popularity ?? null,
+          favourites: media.favourites ?? null,
+          updatedAt: media.updatedAt ?? null,
+          startDate: media.startDate || null,
+          title: media.title?.userPreferred || media.title?.romaji || media.title?.english || '',
+          titles: [media.title?.romaji, media.title?.english].filter(Boolean),
+          cover: media.coverImage?.large || '',
+          genres: media.genres || []
+        }))
+      };
+    }, RECOMMENDATIONS_TTL_MS);
+  },
+
   async search(term, page = 1) {
     const q = String(term || '').trim();
     if (!q) return [];

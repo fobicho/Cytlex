@@ -255,7 +255,7 @@ function MangaCard({ m, sourceId = 'leercapitulo', unavailable = false, canOpenU
       </Link>
       <div className="pt-2">
         <Link
-          className={cn('block font-semibold leading-snug truncate', linkCls)}
+          className={cn('block font-semibold leading-snug truncate text-foreground hover:text-foreground', linkCls)}
           style={titleStyle}
           to={detailPath}
           title={m.title}

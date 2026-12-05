@@ -1073,6 +1073,10 @@ button[title*="filtros" i] {
   border-radius: 6px !important;
 }
 
+button.recommendation-sort-trigger {
+  border-radius: 0 !important;
+}
+
 button.detail-square-control,
 button.current-chapter-jump {
   border-radius: 0 !important;

@@ -401,7 +401,7 @@ export default function Reader() {
   const fromParam = params.get('from') || '';
   const fromQS = fromParam ? `&from=${encodeURIComponent(fromParam)}` : '';
   const detailBack = params.get('back') || '';
-  const detailBackQS = detailBack.startsWith('/manga?')
+  const detailBackQS = detailBack.startsWith('/manga?') || detailBack.startsWith('/explorar?')
     ? `&back=${encodeURIComponent(detailBack)}`
     : detailBack === 'settings' ? '&back=settings' : '';
   const backPath = detailBack === 'settings'
