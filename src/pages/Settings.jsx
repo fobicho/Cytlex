@@ -3,7 +3,33 @@ import { flushSync } from 'react-dom';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Check, Palette, Library as LibraryIcon, BookOpen, Puzzle, Tags, Trash2, Link2, RefreshCw, LogOut, Loader2, Database, Download, Upload, CircleHelp, Info, Settings as SettingsIcon, Monitor, Sun, Moon, Columns3, Heart, GitCommitHorizontal } from 'lucide-react';
+import {
+  Plus,
+  Pencil,
+  Check,
+  Palette,
+  Library as LibraryIcon,
+  BookOpen,
+  Puzzle,
+  Tags,
+  Trash2,
+  Link2,
+  RefreshCw,
+  LogOut,
+  Loader2,
+  Database,
+  Download,
+  Upload,
+  CircleHelp,
+  Info,
+  Settings as SettingsIcon,
+  Monitor,
+  Sun,
+  Moon,
+  Columns3,
+  Heart,
+  GitCommitHorizontal,
+} from 'lucide-react';
 import { CONTENT_WARNING_RATINGS, resolveMode, settings } from '../lib/settings.js';
 import { isMangaCover, isUnresolvedMihonSource, lib } from '../lib/library.js';
 import { api } from '../lib/api.js';
@@ -32,7 +58,13 @@ import { useToast } from '../components/Toast.jsx';
 import { Input } from '../components/ui/input.jsx';
 import { cn } from '../lib/utils.js';
 import { useScale, px, fontPx } from '../lib/useScale.js';
-import { clearPersistentLibraryCoverCache, invalidateLibraryCovers, persistAvailableLibraryCover, preloadLibraryCoversBatch, protectLibraryCovers } from '../lib/covers.js';
+import {
+  clearPersistentLibraryCoverCache,
+  invalidateLibraryCovers,
+  persistAvailableLibraryCover,
+  preloadLibraryCoversBatch,
+  protectLibraryCovers,
+} from '../lib/covers.js';
 import { beginImportRequestBatching, browserImageUrl, setKomiwaImportHints } from '../lib/browserHttp.js';
 import { clearSourceCache } from '../lib/sourceCache.js';
 import { clearRecentChapters } from '../lib/recentChapters.js';
@@ -46,9 +78,7 @@ import GitHubUpdatesPanel from '../components/GitHubUpdatesPanel.jsx';
 let importedEnrichmentQueue = Promise.resolve();
 
 function scheduleImportedEnrichment(task) {
-  importedEnrichmentQueue = importedEnrichmentQueue
-    .catch(() => {})
-    .then(task);
+  importedEnrichmentQueue = importedEnrichmentQueue.catch(() => {}).then(task);
   return importedEnrichmentQueue;
 }
 
@@ -59,14 +89,21 @@ function clearLibraryUnreadCache() {
 }
 
 function needsPersistentImportedCover(cover) {
-  return typeof cover === 'string'
-    && /^https?:\/\//i.test(cover)
-    && (Boolean(window.cytlex?.fetchImage) || browserImageUrl(cover) !== cover);
+  return (
+    typeof cover === 'string' &&
+    /^https?:\/\//i.test(cover) &&
+    (Boolean(window.cytlex?.fetchImage) || browserImageUrl(cover) !== cover)
+  );
 }
 
 function mihonWorkKey(manga) {
-  const normalize = (value) => String(value || '').normalize('NFKC').normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const normalize = (value) =>
+    String(value || '')
+      .normalize('NFKC')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, '');
   const title = normalize(manga?.title);
   const author = normalize(manga?.author || manga?.artist);
   return title && author ? `${title}|${author}` : '';
@@ -78,33 +115,46 @@ async function preloadImportedCovers(mangas, onProgress, { refresh = false } = {
   const localCovers = new Map();
   const localCoverUrls = new Set();
   let localCompleted = 0;
-  if (!refresh) rows.forEach((manga) => {
-    const available = manga?.coverLocal || manga?.coverCached;
-    if (/^(?:blob:|data:)/i.test(available || '') && !localCovers.has(manga.cover)) localCovers.set(manga.cover, available);
-  });
-  await Promise.all([...localCovers].map(async ([url, available]) => {
-    try {
-      if (await persistAvailableLibraryCover(url, available)) localCoverUrls.add(url);
-    } catch {} finally {
-      localCompleted += 1;
-      onProgress?.({ label: 'Preparando las portadas', current: localCompleted, total: allCoverUrls.length });
-    }
-  }));
-  const covers = [...new Set(rows.map((manga) => manga?.cover)
-    .filter((cover) => needsPersistentImportedCover(cover) && !localCoverUrls.has(cover)))];
+  if (!refresh)
+    rows.forEach((manga) => {
+      const available = manga?.coverLocal || manga?.coverCached;
+      if (/^(?:blob:|data:)/i.test(available || '') && !localCovers.has(manga.cover))
+        localCovers.set(manga.cover, available);
+    });
+  await Promise.all(
+    [...localCovers].map(async ([url, available]) => {
+      try {
+        if (await persistAvailableLibraryCover(url, available)) localCoverUrls.add(url);
+      } catch {
+      } finally {
+        localCompleted += 1;
+        onProgress?.({ label: 'Preparando las portadas', current: localCompleted, total: allCoverUrls.length });
+      }
+    }),
+  );
+  const covers = [
+    ...new Set(
+      rows
+        .map((manga) => manga?.cover)
+        .filter((cover) => needsPersistentImportedCover(cover) && !localCoverUrls.has(cover)),
+    ),
+  ];
   if (refresh && covers.length) await invalidateLibraryCovers(covers);
   const results = await preloadLibraryCoversBatch(covers, {
     web: true,
     persist: true,
-    onProgress: ({ current }) => onProgress?.({ label: 'Preparando las portadas', current: localCompleted + current, total: allCoverUrls.length })
+    onProgress: ({ current }) =>
+      onProgress?.({ label: 'Preparando las portadas', current: localCompleted + current, total: allCoverUrls.length }),
   });
   const persistedUrls = new Set(localCoverUrls);
-  results.forEach((cover, index) => { if (cover) persistedUrls.add(covers[index]); });
+  results.forEach((cover, index) => {
+    if (cover) persistedUrls.add(covers[index]);
+  });
   const failedUrls = new Set(covers.filter((cover) => !persistedUrls.has(cover)));
   return {
     failed: failedUrls.size,
     failedUrls,
-    persistedUrls
+    persistedUrls,
   };
 }
 
@@ -118,25 +168,38 @@ function allowedImportedMangas(mangas) {
 
 function importedSourceId(manga) {
   const sourceId = manga?.sourceId || 'leercapitulo';
-  const savedSourceName = String(manga?.sourceName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (savedSourceName.startsWith('mangadex') && /(?:english|ingles|mangadexen)/.test(savedSourceName)) return 'mangadex-en';
+  const savedSourceName = String(manga?.sourceName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (savedSourceName.startsWith('mangadex') && /(?:english|ingles|mangadexen)/.test(savedSourceName))
+    return 'mangadex-en';
   return extensions.resolveInstalledSource(sourceId, manga?.sourceName, manga?.url) || sourceId;
 }
 
 async function prepareImportedDetails(mangas) {
   const legacyLookup = api.createLegacyDetailLookup();
-  const rows = await Promise.all(mangas.map(async (manga) => {
-    const sourceId = importedSourceId(manga);
-    try {
-      return { manga, sourceId, cached: await api.restoreDetail(manga.url, sourceId, manga.sourceId || 'leercapitulo', legacyLookup) };
-    } catch (error) {
-      return { manga, sourceId, error };
-    }
-  }));
-  const sources = new Set(rows.filter(({ cached, error }) => !error && !cached?.chapters?.length).map(({ sourceId }) => sourceId));
+  const rows = await Promise.all(
+    mangas.map(async (manga) => {
+      const sourceId = importedSourceId(manga);
+      try {
+        return {
+          manga,
+          sourceId,
+          cached: await api.restoreDetail(manga.url, sourceId, manga.sourceId || 'leercapitulo', legacyLookup),
+        };
+      } catch (error) {
+        return { manga, sourceId, error };
+      }
+    }),
+  );
+  const sources = new Set(
+    rows.filter(({ cached, error }) => !error && !cached?.chapters?.length).map(({ sourceId }) => sourceId),
+  );
   await Promise.race([
     Promise.allSettled([...sources].map((sourceId) => extensions.source(sourceId))),
-    new Promise((resolve) => setTimeout(resolve, 1500))
+    new Promise((resolve) => setTimeout(resolve, 1500)),
   ]);
   return rows;
 }
@@ -154,65 +217,88 @@ async function cacheImportedLibraryDetails(mangas, onProgress) {
   const restoreKomiwaHints = setKomiwaImportHints(allowedMangas);
   try {
     const prepared = await prepareImportedDetails(allowedMangas);
-    await Promise.all(Array.from({ length: Math.min(50, prepared.length) }, async () => {
-      while (next < prepared.length) {
-        const row = prepared[next++];
-        const { manga, sourceId: resolvedId, cached, error } = row;
-        const savedSourceId = manga?.sourceId || 'leercapitulo';
-        try {
-          if (error) throw error;
-          let detailUrl = manga?.url;
-          let detail = cached?.chapters?.length ? cached : null;
-          if (!detail) {
-            try {
-              detail = await api.detail(detailUrl, resolvedId, {
-                cacheResult: false,
-                persistResult: false,
-                allowDisabled: true,
-                timeoutMs: 120_000
-              });
-            } catch (error) {
-              const message = String(error?.message || error);
-              const staleSourceEntry = /\bHTTP 404\b/.test(message)
-                || (resolvedId === 'komiwa' && /No se encontraron los datos del manga en Komiwa/i.test(message));
-              if (!staleSourceEntry) throw error;
-              const recovered = await api.findManga({
-                url: detailUrl,
-                title: manga?.title,
-                author: manga?.author || manga?.artist || ''
-              }, resolvedId);
-              if (!recovered?.detail?.chapters?.length) throw error;
-              detailUrl = recovered.url;
-              detail = recovered.detail;
+    await Promise.all(
+      Array.from({ length: Math.min(50, prepared.length) }, async () => {
+        while (next < prepared.length) {
+          const row = prepared[next++];
+          const { manga, sourceId: resolvedId, cached, error } = row;
+          const savedSourceId = manga?.sourceId || 'leercapitulo';
+          try {
+            if (error) throw error;
+            let detailUrl = manga?.url;
+            let detail = cached?.chapters?.length ? cached : null;
+            if (!detail) {
+              try {
+                detail = await api.detail(detailUrl, resolvedId, {
+                  cacheResult: false,
+                  persistResult: false,
+                  allowDisabled: true,
+                  timeoutMs: 120_000,
+                });
+              } catch (error) {
+                const message = String(error?.message || error);
+                const staleSourceEntry =
+                  /\bHTTP 404\b/.test(message) ||
+                  (resolvedId === 'komiwa' && /No se encontraron los datos del manga en Komiwa/i.test(message));
+                if (!staleSourceEntry) throw error;
+                const recovered = await api.findManga(
+                  {
+                    url: detailUrl,
+                    title: manga?.title,
+                    author: manga?.author || manga?.artist || '',
+                  },
+                  resolvedId,
+                );
+                if (!recovered?.detail?.chapters?.length) throw error;
+                detailUrl = recovered.url;
+                detail = recovered.detail;
+              }
             }
+            if (detailUrl !== manga?.url) {
+              lib.updateFav(
+                manga.url,
+                {
+                  url: detailUrl,
+                  title: detail.title || manga.title,
+                  cover: detail.cover || manga.cover,
+                  description: detail.sinopsis || manga.description,
+                  author: detail.facts?.autor || detail.author || manga.author,
+                  type: detail.facts?.tipo || manga.type,
+                  genres: detail.genres?.length ? detail.genres : manga.genres,
+                  chapterTotal: detail.chapters.length,
+                },
+                savedSourceId,
+              );
+              tracking.move(manga.url, detailUrl, savedSourceId);
+              chapterOrder.move(manga.url, detailUrl);
+              chapterIndex.drop(manga.url, savedSourceId);
+              chapterIndex.set(detailUrl, resolvedId, detail.chapters.map((chapter) => chapter.url).filter(Boolean));
+            }
+            if (
+              ['mangadex', 'mangadex-en'].includes(resolvedId) &&
+              !isMangaCover(manga?.cover, manga?.url) &&
+              isMangaCover(detail?.cover, detailUrl)
+            ) {
+              lib.updateFav(detailUrl, { cover: detail.cover }, savedSourceId);
+            }
+            if (
+              !detail?.chapters?.length ||
+              !(await api.persistLibraryDetail(detailUrl, resolvedId, detail, savedSourceId))
+            )
+              failed += 1;
+          } catch {
+            failed += 1;
           }
-          if (detailUrl !== manga?.url) {
-            lib.updateFav(manga.url, {
-              url: detailUrl,
-              title: detail.title || manga.title,
-              cover: detail.cover || manga.cover,
-              description: detail.sinopsis || manga.description,
-              author: detail.facts?.autor || detail.author || manga.author,
-              type: detail.facts?.tipo || manga.type,
-              genres: detail.genres?.length ? detail.genres : manga.genres,
-              chapterTotal: detail.chapters.length
-            }, savedSourceId);
-            tracking.move(manga.url, detailUrl, savedSourceId);
-            chapterOrder.move(manga.url, detailUrl);
-            chapterIndex.drop(manga.url, savedSourceId);
-            chapterIndex.set(detailUrl, resolvedId, detail.chapters.map((chapter) => chapter.url).filter(Boolean));
-          }
-          if (['mangadex', 'mangadex-en'].includes(resolvedId)
-            && !isMangaCover(manga?.cover, manga?.url)
-            && isMangaCover(detail?.cover, detailUrl)) {
-            lib.updateFav(detailUrl, { cover: detail.cover }, savedSourceId);
-          }
-          if (!detail?.chapters?.length || !(await api.persistLibraryDetail(detailUrl, resolvedId, detail, savedSourceId))) failed += 1;
-        } catch { failed += 1; }
-        current += 1;
-        onProgress?.({ label: 'Recuperando detalles de las fuentes', current, total: allowedMangas.length, currentLabel: manga?.title || 'Manga' });
-      }
-    }));
+          current += 1;
+          onProgress?.({
+            label: 'Recuperando detalles de las fuentes',
+            current,
+            total: allowedMangas.length,
+            currentLabel: manga?.title || 'Manga',
+          });
+        }
+      }),
+    );
     return { failed };
   } finally {
     restoreKomiwaHints();
@@ -234,42 +320,48 @@ async function refreshImportedMihonDetails(mangas, onProgress) {
   const restoreKomiwaHints = setKomiwaImportHints(rows);
   try {
     const prepared = await prepareImportedDetails(rows);
-    await Promise.all(Array.from({ length: Math.min(50, prepared.length) }, async () => {
-      while (next < prepared.length) {
-        const row = prepared[next++];
-        const { manga, sourceId, cached, error } = row;
-        attempted.push(manga);
-        try {
-          if (error) throw error;
-          let detail = cached;
-          let detailUrl = manga.url;
-          if (!detail?.chapters?.length || !detail.cover || !isMangaCover(detail.cover, manga.url)) {
-            try {
-              detail = await api.detail(manga.url, sourceId, {
-                cacheResult: false,
-                persistResult: false,
-                allowDisabled: true,
-                timeoutMs: 120_000
-              });
-            } catch (error) {
-              if (sourceId !== 'olympusscanlation' || !/\bHTTP 404\b/.test(String(error?.message || error))) throw error;
-              const recovered = await api.findManga({ url: manga.url, title: manga.title, author: manga.author || manga.artist || '' }, sourceId);
-              if (!recovered?.detail?.chapters?.length) throw error;
-              detailUrl = recovered.url;
-              detail = recovered.detail;
+    await Promise.all(
+      Array.from({ length: Math.min(50, prepared.length) }, async () => {
+        while (next < prepared.length) {
+          const row = prepared[next++];
+          const { manga, sourceId, cached, error } = row;
+          attempted.push(manga);
+          try {
+            if (error) throw error;
+            let detail = cached;
+            let detailUrl = manga.url;
+            if (!detail?.chapters?.length || !detail.cover || !isMangaCover(detail.cover, manga.url)) {
+              try {
+                detail = await api.detail(manga.url, sourceId, {
+                  cacheResult: false,
+                  persistResult: false,
+                  allowDisabled: true,
+                  timeoutMs: 120_000,
+                });
+              } catch (error) {
+                if (sourceId !== 'olympusscanlation' || !/\bHTTP 404\b/.test(String(error?.message || error)))
+                  throw error;
+                const recovered = await api.findManga(
+                  { url: manga.url, title: manga.title, author: manga.author || manga.artist || '' },
+                  sourceId,
+                );
+                if (!recovered?.detail?.chapters?.length) throw error;
+                detailUrl = recovered.url;
+                detail = recovered.detail;
+              }
             }
-          }
-          if (detail) results.push({ manga, sourceId, detail, detailUrl });
-        } catch {}
-        current += 1;
-        onProgress?.({
-          label: 'Recuperando detalles de las fuentes',
-          current,
-          total: rows.length,
-          currentLabel: manga.title || 'Manga'
-        });
-      }
-    }));
+            if (detail) results.push({ manga, sourceId, detail, detailUrl });
+          } catch {}
+          current += 1;
+          onProgress?.({
+            label: 'Recuperando detalles de las fuentes',
+            current,
+            total: rows.length,
+            currentLabel: manga.title || 'Manga',
+          });
+        }
+      }),
+    );
   } finally {
     restoreKomiwaHints();
     releaseBatching();
@@ -295,10 +387,14 @@ async function enrichImportedMihon(mangas, backupCovers, onProgress) {
       favorite.url = detailUrl;
     }
     const detailCoverValid = /^https?:\/\//i.test(detail.cover || '') && isMangaCover(detail.cover, favorite.url);
-    lib.updateFav(favorite.url, {
-      coverRefreshPending: false,
-      ...(detailCoverValid && detail.cover !== favorite.cover ? { cover: detail.cover } : {})
-    }, savedSourceId);
+    lib.updateFav(
+      favorite.url,
+      {
+        coverRefreshPending: false,
+        ...(detailCoverValid && detail.cover !== favorite.cover ? { cover: detail.cover } : {}),
+      },
+      savedSourceId,
+    );
     refreshedKeys.add(`${savedSourceId}|${favorite.url}`);
     if (detail.chapters?.length) await api.persistLibraryDetail(favorite.url, sourceId, detail, savedSourceId);
   }
@@ -314,10 +410,15 @@ async function enrichImportedMihon(mangas, backupCovers, onProgress) {
   try {
     const coverFavorites = favorites.filter((manga) => {
       const manifest = extensions.manifest(importedSourceId(manga));
-      return (isUnresolvedMihonSource(manga.sourceId) && !manifest?.contentWarning)
-        || isExtensionAllowed(manifest, settings.get().showAdultExtensions);
+      return (
+        (isUnresolvedMihonSource(manga.sourceId) && !manifest?.contentWarning) ||
+        isExtensionAllowed(manifest, settings.get().showAdultExtensions)
+      );
     });
-    const { failedUrls, persistedUrls: initiallyPersistedUrls } = await preloadImportedCovers(coverFavorites, onProgress);
+    const { failedUrls, persistedUrls: initiallyPersistedUrls } = await preloadImportedCovers(
+      coverFavorites,
+      onProgress,
+    );
     const fallbackFavorites = [];
     for (const manga of coverFavorites) {
       if (!failedUrls.has(manga.cover)) continue;
@@ -326,7 +427,9 @@ async function enrichImportedMihon(mangas, backupCovers, onProgress) {
       lib.updateFav(manga.url, { cover: backupCover }, manga.sourceId || 'leercapitulo');
       fallbackFavorites.push(lib.fav(manga.url, manga.sourceId || 'leercapitulo'));
     }
-    const fallback = fallbackFavorites.length ? await preloadImportedCovers(fallbackFavorites, onProgress) : { persistedUrls: new Set() };
+    const fallback = fallbackFavorites.length
+      ? await preloadImportedCovers(fallbackFavorites, onProgress)
+      : { persistedUrls: new Set() };
     const persistedUrls = new Set([...initiallyPersistedUrls, ...fallback.persistedUrls]);
     for (const manga of favorites) {
       const current = lib.fav(manga.url, manga.sourceId || 'leercapitulo');
@@ -359,11 +462,11 @@ function Switch({ on, onChange, label, disabled = false, scale = 1 }) {
       onClick={() => onChange(!on)}
       className={cn(
         'relative rounded-full transition-colors shrink-0 disabled:cursor-wait disabled:opacity-60',
-        on ? 'bg-primary' : 'bg-muted'
+        on ? 'bg-primary' : 'bg-muted',
       )}
       style={{
         height: px(24, scale, 20),
-        width: px(44, scale, 38)
+        width: px(44, scale, 38),
       }}
     >
       <span
@@ -372,7 +475,7 @@ function Switch({ on, onChange, label, disabled = false, scale = 1 }) {
           top: px(2, scale, 1.5),
           height: px(20, scale, 17),
           width: px(20, scale, 17),
-          left: on ? `calc(${px(44, scale, 38)} - ${px(22, scale, 19)})` : px(2, scale, 1.5)
+          left: on ? `calc(${px(44, scale, 38)} - ${px(22, scale, 19)})` : px(2, scale, 1.5),
         }}
       />
     </button>
@@ -384,22 +487,17 @@ function Row({ title, desc, right, first, last, className, stackOnMobile = false
   const reduceMotion = usePerformanceMode();
   const languageLayoutMotion = useLanguageLayoutMotion();
   const animateLanguageLayout = isLanguagePreview || languageLayoutMotion;
-  const layoutTransition = animateLanguageLayout && !reduceMotion
-    ? { layout: { duration: 0.24, ease: [0.23, 1, 0.32, 1] } }
-    : undefined;
+  const layoutTransition =
+    animateLanguageLayout && !reduceMotion ? { layout: { duration: 0.24, ease: [0.23, 1, 0.32, 1] } } : undefined;
   return (
     <motion.div
       layout={animateLanguageLayout && !reduceMotion ? 'size' : false}
       transition={layoutTransition}
-      className={cn(
-        'flex min-w-0 items-center justify-between',
-        stackOnMobile && 'max-md:flex-wrap',
-        className
-      )}
+      className={cn('flex min-w-0 items-center justify-between', stackOnMobile && 'max-md:flex-wrap', className)}
       style={{
         gap: px(14, scale, 10),
         paddingTop: first ? '0' : px(12, scale, 8),
-        paddingBottom: last ? px(10, scale, 7) : px(14, scale, 10)
+        paddingBottom: last ? px(10, scale, 7) : px(14, scale, 10),
       }}
     >
       <div className={cn('min-w-0 flex-1', stackOnMobile && 'max-md:min-w-[10rem]')}>
@@ -438,15 +536,18 @@ function ConnectHint({ open, hintRef, scale, reduceMotion, className, message = 
           role="status"
           initial={{
             opacity: 0,
-            transform: reduceMotion ? 'translateY(0) scale(1)' : 'translateY(-4px) scale(0.98)'
+            transform: reduceMotion ? 'translateY(0) scale(1)' : 'translateY(-4px) scale(0.98)',
           }}
           animate={{ opacity: 1, transform: 'translateY(0) scale(1)' }}
           exit={{
             opacity: 0,
-            transform: reduceMotion ? 'translateY(0) scale(1)' : 'translateY(-4px) scale(0.98)'
+            transform: reduceMotion ? 'translateY(0) scale(1)' : 'translateY(-4px) scale(0.98)',
           }}
           transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-          className={cn('absolute right-0 top-full z-20 mt-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground shadow-lg whitespace-nowrap', className)}
+          className={cn(
+            'absolute right-0 top-full z-20 mt-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground shadow-lg whitespace-nowrap',
+            className,
+          )}
           style={{ fontSize: fontPx(12, scale, 10) }}
         >
           {t(message)}
@@ -479,7 +580,7 @@ function Segmented({ value, options, onChange, scale = 1, stableLayout = false, 
               className={cn(
                 'relative z-10 inline-flex items-center justify-center rounded-lg px-1 py-0.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 stableLayout && 'active:scale-100',
-                selected ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                selected ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
               style={{
                 height: px(24, scale, 20),
@@ -487,7 +588,7 @@ function Segmented({ value, options, onChange, scale = 1, stableLayout = false, 
                 paddingLeft: px(12, scale, 9),
                 paddingRight: px(12, scale, 9),
                 minWidth: px(40, scale, 32),
-                justifyContent: 'center'
+                justifyContent: 'center',
               }}
             >
               {selected && (
@@ -524,7 +625,7 @@ function ModeToggle({ value, options, onChange }) {
           className={cn(
             'pointer-events-none absolute inset-y-0.5 left-0.5 w-16 rounded-md bg-primary transition-transform duration-200 ease-out',
             value === 'light' && 'translate-x-full',
-            value === 'dark' && 'translate-x-[200%]'
+            value === 'dark' && 'translate-x-[200%]',
           )}
         />
         {options.map(([mode, label]) => (
@@ -535,7 +636,7 @@ function ModeToggle({ value, options, onChange }) {
             onClick={() => onChange(mode)}
             className={cn(
               'relative z-10 w-16 rounded-lg px-1 py-0.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              value === mode ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+              value === mode ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
             {t(label)}
@@ -555,30 +656,36 @@ export const SETTINGS_SECTIONS = [
   { id: 'seguimiento', label: 'Seguimiento', icon: Link2 },
   { id: 'respaldo', label: 'Respaldo', icon: Database },
   { id: 'novedades', label: 'Novedades', icon: GitCommitHorizontal },
-  { id: 'apoyo', label: '¿Deseas apoyar a Cytlex?', icon: Heart }
+  { id: 'apoyo', label: '¿Deseas apoyar a Cytlex?', icon: Heart },
 ];
 const READER_MODES = [
   { value: 'vertical', label: 'Vertical' },
   { value: 'paginado', label: 'Paginado (ID)' },
-  { value: 'paginado-rtl', label: 'Paginado (DI)' }
+  { value: 'paginado-rtl', label: 'Paginado (DI)' },
 ];
 
 const DEFAULT_EXTENSION_REPOSITORY = 'https://fobicho.github.io/Cytlex/index.json';
 
-const extensionForSource = (repository, sourceId) => repository.find((manifest) => (
-  manifest.id === sourceId || manifest.config?.sources?.some((source) => source.id === sourceId)
-));
-const canInstallExtension = (manifest) => !!manifest?.id && (
-  (manifest.type === 'module' && !!manifest.main)
-  || (manifest.type === 'selector' && !!manifest.baseUrl && !!manifest.selectors)
-);
-const sortByName = (items, getName = (item) => item?.name || '') => [...items].sort((a, b) =>
-  String(getName(a)).localeCompare(String(getName(b)), 'es', { sensitivity: 'base' })
-);
+const extensionForSource = (repository, sourceId) =>
+  repository.find(
+    (manifest) => manifest.id === sourceId || manifest.config?.sources?.some((source) => source.id === sourceId),
+  );
+const canInstallExtension = (manifest) =>
+  !!manifest?.id &&
+  ((manifest.type === 'module' && !!manifest.main) ||
+    (manifest.type === 'selector' && !!manifest.baseUrl && !!manifest.selectors));
+const sortByName = (items, getName = (item) => item?.name || '') =>
+  [...items].sort((a, b) => String(getName(a)).localeCompare(String(getName(b)), 'es', { sensitivity: 'base' }));
 
 let sessionSeccion = '';
 
-export default function Settings({ tutorialPreview = false, tutorialImportControls = null, onTutorialImportBusyChange = null, onTutorialImportProgressChange = null, onTutorialImportResult = null }) {
+export default function Settings({
+  tutorialPreview = false,
+  tutorialImportControls = null,
+  onTutorialImportBusyChange = null,
+  onTutorialImportProgressChange = null,
+  onTutorialImportResult = null,
+}) {
   const { language, t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -589,7 +696,9 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const languageLayoutFrameRef = useRef(null);
   const [section, setSection] = useState(() => {
     const requestedSection = new URLSearchParams(window.location.search).get('section');
-    const restoredSection = tutorialImportControls ? 'respaldo' : requestedSection || consumeBrowserSettingsSection() || sessionSeccion;
+    const restoredSection = tutorialImportControls
+      ? 'respaldo'
+      : requestedSection || consumeBrowserSettingsSection() || sessionSeccion;
     return SETTINGS_SECTIONS.some(({ id }) => id === restoredSection) ? restoredSection : 'apariencia';
   });
   const [libraryUnreadTipOpen, setLibraryUnreadTipOpen] = useState(false);
@@ -599,7 +708,10 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const [cats, setCats] = useState(() => lib.cats());
   const [newCat, setNewCat] = useState('');
   const [repoInput, setRepoInput] = useState('');
-  const [linkedCounts, setLinkedCounts] = useState(() => ({ anilist: tracking.linkedCount('anilist'), comick: tracking.linkedCount('comick') }));
+  const [linkedCounts, setLinkedCounts] = useState(() => ({
+    anilist: tracking.linkedCount('anilist'),
+    comick: tracking.linkedCount('comick'),
+  }));
   const [authState, setAuthState] = useState({ connected: false });
   const [authViewer, setAuthViewer] = useState(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -656,14 +768,25 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
 
   useLayoutEffect(() => {
     onTutorialImportBusyChange?.(tutorialImportRunning);
-    onTutorialImportProgressChange?.(tutorialImportControls && tutorialImportApplying
-      ? backupProgress || mihonProgress
-      : null);
-  }, [backupProgress, mihonProgress, onTutorialImportBusyChange, onTutorialImportProgressChange, tutorialImportApplying, tutorialImportControls, tutorialImportRunning]);
-  useEffect(() => () => {
-    onTutorialImportBusyChange?.(false);
-    onTutorialImportProgressChange?.(null);
-  }, [onTutorialImportBusyChange, onTutorialImportProgressChange]);
+    onTutorialImportProgressChange?.(
+      tutorialImportControls && tutorialImportApplying ? backupProgress || mihonProgress : null,
+    );
+  }, [
+    backupProgress,
+    mihonProgress,
+    onTutorialImportBusyChange,
+    onTutorialImportProgressChange,
+    tutorialImportApplying,
+    tutorialImportControls,
+    tutorialImportRunning,
+  ]);
+  useEffect(
+    () => () => {
+      onTutorialImportBusyChange?.(false);
+      onTutorialImportProgressChange?.(null);
+    },
+    [onTutorialImportBusyChange, onTutorialImportProgressChange],
+  );
 
   const handleSectionScroll = (event) => {
     const scrollArea = event.currentTarget;
@@ -726,34 +849,46 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           if (cloudSync.getState().status !== 'signed-out') throw error;
         }
       }
-      await Promise.all([clearPersistentLibraryCoverCache(), clearSourceCache(), clearRecentChapters(), clearOfflineChapters()]);
+      await Promise.all([
+        clearPersistentLibraryCoverCache(),
+        clearSourceCache(),
+        clearRecentChapters(),
+        clearOfflineChapters(),
+      ]);
       const keys = [];
       for (let index = 0; index < localStorage.length; index += 1) {
         const key = localStorage.key(index);
         if (key?.startsWith('cytlex:')) keys.push(key);
       }
       keys.forEach((key) => localStorage.removeItem(key));
-      ['fobi:favs', 'fobi:cats:v1', 'fobi:settings:v1', 'fobi:extensions:v1', 'fobi:theme']
-        .forEach((key) => localStorage.removeItem(key));
+      ['fobi:favs', 'fobi:cats:v1', 'fobi:settings:v1', 'fobi:extensions:v1', 'fobi:theme'].forEach((key) =>
+        localStorage.removeItem(key),
+      );
       window.location.reload();
     } catch (error) {
       setWebDataResetBusy(false);
       toast({
         title: 'No se pudieron restablecer todos los datos',
         description: error?.message || 'Inténtalo de nuevo.',
-        variant: 'error'
+        variant: 'error',
       });
     }
   };
 
   useEffect(() => settings.subscribe(setS), []);
-  useEffect(() => () => {
-    cancelAnimationFrame(languageLayoutFrameRef.current);
-    clearTimeout(languageLayoutTimerRef.current);
-  }, []);
-  useEffect(() => () => {
-    if (tutorialPreview) sessionSeccion = '';
-  }, [tutorialPreview]);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(languageLayoutFrameRef.current);
+      clearTimeout(languageLayoutTimerRef.current);
+    },
+    [],
+  );
+  useEffect(
+    () => () => {
+      if (tutorialPreview) sessionSeccion = '';
+    },
+    [tutorialPreview],
+  );
   useEffect(() => {
     if (tutorialImportControls) return;
     const params = new URLSearchParams(location.search);
@@ -763,7 +898,13 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     setSection(nextSection);
     sessionSeccion = nextSection;
   }, [location.search, tutorialImportControls]);
-  useEffect(() => tracking.subscribe(() => setLinkedCounts({ anilist: tracking.linkedCount('anilist'), comick: tracking.linkedCount('comick') })), []);
+  useEffect(
+    () =>
+      tracking.subscribe(() =>
+        setLinkedCounts({ anilist: tracking.linkedCount('anilist'), comick: tracking.linkedCount('comick') }),
+      ),
+    [],
+  );
   useEffect(() => {
     if (!connectHintFor) return;
     const timer = window.setTimeout(() => setConnectHintFor(null), 3000);
@@ -812,7 +953,10 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     };
     const unsubscribe = comickSession.subscribe(refreshComickState);
     void refreshComickState();
-    return () => { alive = false; unsubscribe(); };
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -854,9 +998,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const refreshComickCovers = async ({ refresh = false } = {}) => {
     if (refresh) comickList.clearLibrary();
     const entries = await comickList.myLibrary({ fresh: refresh });
-    tracking.updateComickCovers(new Map(entries
-      .filter((entry) => entry.hid && entry.cover_url)
-      .map((entry) => [String(entry.hid), entry.cover_url])));
+    tracking.updateComickCovers(
+      new Map(
+        entries.filter((entry) => entry.hid && entry.cover_url).map((entry) => [String(entry.hid), entry.cover_url]),
+      ),
+    );
   };
 
   const refreshTrackingCache = async () => {
@@ -867,7 +1013,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       if (comickState.connected) await refreshComickCovers({ refresh: true });
       toast({ title: t('Caché actualizada'), variant: 'success' });
     } catch (error) {
-      toast({ title: t('No se pudo actualizar la caché'), description: error?.message || t('Inténtalo de nuevo.'), variant: 'error' });
+      toast({
+        title: t('No se pudo actualizar la caché'),
+        description: error?.message || t('Inténtalo de nuevo.'),
+        variant: 'error',
+      });
     } finally {
       setTrackingCacheBusy(false);
     }
@@ -881,11 +1031,13 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     setConnectHintFor(null);
     set({ comickCover: enabled });
     if (enabled) {
-      void refreshComickCovers().catch((error) => toast({
-        title: t('No se pudieron actualizar las portadas de Comick'),
-        description: error?.message || t('Inténtalo de nuevo.'),
-        variant: 'error'
-      }));
+      void refreshComickCovers().catch((error) =>
+        toast({
+          title: t('No se pudieron actualizar las portadas de Comick'),
+          description: error?.message || t('Inténtalo de nuevo.'),
+          variant: 'error',
+        }),
+      );
     }
   };
 
@@ -909,7 +1061,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   };
   const setAppearance = (patch) => {
     const run = () => flushSync(() => set(patch));
-    if (!settings.get().performanceMode && !Object.hasOwn(patch, 'performanceMode') && typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
+    if (
+      !settings.get().performanceMode &&
+      !Object.hasOwn(patch, 'performanceMode') &&
+      typeof document !== 'undefined' &&
+      typeof document.startViewTransition === 'function'
+    ) {
       document.startViewTransition(run);
     } else {
       run();
@@ -952,10 +1109,13 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     setCats(lib.removeCat(pendingCat.id));
     toast({
       title: t('Categoría "{name}" eliminada', { name: pendingCat.name }),
-      description: t(pendingCat.inside.length === 1
-        ? '{count} manga eliminado de la biblioteca'
-        : '{count} mangas eliminados de la biblioteca', { count: pendingCat.inside.length }),
-      variant: 'info'
+      description: t(
+        pendingCat.inside.length === 1
+          ? '{count} manga eliminado de la biblioteca'
+          : '{count} mangas eliminados de la biblioteca',
+        { count: pendingCat.inside.length },
+      ),
+      variant: 'info',
     });
     setPendingCat(null);
   };
@@ -1008,11 +1168,19 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           link.download = fileName;
           link.click();
           window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-          toast({ title: 'Descarga iniciada', description: 'El navegador inició la descarga del respaldo.', variant: 'info' });
+          toast({
+            title: 'Descarga iniciada',
+            description: 'El navegador inició la descarga del respaldo.',
+            variant: 'info',
+          });
           return;
         }
       }
-      backupExportToastRef.current = toast({ title: 'Respaldo exportado', description: 'El archivo se guardó correctamente.', variant: 'success' });
+      backupExportToastRef.current = toast({
+        title: 'Respaldo exportado',
+        description: 'El archivo se guardó correctamente.',
+        variant: 'success',
+      });
     } catch (error) {
       if (error?.name === 'AbortError') return;
       toast({ title: 'No se pudo exportar el respaldo', description: error.message, variant: 'error' });
@@ -1048,13 +1216,18 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     }
   };
 
-  const finishBackupImport = async (blockedSources = backupUnavailableSources, requiredManifests = backupInstallManifests) => {
+  const finishBackupImport = async (
+    blockedSources = backupUnavailableSources,
+    requiredManifests = backupInstallManifests,
+  ) => {
     if (!backupCandidate) return;
     if (blockedSources.some((source) => source.blockedByAge)) return;
     if (activeImportRef.current) return;
     const uninstalled = requiredManifests.filter((manifest) => !extensions.isInstalled(manifest.id));
     if (uninstalled.length) {
-      throw new Error(`Instala estas extensiones antes de restaurar: ${uninstalled.map(({ name, id }) => name || id).join(', ')}.`);
+      throw new Error(
+        `Instala estas extensiones antes de restaurar: ${uninstalled.map(({ name, id }) => name || id).join(', ')}.`,
+      );
     }
     activeImportRef.current = true;
     onTutorialImportResult?.(null);
@@ -1081,8 +1254,8 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           'cytlex:settings:v1': JSON.stringify({
             ...importedSettings,
             showAdultExtensions: currentSettings.showAdultExtensions,
-            adultContentRatings: currentSettings.adultContentRatings
-          })
+            adultContentRatings: currentSettings.adultContentRatings,
+          }),
         };
       } catch {}
       restoreBackup(data);
@@ -1116,11 +1289,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           releaseBackgroundCoverProtection();
         }
       });
-      if (!tutorialImportControls) toast({
-        title: 'Respaldo restaurado',
-        description: `${t('Los datos se aplicaron correctamente')}.`,
-        variant: 'success'
-      });
+      if (!tutorialImportControls)
+        toast({
+          title: 'Respaldo restaurado',
+          description: `${t('Los datos se aplicaron correctamente')}.`,
+          variant: 'success',
+        });
       onTutorialImportResult?.('complete');
     } catch (error) {
       onTutorialImportResult?.('error');
@@ -1148,8 +1322,8 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
         const id = manga?.sourceId || 'leercapitulo';
         const resolvedId = extensions.resolveInstalledSource(id, manga?.sourceName, manga?.url) || id;
         const manifest = extensions.manifest(resolvedId);
-        const unavailable = !extensions.isInstalled(resolvedId)
-          || !isExtensionAllowed(manifest, settings.get().showAdultExtensions);
+        const unavailable =
+          !extensions.isInstalled(resolvedId) || !isExtensionAllowed(manifest, settings.get().showAdultExtensions);
         if (!unavailable) return;
         const source = sources.get(id) || { id, resolvedId, name: manga?.sourceName || manifest?.name || id, count: 0 };
         source.count += 1;
@@ -1163,21 +1337,26 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       const indexUrl = settings.get().extIndexUrl?.trim() || DEFAULT_EXTENSION_REPOSITORY;
       let repository = [];
       if ([...sources.values()].some((source) => !extensions.isInstalled(source.resolvedId))) {
-        try { repository = await extensions.repoIndex(indexUrl); } catch {}
+        try {
+          repository = await extensions.repoIndex(indexUrl);
+        } catch {}
       }
       const manifests = new Map();
       const showAdultExtensions = settings.get().showAdultExtensions;
-      const missing = [...sources.values()].filter((source) => !extensions.isInstalled(source.resolvedId)).map((source) => {
-        const manifest = extensionForSource(repository, source.id) || extensionForSource(repository, source.resolvedId);
-        const fallback = manifest || extensions.manifest(source.resolvedId) || extensions.manifest(source.id);
-        const installable = canInstallExtension(fallback) && isExtensionAllowed(fallback, showAdultExtensions);
-        if (installable) manifests.set(fallback.id, fallback);
-        return { ...source, manifest: installable ? fallback : null, cytlexManifest: fallback?.id ? fallback : null };
-      });
+      const missing = [...sources.values()]
+        .filter((source) => !extensions.isInstalled(source.resolvedId))
+        .map((source) => {
+          const manifest =
+            extensionForSource(repository, source.id) || extensionForSource(repository, source.resolvedId);
+          const fallback = manifest || extensions.manifest(source.resolvedId) || extensions.manifest(source.id);
+          const installable = canInstallExtension(fallback) && isExtensionAllowed(fallback, showAdultExtensions);
+          if (installable) manifests.set(fallback.id, fallback);
+          return { ...source, manifest: installable ? fallback : null, cytlexManifest: fallback?.id ? fallback : null };
+        });
       setBackupMissingSources(missing);
       const unavailableSources = [...sources.values()].map((source) => {
-        const repositoryManifest = extensionForSource(repository, source.id)
-          || extensionForSource(repository, source.resolvedId);
+        const repositoryManifest =
+          extensionForSource(repository, source.id) || extensionForSource(repository, source.resolvedId);
         const installedManifest = extensions.isInstalled(source.resolvedId)
           ? extensions.manifest(source.resolvedId)
           : null;
@@ -1185,11 +1364,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
         return {
           ...source,
           cytlexManifest,
-          blockedByAge: !!cytlexManifest && !isExtensionAllowed(cytlexManifest, showAdultExtensions)
+          blockedByAge: !!cytlexManifest && !isExtensionAllowed(cytlexManifest, showAdultExtensions),
         };
       });
-      const reviewSources = unavailableSources.filter((source) =>
-        source.blockedByAge || !source.cytlexManifest || !canInstallExtension(source.cytlexManifest)
+      const reviewSources = unavailableSources.filter(
+        (source) => source.blockedByAge || !source.cytlexManifest || !canInstallExtension(source.cytlexManifest),
       );
       setBackupUnavailableSources(reviewSources);
       setBackupInstallManifests([...manifests.values()]);
@@ -1240,7 +1419,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       .filter(Boolean);
     set({
       showAdultExtensions: true,
-      adultContentRatings: [...new Set([...settings.get().adultContentRatings, ...ratings])]
+      adultContentRatings: [...new Set([...settings.get().adultContentRatings, ...ratings])],
     });
     adultImportTargetRef.current = null;
     if (target === 'backup') setBackupReviewOpen(false);
@@ -1262,10 +1441,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
 
   const continueBackupWithoutUnavailableSources = () => {
     if (backupCandidate) {
-      const sourceIds = new Set(backupUnavailableSources
-        .filter((source) => !source.blockedByAge)
-        .flatMap((source) => [source.id, source.resolvedId])
-        .filter(Boolean));
+      const sourceIds = new Set(
+        backupUnavailableSources
+          .filter((source) => !source.blockedByAge)
+          .flatMap((source) => [source.id, source.resolvedId])
+          .filter(Boolean),
+      );
       let favorites = [];
       try {
         const value = JSON.parse(backupCandidate.data['cytlex:favs'] || '[]');
@@ -1275,8 +1456,8 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
         ...backupCandidate,
         data: {
           ...backupCandidate.data,
-          'cytlex:favs': JSON.stringify(favorites.filter((manga) => !sourceIds.has(manga?.sourceId || 'leercapitulo')))
-        }
+          'cytlex:favs': JSON.stringify(favorites.filter((manga) => !sourceIds.has(manga?.sourceId || 'leercapitulo'))),
+        },
       });
     }
     setBackupReviewOpen(false);
@@ -1286,28 +1467,40 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const installBackupExtensions = async () => {
     if (!backupCandidate) return;
     const allowedManifests = backupInstallManifests.filter((manifest) =>
-      isExtensionAllowed(manifest, settings.get().showAdultExtensions)
+      isExtensionAllowed(manifest, settings.get().showAdultExtensions),
     );
     setBackupBusy(true);
     setBackupProgress({ label: 'Preparando las fuentes', current: 0, total: allowedManifests.length });
     try {
       const indexUrl = settings.get().extIndexUrl?.trim() || DEFAULT_EXTENSION_REPOSITORY;
       let current = 0;
-      const results = await Promise.allSettled(allowedManifests.map(async (manifest) => {
-        try {
-          if (!extensions.isInstalled(manifest.id)) await extensions.install(manifest, indexUrl, { backfillLibrary: false });
-        } finally {
-          current += 1;
-          setBackupProgress({ label: 'Preparando las fuentes', current, total: allowedManifests.length, currentLabel: manifest.name || manifest.id });
-        }
-      }));
-      const failed = results.flatMap((result, index) => result.status === 'rejected'
-        ? [allowedManifests[index].name || allowedManifests[index].id]
-        : []);
+      const results = await Promise.allSettled(
+        allowedManifests.map(async (manifest) => {
+          try {
+            if (!extensions.isInstalled(manifest.id))
+              await extensions.install(manifest, indexUrl, { backfillLibrary: false });
+          } finally {
+            current += 1;
+            setBackupProgress({
+              label: 'Preparando las fuentes',
+              current,
+              total: allowedManifests.length,
+              currentLabel: manifest.name || manifest.id,
+            });
+          }
+        }),
+      );
+      const failed = results.flatMap((result, index) =>
+        result.status === 'rejected' ? [allowedManifests[index].name || allowedManifests[index].id] : [],
+      );
       if (failed.length) throw new Error(`No se pudieron instalar: ${failed.join(', ')}.`);
       await finishBackupImport();
     } catch (error) {
-      toast({ title: 'No se pudieron instalar las extensiones', description: `${error.message} No se restauró el respaldo.`, variant: 'error' });
+      toast({
+        title: 'No se pudieron instalar las extensiones',
+        description: `${error.message} No se restauró el respaldo.`,
+        variant: 'error',
+      });
     } finally {
       setBackupBusy(false);
       setBackupProgress(null);
@@ -1328,15 +1521,25 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           toast({
             title: 'No se pudieron comprobar las extensiones',
             description: 'Vuelve a intentar la importación cuando el repositorio esté disponible.',
-            variant: 'error'
+            variant: 'error',
           });
           return;
         }
       }
-      const uninstalledExtensionIds = new Set(candidate.entries
-        .filter(({ manga }) => !extensions.isInstalled(manga.sourceId))
-        .map(({ manga, legacySourceId }) => manga.sourceId?.startsWith('mihon-') ? legacySourceId || manga.sourceId : manga.sourceId));
-      setMihonCandidate({ ...candidate, fileName, repository, indexUrl, uninstalledExtensionCount: uninstalledExtensionIds.size });
+      const uninstalledExtensionIds = new Set(
+        candidate.entries
+          .filter(({ manga }) => !extensions.isInstalled(manga.sourceId))
+          .map(({ manga, legacySourceId }) =>
+            manga.sourceId?.startsWith('mihon-') ? legacySourceId || manga.sourceId : manga.sourceId,
+          ),
+      );
+      setMihonCandidate({
+        ...candidate,
+        fileName,
+        repository,
+        indexUrl,
+        uninstalledExtensionCount: uninstalledExtensionIds.size,
+      });
     } catch (error) {
       toast({ title: 'Respaldo de Mihon no válido', description: error.message, variant: 'error' });
     }
@@ -1360,7 +1563,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     }
   };
 
-  const finishMihonImport = async (failedInstalls = [], blockedEntries = mihonBlockedEntries, sourceCandidate = mihonCandidate) => {
+  const finishMihonImport = async (
+    failedInstalls = [],
+    blockedEntries = mihonBlockedEntries,
+    sourceCandidate = mihonCandidate,
+  ) => {
     if (!sourceCandidate) return;
     if (blockedEntries.length) return;
     if (activeImportRef.current) return;
@@ -1372,14 +1579,15 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     try {
       const failedSourceIds = new Set(failedInstalls.map(({ id }) => id));
       const omitted = new Set([
-        ...sourceCandidate.entries.filter(({ manga, legacySourceId }) =>
-          failedSourceIds.has(manga.sourceId) || failedSourceIds.has(legacySourceId)
-        )
+        ...sourceCandidate.entries.filter(
+          ({ manga, legacySourceId }) => failedSourceIds.has(manga.sourceId) || failedSourceIds.has(legacySourceId),
+        ),
       ]);
       const candidate = {
         ...sourceCandidate,
-        entries: sourceCandidate.entries.filter((entry) => !omitted.has(entry))
-          .map((entry) => ({ ...entry, manga: { ...entry.manga } }))
+        entries: sourceCandidate.entries
+          .filter((entry) => !omitted.has(entry))
+          .map((entry) => ({ ...entry, manga: { ...entry.manga } })),
       };
       const mangas = candidate.entries.map(({ manga }) => manga);
       const incomingWorkKeys = new Set(mangas.map(mihonWorkKey).filter(Boolean));
@@ -1394,15 +1602,20 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       const result = importMihonBackup(candidate);
       clearLibraryUnreadCache();
       const importedFavorites = result.importedFavorites;
-      const backupCovers = new Map(importedFavorites.map((manga) => {
-        const favorite = lib.fav(manga.url, manga.sourceId || 'leercapitulo');
-        return [`${manga.sourceId || 'leercapitulo'}|${manga.url}`, favorite?.cover || ''];
-      }));
+      const backupCovers = new Map(
+        importedFavorites.map((manga) => {
+          const favorite = lib.fav(manga.url, manga.sourceId || 'leercapitulo');
+          return [`${manga.sourceId || 'leercapitulo'}|${manga.url}`, favorite?.cover || ''];
+        }),
+      );
       const releaseBackgroundCoverProtection = releaseCoverProtection;
       releaseCoverProtection = () => {};
       await scheduleImportedEnrichment(async () => {
-        try { await enrichImportedMihon(importedFavorites, backupCovers, setMihonProgress); }
-        finally { releaseBackgroundCoverProtection(); }
+        try {
+          await enrichImportedMihon(importedFavorites, backupCovers, setMihonProgress);
+        } finally {
+          releaseBackgroundCoverProtection();
+        }
       });
       window.dispatchEvent(new Event('cytlex:library-updated'));
       setMihonCandidate(null);
@@ -1413,11 +1626,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       setMihonReviewOpen(false);
       setMihonInstallOpen(false);
       setCats(lib.cats());
-      if (!tutorialImportControls) toast({
-        title: 'Respaldo de Mihon importado',
-        description: `${t('{count} mangas importados', { count: result.added + result.updated })}${omitted.size ? `, ${t('{count} omitidos', { count: omitted.size })}` : ''}.`,
-        variant: 'success'
-      });
+      if (!tutorialImportControls)
+        toast({
+          title: 'Respaldo de Mihon importado',
+          description: `${t('{count} mangas importados', { count: result.added + result.updated })}${omitted.size ? `, ${t('{count} omitidos', { count: omitted.size })}` : ''}.`,
+          variant: 'success',
+        });
       onTutorialImportResult?.('complete');
     } catch (error) {
       onTutorialImportResult?.('error');
@@ -1448,7 +1662,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           ? extensions.manifest(sourceId)
           : extensionForSource(mihonCandidate.repository, sourceId);
         const blockedByAge = !!manifest && !isExtensionAllowed(manifest, showAdultExtensions);
-        const unavailable = !manifest || !canInstallExtension(manifest) && !installed;
+        const unavailable = !manifest || (!canInstallExtension(manifest) && !installed);
         if (blockedByAge) blockedEntries.push(entry);
         else if (unavailable) unknownEntries.push(entry);
         else if (!installed) {
@@ -1464,7 +1678,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
             name: manifest?.name || entry.manga.sourceName || sourceId,
             count: 0,
             blockedByAge,
-            cytlexManifest: blockedByAge ? manifest : null
+            cytlexManifest: blockedByAge ? manifest : null,
           };
           source.count += 1;
           unavailableSources.set(groupKey, source);
@@ -1489,13 +1703,16 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   };
 
   const continueMihonImport = (omitUnavailableSources = false) => {
-    const sourceIds = new Set(mihonUnavailableSources
-      .filter((source) => !source.blockedByAge)
-      .map((source) => source.sourceId)
-      .filter(Boolean));
-    const candidate = omitUnavailableSources && mihonCandidate
-      ? { ...mihonCandidate, entries: mihonCandidate.entries.filter(({ manga }) => !sourceIds.has(manga.sourceId)) }
-      : mihonCandidate;
+    const sourceIds = new Set(
+      mihonUnavailableSources
+        .filter((source) => !source.blockedByAge)
+        .map((source) => source.sourceId)
+        .filter(Boolean),
+    );
+    const candidate =
+      omitUnavailableSources && mihonCandidate
+        ? { ...mihonCandidate, entries: mihonCandidate.entries.filter(({ manga }) => !sourceIds.has(manga.sourceId)) }
+        : mihonCandidate;
     if (omitUnavailableSources && candidate) setMihonCandidate(candidate);
     setMihonReviewOpen(false);
     if (mihonInstallManifests.length) {
@@ -1521,39 +1738,48 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
     try {
       const indexUrl = mihonCandidate.indexUrl;
       let current = 0;
-      const results = await Promise.all(mihonInstallManifests.map(async (manifest) => {
-        try {
-          if (controller.signal.aborted || extensions.isInstalled(manifest.id)) return { id: manifest.id, installed: false };
-          await extensions.install(manifest, indexUrl, { backfillLibrary: false });
-          return { id: manifest.id, name: manifest.name || manifest.id, installed: true };
-        } catch {
-          return { id: manifest.id, name: manifest.name || manifest.id, error: true };
-        } finally {
-          current += 1;
-          setMihonProgress({
-            label: controller.signal.aborted ? 'Cancelando instalación' : 'Instalando extensiones',
-            current,
-            total: mihonInstallManifests.length,
-            currentLabel: manifest.name || manifest.id
-          });
-        }
-      }));
+      const results = await Promise.all(
+        mihonInstallManifests.map(async (manifest) => {
+          try {
+            if (controller.signal.aborted || extensions.isInstalled(manifest.id))
+              return { id: manifest.id, installed: false };
+            await extensions.install(manifest, indexUrl, { backfillLibrary: false });
+            return { id: manifest.id, name: manifest.name || manifest.id, installed: true };
+          } catch {
+            return { id: manifest.id, name: manifest.name || manifest.id, error: true };
+          } finally {
+            current += 1;
+            setMihonProgress({
+              label: controller.signal.aborted ? 'Cancelando instalación' : 'Instalando extensiones',
+              current,
+              total: mihonInstallManifests.length,
+              currentLabel: manifest.name || manifest.id,
+            });
+          }
+        }),
+      );
       const installedIds = results.filter(({ installed }) => installed).map(({ id }) => id);
       if (controller.signal.aborted) {
         await Promise.all(installedIds.map((id) => extensions.uninstall(id)));
       }
       throwIfAborted(controller.signal);
       const failedInstalls = results.filter(({ error }) => error).map(({ id, name }) => ({ id, name }));
-      mihonInstallManifests.filter(({ id }) => !extensions.isInstalled(id)).forEach((manifest) => {
-        if (!failedInstalls.some(({ id }) => id === manifest.id)) {
-          failedInstalls.push({ id: manifest.id, name: manifest.name || manifest.id });
-        }
-      });
+      mihonInstallManifests
+        .filter(({ id }) => !extensions.isInstalled(id))
+        .forEach((manifest) => {
+          if (!failedInstalls.some(({ id }) => id === manifest.id)) {
+            failedInstalls.push({ id: manifest.id, name: manifest.name || manifest.id });
+          }
+        });
       setMihonInstallOpen(false);
       await finishMihonImport(failedInstalls);
     } catch (error) {
       if (!controller.signal.aborted && error?.name !== 'AbortError') {
-        toast({ title: 'No se pudieron instalar las extensiones', description: `${error.message} No se importaron los mangas.`, variant: 'error' });
+        toast({
+          title: 'No se pudieron instalar las extensiones',
+          description: `${error.message} No se importaron los mangas.`,
+          variant: 'error',
+        });
       }
     } finally {
       setMihonBusy(false);
@@ -1571,9 +1797,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           stackOnMobile
           title={t('Idioma')}
           desc={t('Selecciona el idioma de la interfaz de Cytlex.')}
-          right={
-            <LanguageToggle value={language} onChange={changeLanguage} />
-          }
+          right={<LanguageToggle value={language} onChange={changeLanguage} />}
         />
         <Row
           scale={scale}
@@ -1601,7 +1825,13 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                 className="hover:bg-transparent hover:text-foreground"
                 disabled={s.coverSize <= 100}
                 onClick={() => adjustCoverSize(-10)}
-                style={{ width: px(28, scale, 24), height: px(28, scale, 24), fontSize: fontPx(18, scale, 15), lineHeight: 1, alignSelf: 'center' }}
+                style={{
+                  width: px(28, scale, 24),
+                  height: px(28, scale, 24),
+                  fontSize: fontPx(18, scale, 15),
+                  lineHeight: 1,
+                  alignSelf: 'center',
+                }}
               >
                 −
               </Button>
@@ -1612,7 +1842,9 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   style={{ width: px(56, scale, 52), height: px(32, scale, 28), fontSize: fontPx(14, scale, 12) }}
                 >
                   {s.coverSize}
-                  <span className="text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>px</span>
+                  <span className="text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>
+                    px
+                  </span>
                 </output>
               </div>
               <Button
@@ -1623,7 +1855,13 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                 className="hover:bg-transparent hover:text-foreground"
                 disabled={s.coverSize >= 240}
                 onClick={() => adjustCoverSize(10)}
-                style={{ width: px(28, scale, 24), height: px(28, scale, 24), fontSize: fontPx(18, scale, 15), lineHeight: 1, alignSelf: 'center' }}
+                style={{
+                  width: px(28, scale, 24),
+                  height: px(28, scale, 24),
+                  fontSize: fontPx(18, scale, 15),
+                  lineHeight: 1,
+                  alignSelf: 'center',
+                }}
               >
                 +
               </Button>
@@ -1634,7 +1872,14 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           scale={scale}
           title={t('Modo rendimiento')}
           desc={t('Detiene las animaciones continuas sin bloquear los cambios de la interfaz.')}
-          right={<Switch on={s.performanceMode} onChange={(performanceMode) => setAppearance({ performanceMode })} label="Modo rendimiento" scale={scale} />}
+          right={
+            <Switch
+              on={s.performanceMode}
+              onChange={(performanceMode) => setAppearance({ performanceMode })}
+              label="Modo rendimiento"
+              scale={scale}
+            />
+          }
         />
         <div style={{ paddingTop: px(14, scale, 10) }}>
           <h3 className="mb-3 font-medium leading-tight md:mb-2" style={{ fontSize: fontPx(14, scale, 12) }}>
@@ -1657,7 +1902,9 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   }}
                   className={cn(
                     'rounded-xl border-2 p-4 text-left transition-colors md:p-3',
-                    on ? 'border-primary bg-card shadow-[inset_0_0_0_1px_hsl(var(--primary))]' : 'border-border/40 bg-card hover:bg-accent/30'
+                    on
+                      ? 'border-primary bg-card shadow-[inset_0_0_0_1px_hsl(var(--primary))]'
+                      : 'border-border/40 bg-card hover:bg-accent/30',
                   )}
                 >
                   <div className="mb-3 flex gap-2 md:mb-2 md:gap-1.5">
@@ -1670,7 +1917,10 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                       style={{ background: sw[1] }}
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-2 font-medium" style={{ fontSize: fontPx(14, scale, 12) }}>
+                  <div
+                    className="flex items-center justify-between gap-2 font-medium"
+                    style={{ fontSize: fontPx(14, scale, 12) }}
+                  >
                     <span>{t(theme.name)}</span>
                   </div>
                   <div className="text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>
@@ -1698,7 +1948,10 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               Icon={LibraryIcon}
               value={s.libraryView}
               onChange={(v) => set({ libraryView: v })}
-              options={[['grid', 'Portadas'], ['list', 'Compacta']]}
+              options={[
+                ['grid', 'Portadas'],
+                ['list', 'Compacta'],
+              ]}
             />
           }
         />
@@ -1724,10 +1977,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   role="tooltip"
                   className={cn(
                     'pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-lg border border-border bg-card px-3 py-2 text-left text-xs text-card-foreground opacity-0 shadow-lg transition-opacity duration-150 md:group-hover:opacity-100 md:group-focus-visible:opacity-100',
-                    chaptersPerRowTipOpen && 'max-md:opacity-100'
+                    chaptersPerRowTipOpen && 'max-md:opacity-100',
                   )}
                 >
-                  {t('Pro Tip: En celulares se fuerza a un solo capítulo por fila para evitar el desbordamiento de la información.')}
+                  {t(
+                    'Pro Tip: En celulares se fuerza a un solo capítulo por fila para evitar el desbordamiento de la información.',
+                  )}
                 </span>
               </button>
             </>
@@ -1751,7 +2006,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   Icon={Columns3}
                   value={s.chaptersPerRow}
                   onChange={(v) => set({ chaptersPerRow: v })}
-                  options={[[1, '1'], [2, '2'], [3, '3']]}
+                  options={[
+                    [1, '1'],
+                    [2, '2'],
+                    [3, '3'],
+                  ]}
                 />
               </div>
             </>
@@ -1779,10 +2038,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   role="tooltip"
                   className={cn(
                     'pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-lg border border-border bg-card px-3 py-2 text-left text-xs text-card-foreground opacity-0 shadow-lg transition-opacity duration-150 md:group-hover:opacity-100 md:group-focus-visible:opacity-100',
-                    libraryUnreadTipOpen && 'max-md:opacity-100'
+                    libraryUnreadTipOpen && 'max-md:opacity-100',
                   )}
                 >
-                  {t('Pro Tip: Desactivar esta opción podría mejorar el rendimiento en dispositivos de gama baja-media. Desactivala si ves que el desplazamiento en la biblioteca es muy lento.')}
+                  {t(
+                    'Pro Tip: Desactivar esta opción podría mejorar el rendimiento en dispositivos de gama baja-media. Desactivala si ves que el desplazamiento en la biblioteca es muy lento.',
+                  )}
                 </span>
               </button>
             </>
@@ -1865,46 +2126,71 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                 className={cn('flex items-center', i < cats.length - 1 && 'border-b border-border/70')}
                 style={{ gap: px(8, scale, 6), padding: `${px(6, scale, 5)} ${px(8, scale, 6)}` }}
               >
-                {editingCategory === c.id ? <Input
-                  autoFocus
-                  value={categoryDraft}
-                  onChange={(e) => setCategoryDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
-                    if (e.key === 'Escape') setEditingCategory(null);
-                  }}
-                  className="min-w-0 flex-1 border-none bg-transparent transition-colors focus:bg-background"
-                  aria-label={t(`Nombre de la categoría ${c.name}`)}
-                  style={{
-                    height: px(36, scale, 30),
-                    fontSize: fontPx(14, scale, 12),
-                    paddingLeft: px(10, scale, 7),
-                    paddingRight: px(10, scale, 7)
-                  }}
-                /> : <span className="flex min-w-0 flex-1 items-center" style={{ height: px(36, scale, 30), paddingLeft: px(10, scale, 7), fontSize: fontPx(14, scale, 12) }}><span className="truncate">{c.name}</span></span>}
+                {editingCategory === c.id ? (
+                  <Input
+                    autoFocus
+                    value={categoryDraft}
+                    onChange={(e) => setCategoryDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitRename();
+                      }
+                      if (e.key === 'Escape') setEditingCategory(null);
+                    }}
+                    className="min-w-0 flex-1 border-none bg-transparent transition-colors focus:bg-background"
+                    aria-label={t(`Nombre de la categoría ${c.name}`)}
+                    style={{
+                      height: px(36, scale, 30),
+                      fontSize: fontPx(14, scale, 12),
+                      paddingLeft: px(10, scale, 7),
+                      paddingRight: px(10, scale, 7),
+                    }}
+                  />
+                ) : (
+                  <span
+                    className="flex min-w-0 flex-1 items-center"
+                    style={{
+                      height: px(36, scale, 30),
+                      paddingLeft: px(10, scale, 7),
+                      fontSize: fontPx(14, scale, 12),
+                    }}
+                  >
+                    <span className="truncate">{c.name}</span>
+                  </span>
+                )}
                 <span
                   className="category-count shrink-0 bg-muted text-center tabular-nums text-muted-foreground"
                   style={{
                     minWidth: px(30, scale, 24),
                     padding: `${px(4, scale, 3)} ${px(7, scale, 5)}`,
-                    fontSize: fontPx(12, scale, 10)
+                    fontSize: fontPx(12, scale, 10),
                   }}
                   title={t(`${counts.get(c.id) || 0} mangas en esta categoría`)}
                 >
                   {counts.get(c.id) || 0}
                 </span>
                 <Button
-                  variant="ghost" size="icon" className="shrink-0 text-muted-foreground"
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0 text-muted-foreground"
                   title={editingCategory === c.id ? t('Guardar nombre') : t('Editar categoría')}
                   aria-label={editingCategory === c.id ? t('Guardar nombre') : t('Editar categoría')}
                   disabled={editingCategory === c.id && !categoryDraft.trim()}
                   onClick={() => {
                     if (editingCategory === c.id) commitRename();
-                    else { setEditingCategory(c.id); setCategoryDraft(c.name); }
+                    else {
+                      setEditingCategory(c.id);
+                      setCategoryDraft(c.name);
+                    }
                   }}
                   style={{ width: px(34, scale, 29), height: px(34, scale, 29) }}
                 >
-                  {editingCategory === c.id ? <Check style={{ width: px(15, scale, 13), height: px(15, scale, 13) }} /> : <Pencil style={{ width: px(15, scale, 13), height: px(15, scale, 13) }} />}
+                  {editingCategory === c.id ? (
+                    <Check style={{ width: px(15, scale, 13), height: px(15, scale, 13) }} />
+                  ) : (
+                    <Pencil style={{ width: px(15, scale, 13), height: px(15, scale, 13) }} />
+                  )}
                 </Button>
                 <Button
                   variant="ghost"
@@ -1929,10 +2215,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           </p>
         )}
 
-        <div
-          className="flex items-center"
-          style={{ gap: px(8, scale, 6), marginTop: px(12, scale, 10) }}
-        >
+        <div className="flex items-center" style={{ gap: px(8, scale, 6), marginTop: px(12, scale, 10) }}>
           <Input
             placeholder={t('Nueva categoría…')}
             value={newCat}
@@ -1944,7 +2227,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               height: px(38, scale, 32),
               fontSize: fontPx(14, scale, 12),
               paddingLeft: px(12, scale, 9),
-              paddingRight: px(12, scale, 9)
+              paddingRight: px(12, scale, 9),
             }}
           />
           <Button
@@ -1955,7 +2238,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               height: px(38, scale, 32),
               paddingLeft: px(12, scale, 9),
               paddingRight: px(12, scale, 9),
-              fontSize: fontPx(14, scale, 12)
+              fontSize: fontPx(14, scale, 12),
             }}
           >
             <Plus style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
@@ -2012,7 +2295,9 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           <Input
             value={repoInput}
             onChange={(e) => setRepoInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') addRepo(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') addRepo();
+            }}
             placeholder="https://…/index.json"
             spellCheck={false}
             className="min-w-0 flex-1 basis-40 bg-muted/50 border-none font-mono"
@@ -2021,7 +2306,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               height: px(34, scale, 28),
               fontSize: fontPx(13, scale, 11),
               paddingLeft: px(12, scale, 9),
-              paddingRight: px(12, scale, 9)
+              paddingRight: px(12, scale, 9),
             }}
           />
           <Button
@@ -2046,13 +2331,26 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               setConfirmRemoveRepo(false);
             }}
             className="shrink-0"
-            style={{ height: px(34, scale, 28), fontSize: fontPx(12, scale, 10), paddingLeft: px(10, scale, 8), paddingRight: px(10, scale, 8) }}
+            style={{
+              height: px(34, scale, 28),
+              fontSize: fontPx(12, scale, 10),
+              paddingLeft: px(10, scale, 8),
+              paddingRight: px(10, scale, 8),
+            }}
           >
-            {s.extIndexUrl === DEFAULT_EXTENSION_REPOSITORY
-              ? t('Repositorio agregado')
-              : s.extIndexUrl
-                ? t('Usar repositorio oficial')
-                : <><Plus aria-hidden="true" style={{ width: px(14, scale, 12), height: px(14, scale, 12), marginRight: px(6, scale, 4) }} />{t('Repositorio oficial')}</>}
+            {s.extIndexUrl === DEFAULT_EXTENSION_REPOSITORY ? (
+              t('Repositorio agregado')
+            ) : s.extIndexUrl ? (
+              t('Usar repositorio oficial')
+            ) : (
+              <>
+                <Plus
+                  aria-hidden="true"
+                  style={{ width: px(14, scale, 12), height: px(14, scale, 12), marginRight: px(6, scale, 4) }}
+                />
+                {t('Repositorio oficial')}
+              </>
+            )}
           </Button>
         </div>
         {s.extIndexUrl && (
@@ -2101,7 +2399,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                         setConfirmRemoveRepo(false);
                         set({ extIndexUrl: '' });
                       }}
-                      style={{ height: px(28, scale, 24), fontSize: fontPx(12, scale, 10), paddingLeft: px(10, scale, 8), paddingRight: px(10, scale, 8) }}
+                      style={{
+                        height: px(28, scale, 24),
+                        fontSize: fontPx(12, scale, 10),
+                        paddingLeft: px(10, scale, 8),
+                        paddingRight: px(10, scale, 8),
+                      }}
                     >
                       {t('Quitar')}
                     </Button>
@@ -2128,16 +2431,21 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           first
           title="Apps de seguimiento"
           desc={`${t('Servicios vinculados')}: ${Number(authState.connected) + Number(comickState.connected)}`}
-          right={(
+          right={
             <Button
               size="sm"
               onClick={() => setTrackingProvidersOpen(true)}
-              style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
+              style={{
+                height: px(36, scale, 30),
+                fontSize: fontPx(14, scale, 12),
+                paddingLeft: px(12, scale, 9),
+                paddingRight: px(12, scale, 9),
+              }}
             >
               <Link2 className="mr-2" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
               {t(authState.connected || comickState.connected ? 'Administrar servicios' : 'Conectar servicio')}
             </Button>
-          )}
+          }
         />
 
         <Dialog
@@ -2169,7 +2477,15 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               </div>
               <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
                 {authState.connected && (
-                  <Button variant="secondary" size="sm" className="max-sm:px-2 max-sm:text-xs" onClick={() => { setTrackingProvidersOpen(false); setTrackingListProvider('anilist'); }}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
+                    onClick={() => {
+                      setTrackingProvidersOpen(false);
+                      setTrackingListProvider('anilist');
+                    }}
+                  >
                     {t('Ver mi lista')}
                   </Button>
                 )}
@@ -2185,7 +2501,8 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                       setAuthViewer(null);
                     }}
                   >
-                    <LogOut className="mr-2 h-4 w-4" />{t('Desconectar')}
+                    <LogOut className="mr-2 h-4 w-4" />
+                    {t('Desconectar')}
                   </Button>
                 ) : (
                   <Button size="sm" onClick={connect} disabled={authBusy}>
@@ -2194,7 +2511,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   </Button>
                 )}
               </div>
-              {authErr && <p role="alert" className="basis-full text-sm text-destructive">{authErr}</p>}
+              {authErr && (
+                <p role="alert" className="basis-full text-sm text-destructive">
+                  {authErr}
+                </p>
+              )}
             </section>
 
             <section className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
@@ -2211,7 +2532,15 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               </div>
               <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
                 {comickState.connected && (
-                  <Button variant="secondary" size="sm" className="max-sm:px-2 max-sm:text-xs" onClick={() => { setTrackingProvidersOpen(false); setTrackingListProvider('comick'); }}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
+                    onClick={() => {
+                      setTrackingProvidersOpen(false);
+                      setTrackingListProvider('comick');
+                    }}
+                  >
                     {t('Ver mi lista')}
                   </Button>
                 )}
@@ -2226,16 +2555,30 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                       setComickProfile(null);
                     }}
                   >
-                    <LogOut className="mr-2 h-4 w-4" />{t('Desconectar')}
+                    <LogOut className="mr-2 h-4 w-4" />
+                    {t('Desconectar')}
                   </Button>
                 ) : (
-                  <Button size="sm" className="max-sm:px-2 max-sm:text-xs" onClick={connectComick} disabled={comickBusy}>
-                    {comickBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
+                  <Button
+                    size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
+                    onClick={connectComick}
+                    disabled={comickBusy}
+                  >
+                    {comickBusy ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Link2 className="mr-2 h-4 w-4" />
+                    )}
                     {t('Conectar')}
                   </Button>
                 )}
               </div>
-              {comickErr && <p role="alert" className="basis-full text-sm text-destructive">{comickErr}</p>}
+              {comickErr && (
+                <p role="alert" className="basis-full text-sm text-destructive">
+                  {comickErr}
+                </p>
+              )}
             </section>
           </div>
         </Dialog>
@@ -2275,12 +2618,7 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
           desc="Cambia las portadas de tus mangas guardados por las de Comick (solo mangas vinculados a Comick)"
           right={
             <div className="relative flex items-center">
-              <Switch
-                scale={scale}
-                on={s.comickCover}
-                onChange={toggleComickCover}
-                label="Mostrar portada de Comick"
-              />
+              <Switch scale={scale} on={s.comickCover} onChange={toggleComickCover} label="Mostrar portada de Comick" />
               <ConnectHint
                 open={connectHintFor === 'comick-cover'}
                 hintRef={connectHintRef}
@@ -2320,10 +2658,13 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                   height: px(36, scale, 30),
                   fontSize: fontPx(14, scale, 12),
                   paddingLeft: px(12, scale, 9),
-                  paddingRight: px(12, scale, 9)
+                  paddingRight: px(12, scale, 9),
                 }}
               >
-                <RefreshCw className={cn('mr-2', trackingCacheBusy && 'animate-spin')} style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
+                <RefreshCw
+                  className={cn('mr-2', trackingCacheBusy && 'animate-spin')}
+                  style={{ width: px(16, scale, 13), height: px(16, scale, 13) }}
+                />
                 {t('Refrescar caché')}
               </Button>
               <ConnectHint
@@ -2350,7 +2691,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
             event.currentTarget.value = '';
             if (!file) return;
             if (file.size > 100 * 1024 * 1024) {
-              toast({ title: 'Respaldo demasiado grande', description: 'El límite de importación es 100 MB.', variant: 'error' });
+              toast({
+                title: 'Respaldo demasiado grande',
+                description: 'El límite de importación es 100 MB.',
+                variant: 'error',
+              });
               return;
             }
             setBackupBusy(true);
@@ -2374,7 +2719,11 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
             event.currentTarget.value = '';
             if (!file) return;
             if (file.size > 100 * 1024 * 1024) {
-              toast({ title: 'Respaldo demasiado grande', description: 'El límite de importación es 100 MB.', variant: 'error' });
+              toast({
+                title: 'Respaldo demasiado grande',
+                description: 'El límite de importación es 100 MB.',
+                variant: 'error',
+              });
               return;
             }
             setBackupBusy(true);
@@ -2396,7 +2745,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
               size="sm"
               onClick={exportBackup}
               disabled={backupBusy}
-              style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
+              style={{
+                height: px(36, scale, 30),
+                fontSize: fontPx(14, scale, 12),
+                paddingLeft: px(12, scale, 9),
+                paddingRight: px(12, scale, 9),
+              }}
             >
               <Download className="mr-2" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
               {t('Exportar')}
@@ -2414,7 +2768,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                 variant="secondary"
                 onClick={() => void importBackup()}
                 disabled={backupBusy}
-                style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(12, scale, 9),
+                  paddingRight: px(12, scale, 9),
+                }}
               >
                 <Upload className="mr-2" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
                 {t('Importar')}
@@ -2434,7 +2793,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                 variant="secondary"
                 onClick={() => void importMihon()}
                 disabled={backupBusy || mihonBusy}
-                style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(12, scale, 9),
+                  paddingRight: px(12, scale, 9),
+                }}
               >
                 <Upload className="mr-2" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
                 {t('Importar Mihon')}
@@ -2454,7 +2818,12 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
                 variant="destructive"
                 onClick={() => setConfirmWebDataReset(true)}
                 disabled={webDataResetBusy}
-                style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(12, scale, 9),
+                  paddingRight: px(12, scale, 9),
+                }}
               >
                 <Trash2 className="mr-2" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
                 {t('Restablecer')}
@@ -2469,90 +2838,128 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   } else if (section === 'apoyo') {
     content = (
       <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))' }}>
-      <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
-        <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
-          <div
-            className="extension-logo-tile bg-secondary text-secondary-foreground grid place-items-center shrink-0 overflow-hidden"
-            style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
-          >
-            <svg viewBox="0 0 24 24" fill="#FF6433" aria-hidden="true" style={{ width: px(24, scale, 19), height: px(24, scale, 19) }}>
-              <path d="M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298" />
-            </svg>
+        <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
+          <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
+            <div
+              className="extension-logo-tile bg-secondary text-secondary-foreground grid place-items-center shrink-0 overflow-hidden"
+              style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="#FF6433"
+                aria-hidden="true"
+                style={{ width: px(24, scale, 19), height: px(24, scale, 19) }}
+              >
+                <path d="M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298" />
+              </svg>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold truncate" style={{ fontSize: fontPx(15, scale, 13) }}>
+                Ko-fi
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const url = 'https://ko-fi.com/fobicho';
+                if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
+                else window.open(url, '_blank', 'noopener');
+              }}
+              style={{
+                height: px(36, scale, 30),
+                fontSize: fontPx(14, scale, 12),
+                paddingLeft: px(12, scale, 9),
+                paddingRight: px(12, scale, 9),
+              }}
+            >
+              {t('Apoyar en Ko-fi')}
+            </Button>
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-semibold truncate" style={{ fontSize: fontPx(15, scale, 13) }}>Ko-fi</div>
+        </Card>
+        <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
+          <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
+            <div
+              className="extension-logo-tile grid shrink-0 place-items-center overflow-hidden bg-secondary text-[#003087]"
+              style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+                style={{ width: px(24, scale, 19), height: px(24, scale, 19) }}
+              >
+                <path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z" />
+              </svg>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold" style={{ fontSize: fontPx(15, scale, 13) }}>
+                PayPal
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const url = 'https://paypal.me/fobichin';
+                if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
+                else window.open(url, '_blank', 'noopener');
+              }}
+              style={{
+                height: px(36, scale, 30),
+                fontSize: fontPx(14, scale, 12),
+                paddingLeft: px(12, scale, 9),
+                paddingRight: px(12, scale, 9),
+              }}
+            >
+              {t('Apoyar con PayPal')}
+            </Button>
           </div>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              const url = 'https://ko-fi.com/fobicho';
-              if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
-              else window.open(url, '_blank', 'noopener');
-            }}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
-          >
-            {t('Apoyar en Ko-fi')}
-          </Button>
-        </div>
-      </Card>
-      <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
-        <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
-          <div
-            className="extension-logo-tile grid shrink-0 place-items-center overflow-hidden bg-secondary text-[#003087]"
-            style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
-          >
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ width: px(24, scale, 19), height: px(24, scale, 19) }}>
-              <path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z" />
-            </svg>
+        </Card>
+        <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
+          <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
+            <div
+              className="extension-logo-tile grid shrink-0 place-items-center overflow-hidden bg-secondary"
+              style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
+            >
+              <svg
+                viewBox="0 0 30 20"
+                aria-hidden="true"
+                style={{ width: px(28, scale, 23), height: px(19, scale, 15) }}
+              >
+                <rect width="30" height="20" rx="1" fill="#fff" />
+                <path d="M0 10h30v10H0z" fill="#d52b1e" />
+                <path d="M0 0h10v10H0z" fill="#0039a6" />
+                <path
+                  d="m5 1.5 1.03 3.17h3.34L6.67 6.63l1.03 3.17L5 7.84l-2.7 1.96 1.03-3.17-2.7-1.96h3.34z"
+                  fill="#fff"
+                />
+              </svg>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold" style={{ fontSize: fontPx(15, scale, 13) }}>
+                {t('Pago local')}
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const url = 'https://discord.gg/HU8fdmjgmE';
+                if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
+                else window.open(url, '_blank', 'noopener');
+              }}
+              style={{
+                height: px(36, scale, 30),
+                fontSize: fontPx(14, scale, 12),
+                paddingLeft: px(12, scale, 9),
+                paddingRight: px(12, scale, 9),
+              }}
+            >
+              {t('Coordinar por Discord')}
+            </Button>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-semibold" style={{ fontSize: fontPx(15, scale, 13) }}>PayPal</div>
-          </div>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              const url = 'https://paypal.me/fobichin';
-              if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
-              else window.open(url, '_blank', 'noopener');
-            }}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
-          >
-            {t('Apoyar con PayPal')}
-          </Button>
-        </div>
-      </Card>
-      <Card className="relative rounded-lg border-border/50 shadow-none hover:shadow-none">
-        <div className="flex min-w-0 items-center" style={{ padding: px(14, scale, 11), gap: px(12, scale, 9) }}>
-          <div
-            className="extension-logo-tile grid shrink-0 place-items-center overflow-hidden bg-secondary"
-            style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }}
-          >
-            <svg viewBox="0 0 30 20" aria-hidden="true" style={{ width: px(28, scale, 23), height: px(19, scale, 15) }}>
-              <rect width="30" height="20" rx="1" fill="#fff" />
-              <path d="M0 10h30v10H0z" fill="#d52b1e" />
-              <path d="M0 0h10v10H0z" fill="#0039a6" />
-              <path d="m5 1.5 1.03 3.17h3.34L6.67 6.63l1.03 3.17L5 7.84l-2.7 1.96 1.03-3.17-2.7-1.96h3.34z" fill="#fff" />
-            </svg>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-semibold" style={{ fontSize: fontPx(15, scale, 13) }}>{t('Pago local')}</div>
-          </div>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              const url = 'https://discord.gg/HU8fdmjgmE';
-              if (window.cytlex?.openExternal) window.cytlex.openExternal(url);
-              else window.open(url, '_blank', 'noopener');
-            }}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(12, scale, 9), paddingRight: px(12, scale, 9) }}
-          >
-            {t('Coordinar por Discord')}
-          </Button>
-        </div>
-      </Card>
+        </Card>
       </div>
     );
   }
@@ -2560,32 +2967,41 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
   const backupInstallRowsById = new Map();
   const backupHasBlockedSources = backupUnavailableSources.some((source) => source.blockedByAge);
   const mihonHasBlockedSources = mihonUnavailableSources.some((source) => source.blockedByAge);
-  backupMissingSources.filter((source) => source.manifest).forEach((source) => {
-    const installedId = extensions.resolveInstalledSource(source.resolvedId || source.id, source.name)
-      || source.resolvedId || source.id;
-    const current = backupInstallRowsById.get(installedId);
-    if (current) {
-      current.count += source.count;
-      return;
-    }
-    const installed = extensions.isInstalled(installedId);
-    const profile = source.manifest.config?.sources?.find((item) => item.id === installedId || item.id === source.id);
-    const displayManifest = profile
-      ? {
-        ...source.manifest,
-        ...profile,
-        name: source.manifest.id === 'mangadex'
-          ? profile.id === 'mangadex-en' ? 'MangaDex · Inglés' : 'MangaDex · Español'
-          : profile.name,
-        icon: profile.icon || source.manifest.icon
+  backupMissingSources
+    .filter((source) => source.manifest)
+    .forEach((source) => {
+      const installedId =
+        extensions.resolveInstalledSource(source.resolvedId || source.id, source.name) ||
+        source.resolvedId ||
+        source.id;
+      const current = backupInstallRowsById.get(installedId);
+      if (current) {
+        current.count += source.count;
+        return;
       }
-      : installed ? extensions.manifest(installedId) : source.manifest;
-    backupInstallRowsById.set(installedId, {
-      ...source,
-      displayManifest,
-      installed
+      const installed = extensions.isInstalled(installedId);
+      const profile = source.manifest.config?.sources?.find((item) => item.id === installedId || item.id === source.id);
+      const displayManifest = profile
+        ? {
+            ...source.manifest,
+            ...profile,
+            name:
+              source.manifest.id === 'mangadex'
+                ? profile.id === 'mangadex-en'
+                  ? 'MangaDex · Inglés'
+                  : 'MangaDex · Español'
+                : profile.name,
+            icon: profile.icon || source.manifest.icon,
+          }
+        : installed
+          ? extensions.manifest(installedId)
+          : source.manifest;
+      backupInstallRowsById.set(installedId, {
+        ...source,
+        displayManifest,
+        installed,
+      });
     });
-  });
   let backupMangas = [];
   try {
     const value = JSON.parse(backupCandidate?.data?.['cytlex:favs'] || '[]');
@@ -2612,593 +3028,915 @@ export default function Settings({ tutorialPreview = false, tutorialImportContro
       name: manifest?.name || manga?.sourceName || installedId,
       count: 0,
       displayManifest: manifest,
-      installed: true
+      installed: true,
     };
     current.count += 1;
     installedBackupSources.set(installedId, current);
   });
   installedBackupSources.forEach((source, id) => backupInstallRowsById.set(id, source));
-  const backupInstallRows = sortByName(backupInstallRowsById.values(), (source) => source.displayManifest?.name || source.name);
+  const backupInstallRows = sortByName(
+    backupInstallRowsById.values(),
+    (source) => source.displayManifest?.name || source.name,
+  );
 
   if (tutorialImportControls) tutorialImportControls.current = { importBackup, importMihon };
 
   return (
     <LanguageLayoutMotionProvider value={languageLayoutMotion}>
       <LayoutGroup id="settings-language-layout">
-        <div
-          className="flex h-full min-h-0 flex-col"
-        >
-      <div
-        className={cn(
-          'relative w-full min-w-0 shrink-0 bg-sidebar',
-          tutorialImportControls && 'hidden',
-          !isBrowserApp && '-mt-2 max-md:-mt-3'
-        )}
-        style={{ marginBottom: isBrowserApp ? 0 : px(12, scale, 8) }}
-      >
-        <nav
-          ref={sectionNavRef}
-          className="flex w-full min-w-0 items-center overflow-x-auto overscroll-x-contain whitespace-nowrap no-scrollbar"
-          aria-label="Secciones de ajustes"
-          style={{
-            gap: px(24, scale, 16),
-            minHeight: px(38, scale, 34),
-            paddingLeft: px(16, scale, 12),
-            paddingRight: px(16, scale, 12)
-          }}
-        >
-        {visibleSections.map((sec) => {
-          const on = sec.id === section;
-          return (
-            <motion.button
-              key={sec.id}
-              type="button"
-              layout={languageLayoutMotion && !reduceMotion ? 'size' : false}
-              transition={{ layout: { duration: reduceMotion ? 0 : 0.24, ease: [0.23, 1, 0.32, 1] } }}
-              aria-current={on ? 'page' : undefined}
-              onClick={(event) => {
-                if (on) {
-                  const content = document.querySelector('.settings-section-scroll');
-                  if (content?.scrollTop > 1) {
-                    content.scrollTo({ top: 0, behavior: 'smooth' });
-                    return;
-                  }
-                  revealSectionTab(event.currentTarget);
-                  return;
-                }
-                setSection(sec.id);
-                sessionSeccion = sec.id;
+        <div className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-col">
+          <div
+            className={cn(
+              'relative w-full min-w-0 shrink-0 bg-sidebar',
+              tutorialImportControls && 'hidden',
+              !isBrowserApp && '-mt-2 max-md:-mt-3',
+            )}
+            style={{ marginBottom: isBrowserApp ? 0 : px(12, scale, 8) }}
+          >
+            <nav
+              ref={sectionNavRef}
+              className="flex w-full min-w-0 items-center overflow-x-auto overscroll-x-contain whitespace-nowrap no-scrollbar"
+              aria-label="Secciones de ajustes"
+              style={{
+                gap: px(24, scale, 16),
+                minHeight: px(38, scale, 34),
+                paddingLeft: px(16, scale, 12),
+                paddingRight: px(16, scale, 12),
               }}
-              className="group relative shrink-0 p-0 transition-colors"
-              style={{ fontSize: fontPx(14, scale), scrollMarginInline: px(16, scale, 12) }}
             >
-              <SubrouteTabLabel active={on}>{t(sec.label)}</SubrouteTabLabel>
-            </motion.button>
-          );
-        })}
-        </nav>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 border-b border-border/70" />
-      </div>
-      <div
-        key={section}
-        className={cn('settings-section-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain', tutorialImportControls && 'hidden')}
-        style={settingsScrollbarCompensation ? { scrollbarGutter: 'stable' } : undefined}
-        onScroll={handleSectionScroll}
-      >
-        <div
-          className="min-w-0"
-          style={{
-            padding: settingsContentPadding,
-            paddingRight: `calc(${settingsContentPadding} - ${settingsScrollbarCompensation}px)`,
-            paddingTop: px(12, scale, 10),
-            paddingBottom: px(12, scale, 10)
-          }}
-        >
-          {content}
-        </div>
-      </div>
+              {visibleSections.map((sec) => {
+                const on = sec.id === section;
+                return (
+                  <motion.button
+                    key={sec.id}
+                    type="button"
+                    layout={languageLayoutMotion && !reduceMotion ? 'size' : false}
+                    transition={{ layout: { duration: reduceMotion ? 0 : 0.24, ease: [0.23, 1, 0.32, 1] } }}
+                    aria-current={on ? 'page' : undefined}
+                    onClick={(event) => {
+                      if (on) {
+                        const content = document.querySelector('.settings-section-scroll');
+                        if (content?.scrollTop > 1) {
+                          content.scrollTo({ top: 0, behavior: 'smooth' });
+                          return;
+                        }
+                        revealSectionTab(event.currentTarget);
+                        return;
+                      }
+                      setSection(sec.id);
+                      sessionSeccion = sec.id;
+                    }}
+                    className="group relative shrink-0 p-0 transition-colors"
+                    style={{ fontSize: fontPx(14, scale), scrollMarginInline: px(16, scale, 12) }}
+                  >
+                    <SubrouteTabLabel active={on}>{t(sec.label)}</SubrouteTabLabel>
+                  </motion.button>
+                );
+              })}
+            </nav>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 border-b border-border/70"
+            />
+          </div>
+          <div
+            key={section}
+            className={cn(
+              'settings-section-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain',
+              tutorialImportControls && 'hidden',
+            )}
+            style={settingsScrollbarCompensation ? { scrollbarGutter: 'stable' } : undefined}
+            onScroll={handleSectionScroll}
+          >
+            <div
+              className="min-w-0"
+              style={{
+                padding: settingsContentPadding,
+                paddingRight: `calc(${settingsContentPadding} - ${settingsScrollbarCompensation}px)`,
+                paddingTop: px(12, scale, 10),
+                paddingBottom: px(12, scale, 10),
+              }}
+            >
+              {content}
+            </div>
+          </div>
 
-      <Dialog
-        open={confirmWebDataReset}
-        onClose={() => { if (!webDataResetBusy) setConfirmWebDataReset(false); }}
-        title="Restablecer datos de Cytlex"
-        description={t('Se borrarán permanentemente la biblioteca, las categorías, el progreso, los ajustes, las extensiones instaladas, las portadas y las descargas locales guardadas en este navegador. También se cerrará la sesión en este dispositivo. Los datos de la cuenta en la nube no se borrarán y podrían volver a cargarse si inicias sesión otra vez.')}
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        <div className="flex justify-end" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            variant="outline"
-            onClick={() => setConfirmWebDataReset(false)}
-            disabled={webDataResetBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {t('Cancelar')}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={resetWebData}
-            disabled={webDataResetBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {webDataResetBusy ? <><Loader2 className="mr-2 animate-spin" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />{t('Restableciendo')}</> : t('Borrar datos')}
-          </Button>
-        </div>
-      </Dialog>
-      <Dialog
-        open={!!backupCandidate && !backupInstallOpen && !backupReviewOpen
-          && !(confirmAdultExtensions && adultImportTargetRef.current === 'backup')
-          && !tutorialImportRunning}
-        onClose={() => { if (!backupBusy) setBackupCandidate(null); }}
-        title="Importar respaldo de Cytlex"
-        description={t('Se restaurará {fileName} en Cytlex y reemplazará tus datos actuales. Las extensiones instaladas se mantendrán.', { fileName: backupCandidate?.fileName || 'el respaldo' })}
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        <BackupProgress progress={backupProgress} scale={scale} />
-        <div className="text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}>
-          <div>{backupMangas.length} {t('manga')} · {backupCategoryCount} {t('categorías')}</div>
-          <div style={{ marginTop: px(6, scale, 4) }}>
-            {t('{count} extensiones sin instalar.', { count: uninstalledBackupExtensionIds.size })}
-          </div>
-        </div>
-        <div className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={() => setBackupCandidate(null)}
-            disabled={backupBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {t('Cancelar')}
-          </Button>
-          <Button
-            className="w-full sm:w-auto"
-            onClick={confirmBackupImport}
-            disabled={backupBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {backupBusy ? <><Loader2 className="mr-2 animate-spin" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />{t('Restaurando')}</> : t('Restaurar')}
-          </Button>
-        </div>
-      </Dialog>
-      <Dialog
-        open={(backupReviewOpen || (confirmAdultExtensions && adultImportTargetRef.current === 'backup'))
-          && !tutorialImportRunning}
-        onClose={() => { if (!backupBusy) cancelBackupInstall(); }}
-        title={backupHasBlockedSources ? 'No se puede importar este respaldo' : 'Fuentes sin extensión instalable'}
-        description={backupHasBlockedSources
-          ? 'El respaldo incluye mangas de extensiones bloqueadas por tu configuración de edad. Confirma tu mayoría de edad para seguir adelante.'
-          : 'Cytlex no ofrece extensiones instalables para estas fuentes. Decide si quieres conservar esos mangas en la biblioteca.'}
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        {backupBusy && <BackupProgress progress={backupProgress} scale={scale} />}
-        <div className="space-y-4 text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}>
-          {[
-            backupHasBlockedSources
-              ? { title: 'Extensiones bloqueadas en Cytlex', sources: sortByName(backupUnavailableSources.filter((source) => source.blockedByAge)) }
-              : { title: 'Fuentes sin extensión instalable', sources: sortByName(backupUnavailableSources.filter((source) => !source.cytlexManifest || !canInstallExtension(source.cytlexManifest))) }
-          ].filter((group) => group.sources.length > 0).map((group) => (
-            <section key={group.title}>
-              <h3 className="mb-2 font-semibold text-foreground">{group.title}</h3>
-              <div className="space-y-2">
-                {group.sources.map((source) => (
-                  <div key={source.id} className="flex items-center justify-between gap-4">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-foreground" title={source.name}>{source.name}</span>
-                      {['MIXED', 'NSFW'].includes(String(source.cytlexManifest?.contentWarning || '').toUpperCase()) && (
-                        <span className="shrink-0 text-muted-foreground">
-                          +18 {String(source.cytlexManifest.contentWarning).toUpperCase()}
-                        </span>
-                      )}
-                    </div>
-                    <span className="shrink-0">{source.count} {t('manga')}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-        <div className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={cancelBackupInstall}
-            disabled={backupBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {t('Cancelar')}
-          </Button>
-          {backupHasBlockedSources ? (
-            <Button
-              className="w-full sm:w-auto"
-              onClick={() => {
-                adultImportTargetRef.current = 'backup';
-                setConfirmAdultExtensions(true);
-              }}
-              disabled={backupBusy}
-              style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-            >
-              {t('Habilitar +18 y continuar')}
-            </Button>
-          ) : (
-            <>
-              <Button
-                className="w-full sm:w-auto"
-                variant="outline"
-                onClick={continueBackupWithoutUnavailableSources}
-                disabled={backupBusy}
-                style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-              >
-                {t('Omitir mangas')}
-              </Button>
-              <Button
-                className="w-full sm:w-auto"
-                onClick={continueBackupImport}
-                disabled={backupBusy}
-                style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-              >
-                {t('Conservar mangas')}
-              </Button>
-            </>
-          )}
-        </div>
-      </Dialog>
-      <Dialog
-        open={backupInstallOpen && !tutorialImportRunning}
-        onClose={() => { if (!backupBusy) cancelBackupInstall(); }}
-        title="Mangas con extensiones disponibles"
-        description="Para importar los mangas de estas fuentes, Cytlex instalará las extensiones listadas."
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        {backupBusy && <BackupProgress progress={backupProgress} scale={scale} />}
-        <div className="space-y-2 text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}>
-          {backupInstallRows.map((source) => (
-            <div key={source.id} className="flex items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center" style={{ gap: px(8, scale, 6) }}>
-                <span
-                  className="relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary text-secondary-foreground font-semibold"
-                  style={{ width: px(28, scale, 24), height: px(28, scale, 24), fontSize: fontPx(11, scale, 9) }}
-                >
-                  {(source.displayManifest?.name || source.name || source.id || '?')[0].toUpperCase()}
-                  {source.displayManifest?.icon && (
-                    <img src={source.displayManifest.icon} alt="" className="absolute inset-0 h-full w-full object-cover" onError={(event) => event.currentTarget.remove()} />
-                  )}
-                </span>
-                <span className="truncate text-foreground" title={source.displayManifest?.name || source.name || source.id}>
-                  {source.displayManifest?.name || source.name || source.id}
-                </span>
-                {source.installed && (
-                    <span className="shrink-0 text-muted-foreground">· {t('INSTALADA')}</span>
-                )}
-              </div>
-              <span className="shrink-0">{source.count} {t('manga')}</span>
-            </div>
-          ))}
-          {!backupInstallRows.length && (
-            <p>{t('No se encontraron extensiones instalables en el repositorio configurado.')}</p>
-          )}
-        </div>
-        <div className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={cancelBackupInstall}
-            disabled={backupBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {t('Cancelar')}
-          </Button>
-          <Button
-            className="w-full sm:w-auto"
-            onClick={installBackupExtensions}
-            disabled={backupBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {backupBusy ? <><Loader2 className="mr-2 animate-spin" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />{t('Preparando')}</> : backupInstallManifests.length ? t('Instalar y restaurar') : t('Restaurar')}
-          </Button>
-        </div>
-      </Dialog>
-      <Dialog
-        open={!!mihonCandidate && !mihonReviewOpen && !mihonInstallOpen
-          && !(confirmAdultExtensions && adultImportTargetRef.current === 'mihon')
-          && !tutorialImportRunning}
-        onClose={() => { if (!mihonBusy) setMihonCandidate(null); }}
-        title="Importar respaldo de Mihon"
-        description={t('Se fusionará {fileName} con Cytlex.', { fileName: mihonCandidate?.fileName || 'este respaldo' })}
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        {mihonBusy && mihonProgress && <BackupProgress progress={mihonProgress} scale={scale} />}
-        <div className="text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}>
-          <div>{mihonCandidate?.mangaCount || 0} {t('manga')} · {mihonCandidate?.categoryNames?.length || 0} {t('categorías')}</div>
-          <div style={{ marginTop: px(6, scale, 4) }}>
-            {t('{count} extensiones sin instalar.', { count: mihonCandidate?.uninstalledExtensionCount || 0 })}
-          </div>
-        </div>
-        <div className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={() => setMihonCandidate(null)}
-            disabled={mihonBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {t('Cancelar')}
-          </Button>
-          <Button
-            className="w-full sm:w-auto"
-            onClick={confirmMihonImport}
-            disabled={mihonBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {mihonBusy ? <><Loader2 className="mr-2 animate-spin" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />{t('Cargando')}</> : t('Fusionar')}
-          </Button>
-        </div>
-      </Dialog>
-      <Dialog
-        open={(mihonReviewOpen || (confirmAdultExtensions && adultImportTargetRef.current === 'mihon'))
-          && !tutorialImportRunning}
-        onClose={cancelMihonImportReview}
-        title={mihonHasBlockedSources ? 'No se puede importar este respaldo' : 'Fuentes sin extensión instalable'}
-        description={mihonHasBlockedSources
-          ? 'El respaldo incluye mangas de extensiones bloqueadas por tu configuración de edad. Confirma tu mayoría de edad para seguir adelante.'
-          : 'Cytlex no ofrece extensiones instalables para estas fuentes. Decide si quieres conservar esos mangas en la biblioteca.'}
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        <div className="space-y-4 text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}>
-          {[
-            mihonHasBlockedSources
-              ? { title: 'Extensiones bloqueadas en Cytlex', sources: sortByName(mihonUnavailableSources.filter((source) => source.blockedByAge)) }
-              : { title: 'Fuentes sin extensión instalable', sources: sortByName(mihonUnavailableSources.filter((source) => !source.cytlexManifest)) }
-          ].filter((group) => group.sources.length > 0).map((group) => (
-            <section key={group.title}>
-              <h3 className="mb-2 font-semibold text-foreground">{group.title}</h3>
-              <div className="space-y-2">
-                {group.sources.map((source) => (
-                  <div key={source.id} className="flex items-center justify-between gap-4">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-foreground" title={source.name}>{source.name}</span>
-                      {['MIXED', 'NSFW'].includes(String(source.cytlexManifest?.contentWarning || '').toUpperCase()) && (
-                        <span className="shrink-0 text-muted-foreground">
-                          +18 {String(source.cytlexManifest.contentWarning).toUpperCase()}
-                        </span>
-                      )}
-                    </div>
-                    <span className="shrink-0">{source.count} {t('manga')}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-        <div className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={() => {
-              setMihonReviewOpen(false);
-              setMihonCandidate(null);
-              setMihonBlockedEntries([]);
-              setMihonUnavailableSources([]);
+          <Dialog
+            open={confirmWebDataReset}
+            onClose={() => {
+              if (!webDataResetBusy) setConfirmWebDataReset(false);
             }}
-            disabled={mihonBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
+            title="Restablecer datos de Cytlex"
+            description={t(
+              'Se borrarán permanentemente la biblioteca, las categorías, el progreso, los ajustes, las extensiones instaladas, las portadas y las descargas locales guardadas en este navegador. También se cerrará la sesión en este dispositivo. Los datos de la cuenta en la nube no se borrarán y podrían volver a cargarse si inicias sesión otra vez.',
+            )}
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
           >
-            {t('Cancelar')}
-          </Button>
-          {mihonHasBlockedSources ? (
-            <Button
-              className="w-full sm:w-auto"
-              onClick={() => {
-                adultImportTargetRef.current = 'mihon';
-                setConfirmAdultExtensions(true);
-              }}
-              disabled={mihonBusy}
-              style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-            >
-              {t('Habilitar +18 y continuar')}
-            </Button>
-          ) : (
-            <>
+            <div className="flex justify-end" style={{ gap: px(8, scale, 6) }}>
               <Button
-                className="w-full sm:w-auto"
                 variant="outline"
-                onClick={() => continueMihonImport(true)}
-                disabled={mihonBusy}
-                style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
+                onClick={() => setConfirmWebDataReset(false)}
+                disabled={webDataResetBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
               >
-                {t('Omitir mangas')}
+                {t('Cancelar')}
               </Button>
               <Button
-                className="w-full sm:w-auto"
-                onClick={() => continueMihonImport()}
-                disabled={mihonBusy}
-                style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
+                variant="destructive"
+                onClick={resetWebData}
+                disabled={webDataResetBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
               >
-                {t('Conservar mangas')}
-              </Button>
-            </>
-          )}
-        </div>
-      </Dialog>
-      <Dialog
-        open={mihonInstallOpen && !tutorialImportRunning}
-        onClose={() => {
-          if (mihonBusy) cancelMihonInstallation();
-          else {
-            setMihonInstallOpen(false);
-            setMihonCandidate(null);
-          }
-        }}
-        title="Mangas con extensiones disponibles"
-        description="Para importar los mangas de estas fuentes, Cytlex instalará las extensiones listadas."
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        {mihonBusy && mihonProgress && <BackupProgress progress={mihonProgress} scale={scale} />}
-        <div className="dd-scroll max-h-[40vh] space-y-2 overflow-y-auto text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}>
-          {sortByName(mihonInstallManifests).map((manifest) => (
-            <div key={manifest.id} className="flex items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center" style={{ gap: px(8, scale, 6) }}>
-                <span
-                  className="relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary text-secondary-foreground font-semibold"
-                  style={{ width: px(28, scale, 24), height: px(28, scale, 24), fontSize: fontPx(11, scale, 9) }}
-                >
-                  {(manifest.name || manifest.id || '?')[0].toUpperCase()}
-                  {manifest.icon && (
-                    <img
-                      src={manifest.icon}
-                      alt=""
-                      className="absolute inset-0 h-full w-full object-cover"
-                      onError={(event) => event.currentTarget.remove()}
+                {webDataResetBusy ? (
+                  <>
+                    <Loader2
+                      className="mr-2 animate-spin"
+                      style={{ width: px(16, scale, 13), height: px(16, scale, 13) }}
                     />
-                  )}
-                </span>
-                <span className="truncate text-foreground" title={manifest.name || manifest.id}>{manifest.name || manifest.id}</span>
-              </div>
-              <span className="shrink-0">{mihonInstallCounts.get(manifest.id) || 0} {t('manga')}</span>
+                    {t('Restableciendo')}
+                  </>
+                ) : (
+                  t('Borrar datos')
+                )}
+              </Button>
             </div>
-          ))}
-        </div>
-        <div className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={mihonBusy ? cancelMihonInstallation : () => {
-              setMihonInstallOpen(false);
-              setMihonCandidate(null);
+          </Dialog>
+          <Dialog
+            open={
+              !!backupCandidate &&
+              !backupInstallOpen &&
+              !backupReviewOpen &&
+              !(confirmAdultExtensions && adultImportTargetRef.current === 'backup') &&
+              !tutorialImportRunning
+            }
+            onClose={() => {
+              if (!backupBusy) setBackupCandidate(null);
             }}
-            disabled={mihonBusy && mihonProgress?.label === 'Cancelando instalación'}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
+            title="Importar respaldo de Cytlex"
+            description={t(
+              'Se restaurará {fileName} en Cytlex y reemplazará tus datos actuales. Las extensiones instaladas se mantendrán.',
+              { fileName: backupCandidate?.fileName || 'el respaldo' },
+            )}
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
           >
-            {t(mihonBusy ? 'Cancelar instalación' : 'Cancelar')}
-          </Button>
-          <Button
-            className="w-full sm:w-auto"
-            onClick={installMihonSources}
-            disabled={mihonBusy}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {mihonBusy ? <><Loader2 className="mr-2 animate-spin" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />{t('Instalando')}</> : t('Instalar y continuar')}
-          </Button>
-        </div>
-      </Dialog>
-      <Dialog
-        open={confirmAdultExtensions}
-        onClose={cancelAdultExtensionConfirmation}
-        title="Confirmación de edad"
-        description="¿Confirmas que tienes 18 años o más para mostrar extensiones con contenido para adultos?"
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        <div className="flex justify-end" style={{ gap: px(8, scale, 6) }}>
-          <Button variant="outline" onClick={cancelAdultExtensionConfirmation} style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}>
-            {t('Cancelar')}
-          </Button>
-          <Button
-            onClick={enableAdultExtensionsForImport}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {t('Tengo 18 años o más')}
-          </Button>
-        </div>
-      </Dialog>
-      <Dialog
-        open={adultRatingsDialog}
-        onClose={() => setAdultRatingsDialog(false)}
-        title="Calificaciones de contenido"
-        description="Elige qué categorías de extensiones y mangas quieres mostrar."
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        <div className="space-y-2">
-          {CONTENT_WARNING_RATINGS.map((rating) => (
-            <label key={rating} className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-foreground">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={adultRatingsDraft.includes(rating)}
-                onChange={(event) => setAdultRatingsDraft((current) => event.target.checked
-                  ? [...current, rating]
-                  : current.filter((value) => value !== rating))}
-              />
-              <span className="font-medium" style={{ fontSize: fontPx(14, scale, 12) }}>
-                {rating}{' '}
-                <span className="font-normal text-muted-foreground">
-                  ({t(rating === 'SAFE'
-                    ? 'sin contenido para adultos'
-                    : rating === 'MIXED'
-                      ? 'puede incluir contenido para adultos'
-                      : 'contenido sexual explícito para adultos')})
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <div className="mt-5 flex justify-end" style={{ gap: px(8, scale, 6) }}>
-          <Button
-            variant="outline"
-            onClick={() => setAdultRatingsDialog(false)}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
-          >
-            {t('Cancelar')}
-          </Button>
-          <Button
-            onClick={() => {
-              set({ adultContentRatings: adultRatingsDraft });
-              setAdultRatingsDialog(false);
+            <BackupProgress progress={backupProgress} scale={scale} />
+            <div
+              className="text-muted-foreground"
+              style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}
+            >
+              <div>
+                {backupMangas.length} {t('manga')} · {backupCategoryCount} {t('categorías')}
+              </div>
+              <div style={{ marginTop: px(6, scale, 4) }}>
+                {t('{count} extensiones sin instalar.', { count: uninstalledBackupExtensionIds.size })}
+              </div>
+            </div>
+            <div
+              className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center"
+              style={{ gap: px(8, scale, 6) }}
+            >
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
+                onClick={() => setBackupCandidate(null)}
+                disabled={backupBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={confirmBackupImport}
+                disabled={backupBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {backupBusy ? (
+                  <>
+                    <Loader2
+                      className="mr-2 animate-spin"
+                      style={{ width: px(16, scale, 13), height: px(16, scale, 13) }}
+                    />
+                    {t('Restaurando')}
+                  </>
+                ) : (
+                  t('Restaurar')
+                )}
+              </Button>
+            </div>
+          </Dialog>
+          <Dialog
+            open={
+              (backupReviewOpen || (confirmAdultExtensions && adultImportTargetRef.current === 'backup')) &&
+              !tutorialImportRunning
+            }
+            onClose={() => {
+              if (!backupBusy) cancelBackupInstall();
             }}
-            style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}
+            title={backupHasBlockedSources ? 'No se puede importar este respaldo' : 'Fuentes sin extensión instalable'}
+            description={
+              backupHasBlockedSources
+                ? 'El respaldo incluye mangas de extensiones bloqueadas por tu configuración de edad. Confirma tu mayoría de edad para seguir adelante.'
+                : 'Cytlex no ofrece extensiones instalables para estas fuentes. Decide si quieres conservar esos mangas en la biblioteca.'
+            }
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
           >
-            {t('Guardar')}
-          </Button>
-        </div>
-      </Dialog>
-      <Dialog
-        open={!!pendingCat}
-        onClose={() => setPendingCat(null)}
-        title="Eliminar categoría"
-        description={
-          pendingCat
-            ? `"${pendingCat.name}" contiene ${pendingCat.inside.length} ${pendingCat.inside.length === 1 ? 'manga' : 'mangas'}. Se eliminarán de la biblioteca y se desvincularán del seguimiento.`
-            : ''
-        }
-        hideDivider
-        bodyClassName="pb-6"
-        scrollableBody={false}
-        scale={scale}
-      >
-        <div className="flex justify-end" style={{ gap: px(8, scale, 6) }}>
-          <Button variant="outline" onClick={() => setPendingCat(null)} style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}>
-            {t('Cancelar')}
-          </Button>
-          <Button variant="destructive" onClick={confirmRemoveCat} style={{ height: px(36, scale, 30), fontSize: fontPx(14, scale, 12), paddingLeft: px(14, scale, 11), paddingRight: px(14, scale, 11) }}>
-            Eliminar
-          </Button>
-        </div>
-      </Dialog>
+            {backupBusy && <BackupProgress progress={backupProgress} scale={scale} />}
+            <div
+              className="space-y-4 text-muted-foreground"
+              style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}
+            >
+              {[
+                backupHasBlockedSources
+                  ? {
+                      title: 'Extensiones bloqueadas en Cytlex',
+                      sources: sortByName(backupUnavailableSources.filter((source) => source.blockedByAge)),
+                    }
+                  : {
+                      title: 'Fuentes sin extensión instalable',
+                      sources: sortByName(
+                        backupUnavailableSources.filter(
+                          (source) => !source.cytlexManifest || !canInstallExtension(source.cytlexManifest),
+                        ),
+                      ),
+                    },
+              ]
+                .filter((group) => group.sources.length > 0)
+                .map((group) => (
+                  <section key={group.title}>
+                    <h3 className="mb-2 font-semibold text-foreground">{group.title}</h3>
+                    <div className="space-y-2">
+                      {group.sources.map((source) => (
+                        <div key={source.id} className="flex items-center justify-between gap-4">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-foreground" title={source.name}>
+                              {source.name}
+                            </span>
+                            {['MIXED', 'NSFW'].includes(
+                              String(source.cytlexManifest?.contentWarning || '').toUpperCase(),
+                            ) && (
+                              <span className="shrink-0 text-muted-foreground">
+                                +18 {String(source.cytlexManifest.contentWarning).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0">
+                            {source.count} {t('manga')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+            </div>
+            <div
+              className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center"
+              style={{ gap: px(8, scale, 6) }}
+            >
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
+                onClick={cancelBackupInstall}
+                disabled={backupBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              {backupHasBlockedSources ? (
+                <Button
+                  className="w-full sm:w-auto"
+                  onClick={() => {
+                    adultImportTargetRef.current = 'backup';
+                    setConfirmAdultExtensions(true);
+                  }}
+                  disabled={backupBusy}
+                  style={{
+                    height: px(36, scale, 30),
+                    fontSize: fontPx(14, scale, 12),
+                    paddingLeft: px(14, scale, 11),
+                    paddingRight: px(14, scale, 11),
+                  }}
+                >
+                  {t('Habilitar +18 y continuar')}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="outline"
+                    onClick={continueBackupWithoutUnavailableSources}
+                    disabled={backupBusy}
+                    style={{
+                      height: px(36, scale, 30),
+                      fontSize: fontPx(14, scale, 12),
+                      paddingLeft: px(14, scale, 11),
+                      paddingRight: px(14, scale, 11),
+                    }}
+                  >
+                    {t('Omitir mangas')}
+                  </Button>
+                  <Button
+                    className="w-full sm:w-auto"
+                    onClick={continueBackupImport}
+                    disabled={backupBusy}
+                    style={{
+                      height: px(36, scale, 30),
+                      fontSize: fontPx(14, scale, 12),
+                      paddingLeft: px(14, scale, 11),
+                      paddingRight: px(14, scale, 11),
+                    }}
+                  >
+                    {t('Conservar mangas')}
+                  </Button>
+                </>
+              )}
+            </div>
+          </Dialog>
+          <Dialog
+            open={backupInstallOpen && !tutorialImportRunning}
+            onClose={() => {
+              if (!backupBusy) cancelBackupInstall();
+            }}
+            title="Mangas con extensiones disponibles"
+            description="Para importar los mangas de estas fuentes, Cytlex instalará las extensiones listadas."
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
+          >
+            {backupBusy && <BackupProgress progress={backupProgress} scale={scale} />}
+            <div
+              className="space-y-2 text-muted-foreground"
+              style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}
+            >
+              {backupInstallRows.map((source) => (
+                <div key={source.id} className="flex items-center justify-between gap-4">
+                  <div className="flex min-w-0 items-center" style={{ gap: px(8, scale, 6) }}>
+                    <span
+                      className="relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary text-secondary-foreground font-semibold"
+                      style={{ width: px(28, scale, 24), height: px(28, scale, 24), fontSize: fontPx(11, scale, 9) }}
+                    >
+                      {(source.displayManifest?.name || source.name || source.id || '?')[0].toUpperCase()}
+                      {source.displayManifest?.icon && (
+                        <img
+                          src={source.displayManifest.icon}
+                          alt=""
+                          className="absolute inset-0 h-full w-full object-cover"
+                          onError={(event) => event.currentTarget.remove()}
+                        />
+                      )}
+                    </span>
+                    <span
+                      className="truncate text-foreground"
+                      title={source.displayManifest?.name || source.name || source.id}
+                    >
+                      {source.displayManifest?.name || source.name || source.id}
+                    </span>
+                    {source.installed && <span className="shrink-0 text-muted-foreground">· {t('INSTALADA')}</span>}
+                  </div>
+                  <span className="shrink-0">
+                    {source.count} {t('manga')}
+                  </span>
+                </div>
+              ))}
+              {!backupInstallRows.length && (
+                <p>{t('No se encontraron extensiones instalables en el repositorio configurado.')}</p>
+              )}
+            </div>
+            <div
+              className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center"
+              style={{ gap: px(8, scale, 6) }}
+            >
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
+                onClick={cancelBackupInstall}
+                disabled={backupBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={installBackupExtensions}
+                disabled={backupBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {backupBusy ? (
+                  <>
+                    <Loader2
+                      className="mr-2 animate-spin"
+                      style={{ width: px(16, scale, 13), height: px(16, scale, 13) }}
+                    />
+                    {t('Preparando')}
+                  </>
+                ) : backupInstallManifests.length ? (
+                  t('Instalar y restaurar')
+                ) : (
+                  t('Restaurar')
+                )}
+              </Button>
+            </div>
+          </Dialog>
+          <Dialog
+            open={
+              !!mihonCandidate &&
+              !mihonReviewOpen &&
+              !mihonInstallOpen &&
+              !(confirmAdultExtensions && adultImportTargetRef.current === 'mihon') &&
+              !tutorialImportRunning
+            }
+            onClose={() => {
+              if (!mihonBusy) setMihonCandidate(null);
+            }}
+            title="Importar respaldo de Mihon"
+            description={t('Se fusionará {fileName} con Cytlex.', {
+              fileName: mihonCandidate?.fileName || 'este respaldo',
+            })}
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
+          >
+            {mihonBusy && mihonProgress && <BackupProgress progress={mihonProgress} scale={scale} />}
+            <div
+              className="text-muted-foreground"
+              style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}
+            >
+              <div>
+                {mihonCandidate?.mangaCount || 0} {t('manga')} · {mihonCandidate?.categoryNames?.length || 0}{' '}
+                {t('categorías')}
+              </div>
+              <div style={{ marginTop: px(6, scale, 4) }}>
+                {t('{count} extensiones sin instalar.', { count: mihonCandidate?.uninstalledExtensionCount || 0 })}
+              </div>
+            </div>
+            <div
+              className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center"
+              style={{ gap: px(8, scale, 6) }}
+            >
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
+                onClick={() => setMihonCandidate(null)}
+                disabled={mihonBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={confirmMihonImport}
+                disabled={mihonBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {mihonBusy ? (
+                  <>
+                    <Loader2
+                      className="mr-2 animate-spin"
+                      style={{ width: px(16, scale, 13), height: px(16, scale, 13) }}
+                    />
+                    {t('Cargando')}
+                  </>
+                ) : (
+                  t('Fusionar')
+                )}
+              </Button>
+            </div>
+          </Dialog>
+          <Dialog
+            open={
+              (mihonReviewOpen || (confirmAdultExtensions && adultImportTargetRef.current === 'mihon')) &&
+              !tutorialImportRunning
+            }
+            onClose={cancelMihonImportReview}
+            title={mihonHasBlockedSources ? 'No se puede importar este respaldo' : 'Fuentes sin extensión instalable'}
+            description={
+              mihonHasBlockedSources
+                ? 'El respaldo incluye mangas de extensiones bloqueadas por tu configuración de edad. Confirma tu mayoría de edad para seguir adelante.'
+                : 'Cytlex no ofrece extensiones instalables para estas fuentes. Decide si quieres conservar esos mangas en la biblioteca.'
+            }
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
+          >
+            <div
+              className="space-y-4 text-muted-foreground"
+              style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}
+            >
+              {[
+                mihonHasBlockedSources
+                  ? {
+                      title: 'Extensiones bloqueadas en Cytlex',
+                      sources: sortByName(mihonUnavailableSources.filter((source) => source.blockedByAge)),
+                    }
+                  : {
+                      title: 'Fuentes sin extensión instalable',
+                      sources: sortByName(mihonUnavailableSources.filter((source) => !source.cytlexManifest)),
+                    },
+              ]
+                .filter((group) => group.sources.length > 0)
+                .map((group) => (
+                  <section key={group.title}>
+                    <h3 className="mb-2 font-semibold text-foreground">{group.title}</h3>
+                    <div className="space-y-2">
+                      {group.sources.map((source) => (
+                        <div key={source.id} className="flex items-center justify-between gap-4">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-foreground" title={source.name}>
+                              {source.name}
+                            </span>
+                            {['MIXED', 'NSFW'].includes(
+                              String(source.cytlexManifest?.contentWarning || '').toUpperCase(),
+                            ) && (
+                              <span className="shrink-0 text-muted-foreground">
+                                +18 {String(source.cytlexManifest.contentWarning).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0">
+                            {source.count} {t('manga')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+            </div>
+            <div
+              className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center"
+              style={{ gap: px(8, scale, 6) }}
+            >
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
+                onClick={() => {
+                  setMihonReviewOpen(false);
+                  setMihonCandidate(null);
+                  setMihonBlockedEntries([]);
+                  setMihonUnavailableSources([]);
+                }}
+                disabled={mihonBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              {mihonHasBlockedSources ? (
+                <Button
+                  className="w-full sm:w-auto"
+                  onClick={() => {
+                    adultImportTargetRef.current = 'mihon';
+                    setConfirmAdultExtensions(true);
+                  }}
+                  disabled={mihonBusy}
+                  style={{
+                    height: px(36, scale, 30),
+                    fontSize: fontPx(14, scale, 12),
+                    paddingLeft: px(14, scale, 11),
+                    paddingRight: px(14, scale, 11),
+                  }}
+                >
+                  {t('Habilitar +18 y continuar')}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    className="w-full sm:w-auto"
+                    variant="outline"
+                    onClick={() => continueMihonImport(true)}
+                    disabled={mihonBusy}
+                    style={{
+                      height: px(36, scale, 30),
+                      fontSize: fontPx(14, scale, 12),
+                      paddingLeft: px(14, scale, 11),
+                      paddingRight: px(14, scale, 11),
+                    }}
+                  >
+                    {t('Omitir mangas')}
+                  </Button>
+                  <Button
+                    className="w-full sm:w-auto"
+                    onClick={() => continueMihonImport()}
+                    disabled={mihonBusy}
+                    style={{
+                      height: px(36, scale, 30),
+                      fontSize: fontPx(14, scale, 12),
+                      paddingLeft: px(14, scale, 11),
+                      paddingRight: px(14, scale, 11),
+                    }}
+                  >
+                    {t('Conservar mangas')}
+                  </Button>
+                </>
+              )}
+            </div>
+          </Dialog>
+          <Dialog
+            open={mihonInstallOpen && !tutorialImportRunning}
+            onClose={() => {
+              if (mihonBusy) cancelMihonInstallation();
+              else {
+                setMihonInstallOpen(false);
+                setMihonCandidate(null);
+              }
+            }}
+            title="Mangas con extensiones disponibles"
+            description="Para importar los mangas de estas fuentes, Cytlex instalará las extensiones listadas."
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
+          >
+            {mihonBusy && mihonProgress && <BackupProgress progress={mihonProgress} scale={scale} />}
+            <div
+              className="dd-scroll max-h-[40vh] space-y-2 overflow-y-auto text-muted-foreground"
+              style={{ fontSize: fontPx(13, scale, 11), marginBottom: px(18, scale, 14) }}
+            >
+              {sortByName(mihonInstallManifests).map((manifest) => (
+                <div key={manifest.id} className="flex items-center justify-between gap-4">
+                  <div className="flex min-w-0 items-center" style={{ gap: px(8, scale, 6) }}>
+                    <span
+                      className="relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary text-secondary-foreground font-semibold"
+                      style={{ width: px(28, scale, 24), height: px(28, scale, 24), fontSize: fontPx(11, scale, 9) }}
+                    >
+                      {(manifest.name || manifest.id || '?')[0].toUpperCase()}
+                      {manifest.icon && (
+                        <img
+                          src={manifest.icon}
+                          alt=""
+                          className="absolute inset-0 h-full w-full object-cover"
+                          onError={(event) => event.currentTarget.remove()}
+                        />
+                      )}
+                    </span>
+                    <span className="truncate text-foreground" title={manifest.name || manifest.id}>
+                      {manifest.name || manifest.id}
+                    </span>
+                  </div>
+                  <span className="shrink-0">
+                    {mihonInstallCounts.get(manifest.id) || 0} {t('manga')}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div
+              className="flex flex-col-reverse items-stretch justify-end sm:flex-row sm:items-center"
+              style={{ gap: px(8, scale, 6) }}
+            >
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
+                onClick={
+                  mihonBusy
+                    ? cancelMihonInstallation
+                    : () => {
+                        setMihonInstallOpen(false);
+                        setMihonCandidate(null);
+                      }
+                }
+                disabled={mihonBusy && mihonProgress?.label === 'Cancelando instalación'}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t(mihonBusy ? 'Cancelar instalación' : 'Cancelar')}
+              </Button>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={installMihonSources}
+                disabled={mihonBusy}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {mihonBusy ? (
+                  <>
+                    <Loader2
+                      className="mr-2 animate-spin"
+                      style={{ width: px(16, scale, 13), height: px(16, scale, 13) }}
+                    />
+                    {t('Instalando')}
+                  </>
+                ) : (
+                  t('Instalar y continuar')
+                )}
+              </Button>
+            </div>
+          </Dialog>
+          <Dialog
+            open={confirmAdultExtensions}
+            onClose={cancelAdultExtensionConfirmation}
+            title="Confirmación de edad"
+            description="¿Confirmas que tienes 18 años o más para mostrar extensiones con contenido para adultos?"
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
+          >
+            <div className="flex justify-end" style={{ gap: px(8, scale, 6) }}>
+              <Button
+                variant="outline"
+                onClick={cancelAdultExtensionConfirmation}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              <Button
+                onClick={enableAdultExtensionsForImport}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Tengo 18 años o más')}
+              </Button>
+            </div>
+          </Dialog>
+          <Dialog
+            open={adultRatingsDialog}
+            onClose={() => setAdultRatingsDialog(false)}
+            title="Calificaciones de contenido"
+            description="Elige qué categorías de extensiones y mangas quieres mostrar."
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
+          >
+            <div className="space-y-2">
+              {CONTENT_WARNING_RATINGS.map((rating) => (
+                <label
+                  key={rating}
+                  className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-foreground"
+                >
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={adultRatingsDraft.includes(rating)}
+                    onChange={(event) =>
+                      setAdultRatingsDraft((current) =>
+                        event.target.checked ? [...current, rating] : current.filter((value) => value !== rating),
+                      )
+                    }
+                  />
+                  <span className="font-medium" style={{ fontSize: fontPx(14, scale, 12) }}>
+                    {rating}{' '}
+                    <span className="font-normal text-muted-foreground">
+                      (
+                      {t(
+                        rating === 'SAFE'
+                          ? 'sin contenido para adultos'
+                          : rating === 'MIXED'
+                            ? 'puede incluir contenido para adultos'
+                            : 'contenido sexual explícito para adultos',
+                      )}
+                      )
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="mt-5 flex justify-end" style={{ gap: px(8, scale, 6) }}>
+              <Button
+                variant="outline"
+                onClick={() => setAdultRatingsDialog(false)}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              <Button
+                onClick={() => {
+                  set({ adultContentRatings: adultRatingsDraft });
+                  setAdultRatingsDialog(false);
+                }}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Guardar')}
+              </Button>
+            </div>
+          </Dialog>
+          <Dialog
+            open={!!pendingCat}
+            onClose={() => setPendingCat(null)}
+            title="Eliminar categoría"
+            description={
+              pendingCat
+                ? `"${pendingCat.name}" contiene ${pendingCat.inside.length} ${pendingCat.inside.length === 1 ? 'manga' : 'mangas'}. Se eliminarán de la biblioteca y se desvincularán del seguimiento.`
+                : ''
+            }
+            hideDivider
+            bodyClassName="pb-6"
+            scrollableBody={false}
+            scale={scale}
+          >
+            <div className="flex justify-end" style={{ gap: px(8, scale, 6) }}>
+              <Button
+                variant="outline"
+                onClick={() => setPendingCat(null)}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                {t('Cancelar')}
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={confirmRemoveCat}
+                style={{
+                  height: px(36, scale, 30),
+                  fontSize: fontPx(14, scale, 12),
+                  paddingLeft: px(14, scale, 11),
+                  paddingRight: px(14, scale, 11),
+                }}
+              >
+                Eliminar
+              </Button>
+            </div>
+          </Dialog>
         </div>
       </LayoutGroup>
     </LanguageLayoutMotionProvider>

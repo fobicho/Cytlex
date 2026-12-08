@@ -10,8 +10,8 @@ let lastExploreLocation = '/explorar?tab=mangas';
 let lastLibraryLocation = '/biblioteca';
 
 export function rememberLibraryLocation(location) {
-  const isLibraryDetail = location?.pathname === '/manga'
-    && new URLSearchParams(location.search || '').get('from') === 'biblioteca';
+  const isLibraryDetail =
+    location?.pathname === '/manga' && new URLSearchParams(location.search || '').get('from') === 'biblioteca';
   if (location?.pathname !== '/biblioteca' && !isLibraryDetail) return;
   lastLibraryLocation = `${location.pathname}${location.search || ''}`;
 }
@@ -26,10 +26,13 @@ export function rememberExploreTab(tab) {
 
 export function rememberExploreLocation(location) {
   const params = new URLSearchParams(location?.search || '');
-  if (location?.pathname === '/explorar'
-    && (params.has('migrationFrom') || params.has('migrationSource') || params.has('migrationTargets'))) return;
-  const isExploreDetail = location?.pathname === '/manga'
-    && ['explorar', 'fuentes', 'resultados'].includes(params.get('from'));
+  if (
+    location?.pathname === '/explorar' &&
+    (params.has('migrationFrom') || params.has('migrationSource') || params.has('migrationTargets'))
+  )
+    return;
+  const isExploreDetail =
+    location?.pathname === '/manga' && ['explorar', 'fuentes', 'resultados'].includes(params.get('from'));
   if (location?.pathname !== '/explorar' && !isExploreDetail) return;
   if (isExploreDetail) {
     const back = params.get('back');
@@ -42,9 +45,7 @@ export function rememberExploreLocation(location) {
     }
   }
   const search = location.search || '';
-  const tab = isExploreDetail
-    ? params.get('from') === 'fuentes' ? 'fuentes' : 'mangas'
-    : params.get('tab');
+  const tab = isExploreDetail ? (params.get('from') === 'fuentes' ? 'fuentes' : 'mangas') : params.get('tab');
   lastExploreLocation = `${location.pathname}${search}`;
   rememberExploreTab(tab);
 }
@@ -57,8 +58,15 @@ export function exploreHomeRoute(location) {
   const params = new URLSearchParams(location.search);
   const from = location.pathname.startsWith('/manga') ? params.get('from') : '';
   const currentTab = params.get('tab');
+  if (location.pathname === '/explorar' && currentTab === 'recomendaciones') {
+    return `${location.pathname}${location.search}`;
+  }
   const tab = from
-    ? from === 'fuentes' ? 'fuentes' : from === 'extensiones' ? 'extensiones' : 'mangas'
+    ? from === 'fuentes'
+      ? 'fuentes'
+      : from === 'extensiones'
+        ? 'extensiones'
+        : 'mangas'
     : location.pathname === '/resultados'
       ? 'mangas'
       : location.pathname === '/explorar' && EXPLORE_TABS.has(currentTab)
@@ -103,9 +111,12 @@ export function rememberMangaPreview(manga, sourceId, image) {
     title: manga.title || previous?.title,
     author: manga.author || manga.artist || previous?.author || '',
     cover: manga.cover,
-    image: image?.complete && image.naturalWidth > 0
-      ? image.currentSrc
-      : previous?.cover === manga.cover ? previous?.image || '' : ''
+    image:
+      image?.complete && image.naturalWidth > 0
+        ? image.currentSrc
+        : previous?.cover === manga.cover
+          ? previous?.image || ''
+          : '',
   });
   while (mangaPreviews.size > MAX_SEEN_COVERS) mangaPreviews.delete(mangaPreviews.keys().next().value);
   rememberCover(manga.url, manga.cover, sourceId);
@@ -115,7 +126,13 @@ export function recallMangaPreview(url, sourceId) {
   return mangaPreviews.get(coverCacheKey(url, sourceId));
 }
 
-export const scrollMemory = { catalog: 0, recommendations: 0, restoreRecommendations: false, recommendationSearch: 0, restoreRecommendationSearch: false };
+export const scrollMemory = {
+  catalog: 0,
+  recommendations: 0,
+  restoreRecommendations: false,
+  recommendationSearch: 0,
+  restoreRecommendationSearch: false,
+};
 
 const libraryScrollMap = new Map();
 
@@ -126,7 +143,7 @@ export const libraryScroll = {
   set(categoryId, top) {
     if (!Number.isFinite(top) || top < 0) return;
     libraryScrollMap.set(categoryId || '', top);
-  }
+  },
 };
 
 let sourceCatalogSnapshot = null;
@@ -135,9 +152,7 @@ let restoreSourceCatalog = false;
 export const sourceCatalogState = {
   save(snapshot) {
     if (!snapshot?.sourceId) return;
-    const scrollTop = sourceCatalogSnapshot?.sourceId === snapshot.sourceId
-      ? sourceCatalogSnapshot.scrollTop || 0
-      : 0;
+    const scrollTop = sourceCatalogSnapshot?.sourceId === snapshot.sourceId ? sourceCatalogSnapshot.scrollTop || 0 : 0;
     sourceCatalogSnapshot = { ...snapshot, scrollTop };
   },
   saveScroll(scrollTop) {
@@ -159,7 +174,7 @@ export const sourceCatalogState = {
   clear() {
     sourceCatalogSnapshot = null;
     restoreSourceCatalog = false;
-  }
+  },
 };
 
 const catalogScrollMap = new Map();
@@ -174,7 +189,7 @@ export const catalogScroll = {
   },
   clear() {
     catalogScrollMap.clear();
-  }
+  },
 };
 
 const resultsScrollMap = new Map();
@@ -192,14 +207,16 @@ export const resultsScroll = {
   },
   clear() {
     resultsScrollMap.clear();
-  }
+  },
 };
 
 export function resetSubrouteScroll(route) {
   const [pathname, search = ''] = String(route || '').split('?');
   if (pathname === '/biblioteca') {
     let category = '';
-    try { category = localStorage.getItem('cytlex:libraryCategory') || ''; } catch {}
+    try {
+      category = localStorage.getItem('cytlex:libraryCategory') || '';
+    } catch {}
     libraryScroll.set(category, 0);
   } else if (pathname === '/explorar') {
     scrollMemory.catalog = 0;
@@ -236,13 +253,17 @@ export const detailScroll = {
   clear() {
     detailScrollMap.clear();
     restorePending = false;
-  }
+  },
 };
 
 const ORDER_KEY = 'cytlex:chapterOrder:v2';
 
 const readOrder = () => {
-  try { return JSON.parse(localStorage.getItem(ORDER_KEY)) || {}; } catch { return {}; }
+  try {
+    return JSON.parse(localStorage.getItem(ORDER_KEY)) || {};
+  } catch {
+    return {};
+  }
 };
 
 export const chapterOrder = {
@@ -264,5 +285,5 @@ export const chapterOrder = {
       delete order[mangaUrl];
       localStorage.setItem(ORDER_KEY, JSON.stringify(order));
     } catch {}
-  }
+  },
 };

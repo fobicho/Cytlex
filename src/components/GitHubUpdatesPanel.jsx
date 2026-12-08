@@ -23,21 +23,23 @@ async function getRecentCommits(force = false) {
     const response = await fetch(COMMITS_URL, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28'
-      }
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
     });
     if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
 
     const data = await response.json();
     if (!Array.isArray(data)) throw new Error('Invalid GitHub response');
 
-    cachedCommits = data.map((entry) => ({
-      sha: entry.sha,
-      url: entry.html_url,
-      message: entry.commit?.message || '',
-      author: entry.author?.login || entry.commit?.author?.name || '',
-      date: entry.commit?.author?.date || entry.commit?.committer?.date || ''
-    })).filter((entry) => entry.sha && entry.message);
+    cachedCommits = data
+      .map((entry) => ({
+        sha: entry.sha,
+        url: entry.html_url,
+        message: entry.commit?.message || '',
+        author: entry.author?.login || entry.commit?.author?.name || '',
+        date: entry.commit?.author?.date || entry.commit?.committer?.date || '',
+      }))
+      .filter((entry) => entry.sha && entry.message);
     cachedAt = Date.now();
     return { commits: cachedCommits, updatedAt: cachedAt };
   })();
@@ -79,12 +81,12 @@ export default function GitHubUpdatesPanel({ scale }) {
   const formattedUpdateTime = updatedAt
     ? new Intl.DateTimeFormat(language === 'en' ? 'en' : 'es-CL', {
         dateStyle: 'medium',
-        timeStyle: 'short'
+        timeStyle: 'short',
       }).format(updatedAt)
     : '';
 
   return (
-    <section className="w-full" aria-labelledby="github-updates-heading">
+    <section className="w-full min-w-0 max-w-full" aria-labelledby="github-updates-heading">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="github-updates-heading" className="font-semibold" style={{ fontSize: fontPx(18, scale, 16) }}>
@@ -99,7 +101,7 @@ export default function GitHubUpdatesPanel({ scale }) {
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -107,7 +109,10 @@ export default function GitHubUpdatesPanel({ scale }) {
             disabled={loading}
             style={{ height: px(36, scale, 30), fontSize: fontPx(13, scale, 11), paddingInline: px(12, scale, 9) }}
           >
-            <RefreshCw className={loading ? 'mr-2 animate-spin' : 'mr-2'} style={{ width: px(15, scale, 13), height: px(15, scale, 13) }} />
+            <RefreshCw
+              className={loading ? 'mr-2 animate-spin' : 'mr-2'}
+              style={{ width: px(15, scale, 13), height: px(15, scale, 13) }}
+            />
             {t('Actualizar')}
           </Button>
           <a
@@ -139,33 +144,55 @@ export default function GitHubUpdatesPanel({ scale }) {
 
       {loading && commits.length === 0 ? (
         <Card className="rounded-lg border-border/70 shadow-none hover:shadow-none">
-          <div className="flex items-center gap-2 p-4 text-muted-foreground" role="status" style={{ fontSize: fontPx(13, scale, 11) }}>
+          <div
+            className="flex items-center gap-2 p-4 text-muted-foreground"
+            role="status"
+            style={{ fontSize: fontPx(13, scale, 11) }}
+          >
             <Loader2 className="animate-spin" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
             {t('Cargando novedades…')}
           </div>
         </Card>
       ) : commits.length > 0 ? (
-        <div className="grid min-w-0 gap-3">
+        <div className="grid min-w-0 max-w-full gap-3">
           {commits.map((entry) => {
             const [title, ...descriptionLines] = entry.message.split(/\r?\n/);
             const description = descriptionLines.join('\n').trim();
             const date = entry.date ? new Date(entry.date) : null;
-            const formattedDate = date && !Number.isNaN(date.getTime())
-              ? new Intl.DateTimeFormat(language === 'en' ? 'en' : 'es-CL', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
-              : '';
+            const formattedDate =
+              date && !Number.isNaN(date.getTime())
+                ? new Intl.DateTimeFormat(language === 'en' ? 'en' : 'es-CL', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  }).format(date)
+                : '';
 
             return (
-              <Card key={entry.sha} className="rounded-lg border-border/70 shadow-none hover:shadow-none">
+              <Card
+                key={entry.sha}
+                className="w-full min-w-0 max-w-full rounded-lg border-border/70 shadow-none hover:shadow-none"
+              >
                 <article className="min-w-0 p-4">
                   <div className="flex min-w-0 items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <h3 className="font-medium leading-snug" style={{ fontSize: fontPx(15, scale, 13) }}>
-                        <a href={entry.url} target="_blank" rel="noopener noreferrer" className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <h3
+                        className="min-w-0 break-words font-medium leading-snug"
+                        style={{ fontSize: fontPx(15, scale, 13) }}
+                      >
+                        <a
+                          href={entry.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
                           {title || t('Cambio sin título')}
                         </a>
                       </h3>
                       {description && (
-                        <p className="mt-2 whitespace-pre-line break-words text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11) }}>
+                        <p
+                          className="mt-2 whitespace-pre-line break-words text-muted-foreground"
+                          style={{ fontSize: fontPx(13, scale, 11) }}
+                        >
                           {description}
                         </p>
                       )}
@@ -181,7 +208,10 @@ export default function GitHubUpdatesPanel({ scale }) {
                       {entry.sha.slice(0, 7)}
                     </a>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>
+                  <div
+                    className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground"
+                    style={{ fontSize: fontPx(12, scale, 10) }}
+                  >
                     {formattedDate && <time dateTime={entry.date}>{formattedDate}</time>}
                     {entry.author && <span>{t('por {author}', { author: entry.author })}</span>}
                   </div>

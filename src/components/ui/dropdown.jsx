@@ -24,7 +24,7 @@ export function Dropdown({
   menuMaxHeight = 256,
   scrollToSelectedOnOpen = true,
   style,
-  scale
+  scale,
 }) {
   const { t } = useI18n();
   const currentScale = useScale();
@@ -86,9 +86,16 @@ export function Dropdown({
 
   useLayoutEffect(() => {
     if (!open || !scrollToSelectedOnOpen) return;
-    const list = listRef.current;
-    const sel = selectedRef.current;
-    if (list && sel) list.scrollTop = Math.max(0, sel.offsetTop - list.clientHeight / 2 + sel.offsetHeight / 2);
+    const frame = requestAnimationFrame(() => {
+      const list = listRef.current;
+      const selected = selectedRef.current;
+      if (!list || !selected) return;
+      const listRect = list.getBoundingClientRect();
+      const selectedRect = selected.getBoundingClientRect();
+      const selectedTop = selectedRect.top - listRect.top + list.scrollTop;
+      list.scrollTop = Math.max(0, selectedTop - list.clientHeight / 2 + selectedRect.height / 2);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open, scrollToSelectedOnOpen]);
 
   useEffect(() => {
@@ -112,23 +119,34 @@ export function Dropdown({
 
   const current = multiple ? null : options.find((o) => o.value === value);
   const normalizedQuery = searchText(query.trim());
-  const visibleOptions = multiple && normalizedQuery
-    ? options.filter((option) => searchText(option.label).includes(normalizedQuery))
-    : options;
-  const buttonLabel = multiple && value.length ? `${t(placeholder)} (${value.length})` : t(current?.buttonLabel ?? current?.label ?? placeholder);
+  const visibleOptions =
+    multiple && normalizedQuery
+      ? options.filter((option) => searchText(option.label).includes(normalizedQuery))
+      : options;
+  const buttonLabel =
+    multiple && value.length
+      ? `${t(placeholder)} (${value.length})`
+      : t(current?.buttonLabel ?? current?.label ?? placeholder);
 
   const menu = open && (
     <div
       ref={menuRef}
       style={{
-        ...(portal && pos ? { top: pos.top, left: pos.left, maxHeight: `${pos.maxHeight}px`, ...(menuWidth ? { width: pos.width, minWidth: pos.width } : { minWidth: pos.width }) } : null),
+        ...(portal && pos
+          ? {
+              top: pos.top,
+              left: pos.left,
+              maxHeight: `${pos.maxHeight}px`,
+              ...(menuWidth ? { width: pos.width, minWidth: pos.width } : { minWidth: pos.width }),
+            }
+          : null),
         ...(portal ? null : { marginTop: px(4, sc, 3), maxHeight: px(menuMaxHeight, sc, 200) }),
-        fontSize: fontPx(14, sc, 12)
+        fontSize: fontPx(14, sc, 12),
       }}
       className={cn(
         portal ? 'fixed z-[60]' : 'absolute z-40',
         'isolate flex min-w-full flex-col overflow-hidden rounded-[6px] border border-border bg-popover text-popover-foreground shadow-2xl',
-        menuClassName
+        menuClassName,
       )}
       data-scrollable
     >
@@ -151,11 +169,13 @@ export function Dropdown({
         aria-multiselectable={multiple || undefined}
         className="dd-scroll min-h-0 flex-auto overflow-y-auto bg-popover"
         style={{
-          padding: `${px(4, sc, 3)} ${px(4, sc, 3)} ${px(4, sc, 3)} ${px(4, sc, 3)}`
+          padding: `${px(4, sc, 3)} ${px(4, sc, 3)} ${px(4, sc, 3)} ${px(4, sc, 3)}`,
         }}
         data-scrollable
       >
-        {multiple && visibleOptions.length === 0 && <p className="px-2 py-2 text-muted-foreground">{t('No se encontraron géneros.')}</p>}
+        {multiple && visibleOptions.length === 0 && (
+          <p className="px-2 py-2 text-muted-foreground">{t('No se encontraron géneros.')}</p>
+        )}
         {visibleOptions.map((o) => {
           const active = multiple ? value.includes(o.value) : o.value === value;
           return (
@@ -176,14 +196,14 @@ export function Dropdown({
               }}
               className={cn(
                 'block w-full truncate rounded-md text-left transition-colors',
-                active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-accent'
+                active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-accent',
               )}
               style={{
                 paddingLeft: px(10, sc, 8),
                 paddingRight: px(10, sc, 8),
                 paddingTop: px(6, sc, 4),
                 paddingBottom: px(6, sc, 4),
-                fontSize: fontPx(14, sc, 12)
+                fontSize: fontPx(14, sc, 12),
               }}
             >
               {t(o.label)}
@@ -207,7 +227,10 @@ export function Dropdown({
           if (!open) setQuery('');
           setOpen(!open);
         }}
-        className={cn('flex items-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', buttonClassName)}
+        className={cn(
+          'flex items-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          buttonClassName,
+        )}
         style={{
           gap: px(8, sc, 6),
           height: px(32, sc, 27),
@@ -215,7 +238,7 @@ export function Dropdown({
           paddingLeft: px(12, sc, 10),
           paddingRight: px(10, sc, 8),
           fontSize: fontPx(14, sc, 12),
-          ...buttonStyle
+          ...buttonStyle,
         }}
       >
         <span className="min-w-0 flex-1 truncate text-left">{buttonLabel}</span>
@@ -225,10 +248,7 @@ export function Dropdown({
         />
       </button>
 
-      {portal
-        ? menu && createPortal(menu, document.body)
-        : menu}
+      {portal ? menu && createPortal(menu, document.body) : menu}
     </div>
   );
 }
-
