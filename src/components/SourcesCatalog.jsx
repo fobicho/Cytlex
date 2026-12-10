@@ -152,14 +152,24 @@ async function fetchCatalogBatch({ id, params, page, queuedItems = [], existingI
         || (id === 'olympusscanlation' ? remainingItems > OLYMPUS_CATALOG_PAGE_SIZE
           : remainingItems >= 20))
       && pagesFetched + batchPages <= CATALOG_BATCH_SIZE;
-    const requests = Array.from({ length: group ? batchPages : 1 }, (_, index) =>
-      api.catalog({
+    const requestArgs = (index) => ({
         ...params,
         page: startPage + index,
         __cytlexRequestId: requestId,
         ...(id === 'leercapitulo' ? { __cytlexForceFetch: true } : {})
-      }, id));
-    const results = await Promise.allSettled(requests);
+      });
+    const requests = Array.from({ length: group ? batchPages : 1 }, (_, index) => api.catalog(requestArgs(index), id));
+    let results = await Promise.allSettled(requests);
+    if (id === 'mangaoni') {
+      results = await Promise.all(results.map((result, index) =>
+        result.status === 'rejected' && Number(result.reason?.status) === 504
+          ? api.catalog(requestArgs(index), id).then(
+            (value) => ({ status: 'fulfilled', value }),
+            (reason) => ({ status: 'rejected', reason })
+          )
+          : result
+      ));
+    }
     for (const result of results) {
       if (!canFetchNextPage) break;
       if (result.status === 'rejected') throw result.reason;

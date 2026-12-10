@@ -133,7 +133,6 @@ function DetailBackBar({ onBack, scale }) {
   );
 }
 const CHAPTER_ACTION_HOVER = 'chapter-action-hover rounded-none hover:bg-transparent hover:text-foreground active:font-bold transition-[opacity,color]';
-const chapterDateFormat = (language) => new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'es');
 const compareChapterGroups = new Intl.Collator('es', { sensitivity: 'base', numeric: true }).compare;
 const compareChapterDates = new Intl.Collator('es', { numeric: true }).compare;
 
@@ -142,10 +141,9 @@ function saveDetailScroll(mangaUrl) {
   if (main) detailScroll.set(mangaUrl, main.scrollTop);
 }
 
-function formatChapterDate(value, language) {
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) return value;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : chapterDateFormat(language).format(date);
+function formatChapterDate(value) {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
 }
 
 const norm = (value) => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -303,7 +301,7 @@ const ChapterRow = memo(function ChapterRow({
           className="chapter-date block text-muted-foreground"
           style={{ fontSize: fontPx(13, scale), lineHeight: `${Math.round(20 * scale)}px`, minHeight: `${Math.round(20 * scale)}px` }}
         >
-          {formatChapterDate(chapter.date, language)}
+          {formatChapterDate(chapter.date)}
           {chapter.group ? ` · ${chapter.group}` : ''}
           {inCourse && Number.isInteger(cap.total) && cap.total > 0
             ? ` · ${language === 'en' ? 'p.' : 'pág.'} ${cap.page + 1}/${cap.total}`
@@ -1681,7 +1679,6 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
         <div className="relative" ref={catMenuRef}>
           <Button
             variant="secondary"
-            className="active:scale-100"
             aria-expanded={!!catPick?.inline}
             aria-label={fav ? 'Cambiar categorías de la biblioteca' : 'Añadir a la biblioteca'}
             onClick={() => {

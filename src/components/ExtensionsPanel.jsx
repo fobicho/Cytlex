@@ -1098,7 +1098,7 @@ export default function ExtensionsPanel({ tutorialPreview = false, active = true
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="active:scale-100 text-destructive hover:bg-transparent hover:text-destructive"
+                          className="text-destructive hover:bg-transparent hover:text-destructive"
                           title={t('Desinstalar')}
                           aria-label={t('Desinstalar')}
                           disabled={busy !== ''}
@@ -1278,7 +1278,7 @@ export default function ExtensionsPanel({ tutorialPreview = false, active = true
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="active:scale-100 hover:bg-transparent hover:text-foreground"
+                      className="hover:bg-transparent hover:text-foreground"
                       title={t(isExtensionInstallable(m) ? 'Instalar' : 'Instalación no disponible temporalmente')}
                       aria-label={t(isExtensionInstallable(m) ? 'Instalar' : 'Instalación no disponible temporalmente')}
                       disabled={busy !== '' || !isExtensionInstallable(m)}
