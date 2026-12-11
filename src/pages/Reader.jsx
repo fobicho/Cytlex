@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { extensions, isExtensionAllowed } from '../lib/extensions.js';
 import { settings } from '../lib/settings.js';
@@ -28,6 +29,9 @@ const chapterUrlKey = (value) => {
     const url = new URL(value, window.location.href);
     url.hash = '';
     url.pathname = url.pathname.replace(/\/+$/, '');
+    const query = [...url.searchParams.entries()]
+      .sort(([keyA, valueA], [keyB, valueB]) => keyA.localeCompare(keyB) || valueA.localeCompare(valueB));
+    url.search = new URLSearchParams(query).toString();
     return `${url.origin}${url.pathname}${url.search}`;
   } catch {
     return String(value || '').replace(/\/+$/, '');
@@ -35,8 +39,31 @@ const chapterUrlKey = (value) => {
 };
 
 const chapterNumberFrom = (value) => {
-  const match = String(value || '').match(/[\d.]+/);
-  return match ? Number(match[0]) : NaN;
+  const match = String(value || '').match(/\d+(?:[.,]\d+)?/);
+  return match ? Number(match[0].replace(',', '.')) : NaN;
+};
+
+const chapterLabelKey = (value) => String(value || '')
+  .normalize('NFKC')
+  .normalize('NFD')
+  .replace(/\p{M}/gu, '')
+  .toLocaleLowerCase()
+  .replace(/^(?:capitulo|chapter)\s*/i, '')
+  .replace(/\s+/g, '');
+
+const chapterNumberFromUrl = (value) => {
+  try {
+    const url = new URL(value, window.location.href);
+    return url.searchParams.get('number')
+      || url.searchParams.get('chapter')
+      || url.searchParams.get('chapterNumber')
+      || url.searchParams.get('chapter_number')
+      || url.pathname.match(/(?:chapter|capitulo)[-/]([\d.,]+)/i)?.[1]
+      || url.pathname.match(/(?:^|\/)(-?\d+(?:[.,]\d+)?)(?:\/|$)/)?.[1]
+      || '';
+  } catch {
+    return '';
+  }
 };
 
 const pageImages = 'img[alt^="Página "]';
@@ -121,6 +148,23 @@ function OnfChapterLink({ href }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: 'sm', variant: 'secondary' })}>
     Abrir en ONF Mangas
   </a>;
+}
+
+function ReaderLoadingAnimation() {
+  const reduceMotion = useReducedMotion();
+
+  return (
+    <div className="flex h-11 items-center justify-center gap-1.5" aria-hidden="true">
+      {[0, 1, 2].map((dot) => (
+        <motion.span
+          key={dot}
+          className="h-2 w-2 rounded-full bg-primary"
+          animate={reduceMotion ? undefined : { opacity: [0.35, 1, 0.35], scale: [0.85, 1.15, 0.85] }}
+          transition={reduceMotion ? undefined : { duration: 0.9, delay: dot * 0.15, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      ))}
+    </div>
+  );
 }
 
 function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFailed, preloadError, sourceName, blockedChapterUrl, alternativeSourcesUrl, fallbackSrc = '', alt, loading = 'eager', imageReferer, imageCookie, imageClassName, wrapperClassName, placeholderStyle, onContextMenu, onLoaded, onRetry }) {
@@ -274,9 +318,7 @@ function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFa
   return (
     <div ref={panelRef} id={id} className={cn('relative grid place-items-center', wrapperClassName)} style={!nearViewport && imageRatio ? { aspectRatio: imageRatio } : status === 'loaded' ? undefined : placeholderStyle}>
       {status === 'loading' && (
-        <div role="status" aria-label={`Cargando ${alt.toLowerCase()}`} className="absolute inset-0 grid place-items-center text-muted-foreground">
-          <Loader2 className="h-6 w-6 animate-spin" />
-        </div>
+        <div aria-hidden="true" className="absolute inset-0 bg-card/10" />
       )}
       {status === 'error' && (
         <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/90 px-3 text-center text-sm text-muted-foreground">
@@ -388,6 +430,8 @@ export default function Reader() {
   const navigate = useNavigate();
   const params = new URLSearchParams(loc.search);
   const chapterUrl = params.get('u') || '';
+  const activeChapterUrlRef = useRef(chapterUrl);
+  activeChapterUrlRef.current = chapterUrl;
   const mangaUrl = params.get('m') || '';
   const sourceId = params.get('s') || 'leercapitulo';
   const mangaTitleParam = params.get('t') || '';
@@ -413,6 +457,13 @@ export default function Reader() {
   }, [backPath, navigate]);
   const [ch, setCh] = useState(null);
   const [chUrl, setChUrl] = useState('');
+  const [chapterImageReady, setChapterImageReady] = useState(false);
+  const [chapterTransition, setChapterTransition] = useState(null);
+  const [chapterNotice, setChapterNotice] = useState(null);
+  const chapterTransitionRef = useRef(null);
+  const chapterNoticeTimerRef = useRef(null);
+  const hasLoadedChapterRef = useRef(false);
+  const reduceMotion = useReducedMotion();
   const [mangaDetail, setMangaDetail] = useState(() => {
     const cached = mangaUrl ? api.peekDetail(mangaUrl, sourceId) : null;
     return cached ? { key: `${sourceId}|${mangaUrl}`, value: cached } : null;
@@ -459,6 +510,7 @@ export default function Reader() {
   const [dragging, setDragging] = useState(false);
   const [instantZoomReset, setInstantZoomReset] = useState(false);
   const zoomResetFrame = useRef(null);
+  const verticalClickTimerRef = useRef(null);
   const verticalZoomAnchorRef = useRef(null);
   const [isRead, setIsRead] = useState(() => !!progress.get(chapterUrl, sourceId)?.read);
   const [verticalAtEnd, setVerticalAtEnd] = useState(false);
@@ -531,6 +583,8 @@ export default function Reader() {
 
   useEffect(() => () => {
     if (zoomResetFrame.current) cancelAnimationFrame(zoomResetFrame.current);
+    if (verticalClickTimerRef.current) clearTimeout(verticalClickTimerRef.current);
+    if (chapterNoticeTimerRef.current) clearTimeout(chapterNoticeTimerRef.current);
   }, []);
 
   useLayoutEffect(() => () => {
@@ -576,20 +630,7 @@ export default function Reader() {
     let active = true;
     const combinedController = new AbortController();
     setErr('');
-    wheelZoomRef.current = 0;
-    setWheelZoom(0);
-    panRef.current = { x: 0, y: 0 };
-    setPan(panRef.current);
-    dragRef.current = null;
-    setDragging(false);
-    setIsRead(!!progress.get(chapterUrl, sourceId)?.read);
-    setLastSeen(0);
-    setVerticalAtEnd(false);
-    setCh(null);
-    setChUrl('');
-    preloadedPagesRef.current.clear();
-    setPreloadRevision((revision) => revision + 1);
-    pendingScrollRef.current = null;
+    setChapterImageReady(false);
     (async () => {
       try {
         let r = await readOfflineChapter(localChapterKey);
@@ -607,6 +648,19 @@ export default function Reader() {
           setErr('La extensión no encontró páginas para este capítulo.');
           return;
         }
+        wheelZoomRef.current = 0;
+        setWheelZoom(0);
+        panRef.current = { x: 0, y: 0 };
+        setPan(panRef.current);
+        dragRef.current = null;
+        setDragging(false);
+        setLastSeen(0);
+        setVerticalAtEnd(false);
+        preloadedPagesRef.current.clear();
+        setPreloadRevision((revision) => revision + 1);
+        pendingScrollRef.current = null;
+        setIsRead(!!progress.get(chapterUrl, sourceId)?.read);
+        hasLoadedChapterRef.current = true;
         setCh(r);
         setChUrl(chapterUrl);
         if (sourceId === 'mangaoni') {
@@ -623,6 +677,7 @@ export default function Reader() {
         const sp0 = saved && !saved.read ? Math.min(Math.max(saved.page ?? 0, 0), total - 1) : 0;
         const sp = useDouble ? sp0 - (sp0 % 2) : sp0;
         setPage(sp);
+        scrollToTop();
         if (sp > 0) {
           pendingScrollRef.current = sp;
           toast({ title: `Continuando desde la página ${sp + 1}`, variant: 'info', duration: 2600 });
@@ -631,7 +686,6 @@ export default function Reader() {
         if (active) setErr(sourceErrorMessage(e, sourceName, 'No se pudo obtener la lista de páginas.'));
       }
     })();
-    scrollToTop();
     return () => { active = false; combinedController.abort(); };
   }, [chapterUrl, localChapterKey, sourceId, sourceName, showAdultExtensions, retryTick, recentChapterKey, toast]);
 
@@ -1048,6 +1102,12 @@ export default function Reader() {
           : undefined
     };
   };
+  const markChapterImageReady = (index) => {
+    if (chapterUrlKey(chUrl) !== chapterUrlKey(activeChapterUrlRef.current)) return;
+    if (index === pageRef.current.page || (useDouble && index === pageRef.current.page + 1)) {
+      setChapterImageReady(true);
+    }
+  };
 
   useEffect(() => {
     if (detailBack === 'settings') return;
@@ -1195,15 +1255,31 @@ export default function Reader() {
       return a.index - b.index;
     })
     .map(({ option }) => option);
+  const routeChapterText = chapterNumberFromUrl(chapterUrl);
+  const routeChapterNumber = chapterNumberFrom(routeChapterText);
   const exactChapterIndex = orderedChapterOptions.findIndex((option) => chapterUrlKey(option.url) === chapterUrlKey(chapterUrl));
-  const currentChapterNumber = chapterNumberFrom(ch?.number ?? ch?.label);
-  const chapterIndex = exactChapterIndex >= 0
-    ? exactChapterIndex
+  const routeNumberIndex = Number.isFinite(routeChapterNumber)
+    ? orderedChapterOptions.findIndex((option) => chapterNumberFrom(option.title) === routeChapterNumber)
+    : -1;
+  const currentChapterNumbers = [
+    routeChapterNumber,
+    chapterNumberFrom(ch?.label),
+    chapterNumberFrom(ch?.number),
+  ].filter(Number.isFinite);
+  const currentChapterLabel = chapterLabelKey(ch?.label);
+  const chapterIndex = routeNumberIndex >= 0
+    ? routeNumberIndex
+    : exactChapterIndex >= 0
+      ? exactChapterIndex
     : orderedChapterOptions.findIndex((option) => {
+      if (currentChapterLabel && chapterLabelKey(option.title) === currentChapterLabel) return true;
       const optionNumber = chapterNumberFrom(option.title);
-      return Number.isFinite(currentChapterNumber) && optionNumber === currentChapterNumber;
+      return currentChapterNumbers.includes(optionNumber);
     });
   const selectedChapterUrl = chapterIndex >= 0 ? orderedChapterOptions[chapterIndex].url : chapterUrl;
+  const chapterPlaceholder = Number.isFinite(routeChapterNumber)
+    ? `${t('Capítulo')} ${routeChapterText}`
+    : ch?.label && !/&[a-zd#]+;/i.test(ch.label) ? ch.label : t('Capítulo');
   const olderChapterIndex = oldestFirst ? chapterIndex - 1 : chapterIndex + 1;
   const newerChapterIndex = oldestFirst ? chapterIndex + 1 : chapterIndex - 1;
   const previousOption = chapterIndex >= 0 ? orderedChapterOptions[olderChapterIndex] : null;
@@ -1211,6 +1287,62 @@ export default function Reader() {
   const chapterPositionUnknown = chapterIndex < 0 || !chapterList?.length;
   const previousChapter = chapterPositionUnknown || previousOption ? (ch?.prev?.url ? ch.prev : previousOption) : null;
   const nextChapter = chapterPositionUnknown || nextOption ? (ch?.next?.url ? ch.next : nextOption) : null;
+  const navigateToChapter = (url, forward) => {
+    const target = orderedChapterOptions.find((option) => chapterUrlKey(option.url) === chapterUrlKey(url));
+    const currentLabel = (chapterIndex >= 0 ? orderedChapterOptions[chapterIndex]?.title : '') || ch?.label || t('Capítulo actual');
+    const targetLabel = target?.title || t('Capítulo');
+    const axis = mode === 'vertical' ? 'y' : 'x';
+    const direction = axis === 'y' ? (forward ? 1 : -1) : (forward ? (rtl ? -1 : 1) : (rtl ? 1 : -1));
+    const transition = { from: currentLabel, to: targetLabel, axis, direction, enabled: false };
+    if (chapterNoticeTimerRef.current) clearTimeout(chapterNoticeTimerRef.current);
+    setChapterNotice(transition);
+    chapterTransitionRef.current = { ...transition, url };
+    setChapterTransition(transition);
+    navigate(go(url));
+  };
+
+  useEffect(() => {
+    if (!hasLoadedChapterRef.current || !chUrl || chapterUrlKey(chUrl) === chapterUrlKey(chapterUrl)) return;
+    if (chapterTransitionRef.current?.url && chapterUrlKey(chapterTransitionRef.current.url) === chapterUrlKey(chapterUrl)) return;
+    const fromIndex = orderedChapterOptions.findIndex((option) => chapterUrlKey(option.url) === chapterUrlKey(chUrl));
+    const toIndex = orderedChapterOptions.findIndex((option) => chapterUrlKey(option.url) === chapterUrlKey(chapterUrl));
+    const forward = fromIndex >= 0 && toIndex >= 0
+      ? (toIndex - fromIndex) * (oldestFirst ? 1 : -1) > 0
+      : true;
+    const axis = mode === 'vertical' ? 'y' : 'x';
+    const direction = axis === 'y' ? (forward ? 1 : -1) : (forward ? (rtl ? -1 : 1) : (rtl ? 1 : -1));
+    const transition = {
+      from: orderedChapterOptions[fromIndex]?.title || ch?.label || t('Capítulo actual'),
+      to: orderedChapterOptions[toIndex]?.title || t('Capítulo'),
+      axis,
+      direction,
+      enabled: false,
+    };
+    if (chapterNoticeTimerRef.current) clearTimeout(chapterNoticeTimerRef.current);
+    setChapterNotice(transition);
+    chapterTransitionRef.current = { ...transition, url: chapterUrl };
+    setChapterTransition(transition);
+  }, [chapterUrl, ch?.label, chUrl, mode, oldestFirst, orderedChapterOptions, rtl, t]);
+
+  const chapterMotionVariants = {
+    initial: ({ axis, direction, enabled }) => !enabled
+      ? { x: 0, y: 0, opacity: 1 }
+      : reduceMotion
+      ? { x: 0, y: 0, opacity: 0.55 }
+      : { x: axis === 'x' ? `${direction * 100}%` : 0, y: axis === 'y' ? `${direction * 100}%` : 0, opacity: 0.86 },
+    animate: {
+      x: 0,
+      y: 0,
+      opacity: 1,
+      transition: { duration: reduceMotion ? 0.12 : 0.26, ease: [0.77, 0, 0.175, 1] },
+    },
+    exit: ({ axis, direction, enabled }) => !enabled
+      ? { x: 0, y: 0, opacity: 1, transition: { duration: 0 } }
+      : reduceMotion
+      ? { x: 0, y: 0, opacity: 0 }
+      : { x: axis === 'x' ? `${-direction * 100}%` : 0, y: axis === 'y' ? `${-direction * 100}%` : 0, opacity: 0.86, transition: { duration: 0.26, ease: [0.77, 0, 0.175, 1] } },
+  };
+
   const navigateReading = (direction, allowChapterChange) => {
     const forward = rtl ? direction < 0 : direction > 0;
     const chapter = forward ? nextChapter : previousChapter;
@@ -1227,7 +1359,7 @@ export default function Reader() {
         return;
       }
     }
-    if (allowChapterChange && chapter?.url) navigate(go(chapter.url));
+    if (allowChapterChange && chapter?.url) navigateToChapter(chapter.url, forward);
   };
 
   useEffect(() => {
@@ -1311,7 +1443,7 @@ export default function Reader() {
 
         <fieldset
           aria-label={t('Controles de lectura')}
-          disabled={!chapterReady}
+          disabled={!chapterReady || !!chapterTransition || chUrl !== chapterUrl}
           className="col-start-1 row-start-2 mx-auto grid w-full min-w-0 max-w-[31rem] grid-cols-2 gap-1.5 disabled:opacity-60 min-[420px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1.55fr)_minmax(0,1fr)] md:col-start-2 md:row-start-1 md:w-[31rem] md:gap-2"
         >
           <Dropdown
@@ -1353,7 +1485,7 @@ export default function Reader() {
               title={t('Capítulo anterior')}
               aria-label={t('Capítulo anterior')}
               disabled={!previousChapter?.url}
-              onClick={() => { if (previousChapter?.url) navigate(go(previousChapter.url)); }}
+              onClick={() => { if (previousChapter?.url) navigateToChapter(previousChapter.url, false); }}
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
@@ -1363,7 +1495,15 @@ export default function Reader() {
               buttonClassName="rounded-none border-0 bg-transparent font-medium tabular-nums hover:bg-[color:var(--reader-control-active)] aria-expanded:bg-[color:var(--reader-control-active)] focus-visible:ring-inset"
               buttonStyle={{ ...selectorStyle, height: 'calc(var(--reader-control-height) - 2px)' }}
               value={selectedChapterUrl}
-              onChange={(url) => { if (url !== selectedChapterUrl) navigate(go(url)); }}
+              placeholder={chapterIndex < 0 ? chapterPlaceholder : ''}
+              onChange={(url) => {
+                if (url === selectedChapterUrl) return;
+                const targetIndex = orderedChapterOptions.findIndex((option) => chapterUrlKey(option.url) === chapterUrlKey(url));
+                const forward = targetIndex >= 0 && chapterIndex >= 0
+                  ? (targetIndex - chapterIndex) * (oldestFirst ? 1 : -1) > 0
+                  : true;
+                navigateToChapter(url, forward);
+              }}
               ariaLabel="Capítulo"
               options={ascendingChapterOptions.map((o) => ({
                 value: o.url,
@@ -1379,7 +1519,7 @@ export default function Reader() {
               title={t('Capítulo siguiente')}
               aria-label={t('Capítulo siguiente')}
               disabled={!nextChapter?.url}
-              onClick={() => { if (nextChapter?.url) navigate(go(nextChapter.url)); }}
+              onClick={() => { if (nextChapter?.url) navigateToChapter(nextChapter.url, true); }}
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -1403,6 +1543,27 @@ export default function Reader() {
         </fieldset>
       </header>
 
+      <div className={cn('relative min-h-0 min-w-0 flex-1 overflow-hidden', (chapterTransition || chUrl !== chapterUrl) && 'pointer-events-none')}>
+      <AnimatePresence initial={false} mode="wait" custom={chapterTransition || { axis: mode === 'vertical' ? 'y' : 'x', direction: 1, enabled: false }}>
+      <motion.div
+        key={err ? `error:${chapterUrl}` : ch ? chUrl : 'loading-chapter'}
+        custom={chapterTransition || { axis: mode === 'vertical' ? 'y' : 'x', direction: 1, enabled: false }}
+        variants={chapterMotionVariants}
+        initial={chapterTransition ? 'initial' : false}
+        animate="animate"
+        exit="exit"
+        onAnimationComplete={() => {
+          if (!chapterTransition || chapterUrlKey(chUrl) !== chapterUrlKey(chapterTransitionRef.current?.url)) return;
+          chapterTransitionRef.current = null;
+          setChapterTransition(null);
+          if (chapterNoticeTimerRef.current) clearTimeout(chapterNoticeTimerRef.current);
+          chapterNoticeTimerRef.current = setTimeout(() => {
+            setChapterNotice(null);
+            chapterNoticeTimerRef.current = null;
+          }, 2000);
+        }}
+        className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
+      >
       {err ? (
         <EmptyState
           face="（╯°□°）╯︵ ┻━┻"
@@ -1420,15 +1581,36 @@ export default function Reader() {
             </div>
           }
         />
-      ) : !chapterReady ? (
-        <div role="status" aria-label={t('Cargando capítulo')} className="grid min-h-0 flex-1 place-items-center">
-          <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" />
-        </div>
+      ) : !ch || chUrl !== chapterUrl ? (
+        <div className="min-h-0 flex-1" />
       ) : mode === 'vertical' ? (
-        <div id="reader-vertical-scroll" ref={verticalScrollerRef} className="min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] md:p-3">
+        <div
+          id="reader-vertical-scroll"
+          ref={verticalScrollerRef}
+          className="min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] md:p-3"
+          onClick={(e) => {
+            if (e.detail > 1) {
+              clearTimeout(verticalClickTimerRef.current);
+              verticalClickTimerRef.current = null;
+              return;
+            }
+            if (menu) return;
+            const { left, width } = e.currentTarget.getBoundingClientRect();
+            const direction = e.clientX < left + width / 2 ? -1 : 1;
+            clearTimeout(verticalClickTimerRef.current);
+            verticalClickTimerRef.current = setTimeout(() => {
+              verticalClickTimerRef.current = null;
+              navigateReading(direction, true);
+            }, 250);
+          }}
+        >
           <div
             className="mx-auto w-[var(--vertical-mobile-width)] md:w-[var(--vertical-desktop-width)]"
-            onDoubleClick={toggleVerticalZoomAtPointer}
+            onDoubleClick={(e) => {
+              clearTimeout(verticalClickTimerRef.current);
+              verticalClickTimerRef.current = null;
+              toggleVerticalZoomAtPointer(e);
+            }}
             style={{
               '--vertical-mobile-width': `${100 * verticalZoom}%`,
               '--vertical-desktop-width': `${scalePct * verticalZoom}%`,
@@ -1444,6 +1626,7 @@ export default function Reader() {
                 loading="lazy"
                 onContextMenu={(e, url) => openPanelMenu(e, url, `Página ${i + 1}`)}
                 onLoaded={() => {
+                  markChapterImageReady(i);
                   if (i === ch.pages.length - 1) requestAnimationFrame(updateVerticalEnd);
                 }}
                 wrapperClassName="w-full md:mb-2.5"
@@ -1466,7 +1649,7 @@ export default function Reader() {
             }
             const { left, width } = e.currentTarget.getBoundingClientRect();
             const direction = e.clientX < left + width / 2 ? -1 : 1;
-            navigateReading(direction, false);
+            navigateReading(direction, true);
           }}
           onPointerDown={(e) => {
             didDragRef.current = false;
@@ -1540,6 +1723,7 @@ export default function Reader() {
                        src={src}
                        {...panelImageProps(src, idx)}
                        alt={`Página ${idx + 1}`}
+                       onLoaded={() => markChapterImageReady(idx)}
                        onContextMenu={(e, url) => openPanelMenu(e, url, `Página ${idx + 1}`)}
                        wrapperClassName="grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] h-full min-h-0 min-w-0 flex-1"
                        imageClassName={cn('block max-h-full max-w-full object-contain', wheelZoom > 0 && (dragging ? 'cursor-grabbing' : 'cursor-grab'))}
@@ -1554,6 +1738,7 @@ export default function Reader() {
                 src={ch.pages[page]}
                 {...panelImageProps(ch.pages[page], page)}
                 alt={`Página ${page + 1}`}
+                onLoaded={() => markChapterImageReady(page)}
                 onContextMenu={(e, url) => openPanelMenu(e, url, `Página ${page + 1}`)}
                 wrapperClassName="grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] h-full min-h-0 w-full"
                 imageClassName={cn('block max-h-full max-w-full object-contain', wheelZoom > 0 && (dragging ? 'cursor-grabbing' : 'cursor-grab'))}
@@ -1562,6 +1747,32 @@ export default function Reader() {
           </div>
         </div>
       )}
+      </motion.div>
+      </AnimatePresence>
+      {(!ch || chUrl !== chapterUrl || !chapterImageReady) && !err && (
+        <div role="status" aria-label={t('Cargando capítulo')} className="absolute inset-0 z-20 grid place-items-center bg-background/35 backdrop-blur-[1px]">
+          <ReaderLoadingAnimation />
+        </div>
+      )}
+      <AnimatePresence initial={false}>
+        {chapterNotice && !err && ch && (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-3">
+            <motion.div
+              key="chapter-transition-notice"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.18 } }}
+              exit={{ opacity: 0, y: -4, transition: { duration: 0.24 } }}
+              className="flex max-w-full items-center gap-2 rounded-full border border-border/80 bg-card/95 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg backdrop-blur-sm"
+              aria-live="polite"
+            >
+              <span className="min-w-0 truncate opacity-75">{chapterNotice.from}</span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+              <span className="min-w-0 truncate">{chapterNotice.to}</span>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      </div>
 
        {menu && (
          <div
