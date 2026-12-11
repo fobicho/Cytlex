@@ -1167,8 +1167,7 @@ export default function Reader() {
       }
       return fetchImageBlob(target.url, undefined, ch.imageReferer, ch.imageCookie);
     });
-    if (result?.ok) toast({ title: 'Panel descargado', variant: 'success', duration: 2600 });
-    else if (!result?.canceled) toast({ title: result?.error || 'No se pudo descargar', variant: 'error' });
+    if (!result?.ok && !result?.canceled) toast({ title: result?.error || 'No se pudo descargar', variant: 'error' });
   };
 
   const allPages = [...Array(ch?.pages?.length || 0).keys()];

@@ -54,8 +54,8 @@ export function ToastProvider({ children }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed z-[100] flex flex-col"
-        style={{ top: `calc(${px(48, scale, 40)} + env(safe-area-inset-top, 0px))`, right: `calc(${px(16, scale, 12)} + env(safe-area-inset-right, 0px))`, gap: px(8, scale, 6), width: px(340, scale, 272), maxWidth: `calc(100vw - ${px(32, scale, 24)} - env(safe-area-inset-right, 0px))` }}
+        className="pointer-events-none fixed z-[100] flex flex-col w-[var(--toast-width)] md:w-[var(--toast-width-desktop)]"
+        style={{ top: `calc(${px(48, scale, 40)} + env(safe-area-inset-top, 0px))`, right: `calc(${px(16, scale, 12)} + env(safe-area-inset-right, 0px))`, gap: px(8, scale, 6), '--toast-width': px(300, scale, 240), '--toast-width-desktop': px(360, scale, 288), maxWidth: `calc(100vw - ${px(32, scale, 24)} - env(safe-area-inset-right, 0px))` }}
       >
         <AnimatePresence initial={false}>
           {items.map((item) => {
@@ -74,7 +74,11 @@ export function ToastProvider({ children }) {
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium leading-snug">{tr(item.title)}</div>
                   {item.description && (
-                    <div className="text-xs text-muted-foreground mt-0.5 leading-snug">{tr(item.description)}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5 leading-snug max-h-40 overflow-y-auto pr-1">
+                      {Array.isArray(item.description)
+                        ? item.description.map((line, index) => <div key={`${index}-${line}`} className="max-md:line-clamp-2">{tr(line)}</div>)
+                        : <div className="whitespace-pre-line">{tr(item.description)}</div>}
+                    </div>
                   )}
                   {item.action && (
                     <button

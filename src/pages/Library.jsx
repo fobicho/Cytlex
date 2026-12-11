@@ -640,8 +640,12 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
       } else {
         toast({
           title: language === 'en' ? `${n} ${n === 1 ? 'title' : 'titles'} updated` : n === 1 ? '1 obra actualizada' : `${n} obras actualizadas`,
-          description: t('Hay capítulos nuevos disponibles.'),
-          variant: 'success'
+          description: found.map(({ title, count }) => `• ${t(
+            count === 1 ? '1 capítulo nuevo en {name}' : '{count} capítulos nuevos en {name}',
+            { name: title, count }
+          )}`),
+          variant: 'success',
+          duration: 8000
         });
       }
     } catch {
