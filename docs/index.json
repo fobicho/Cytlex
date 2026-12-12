@@ -155,17 +155,5 @@
     "baseUrl": "https://achymanga.online",
     "icon": "https://achymanga.online/favicon.png",
     "desc": "Manga, manhwa, manhua y webtoon en español."
-  },
-  {
-    "id": "lectorxd",
-    "name": "LectorXD",
-    "lang": "es",
-    "version": "1.0.3",
-    "type": "module",
-    "contentWarning": "MIXED",
-    "main": "ext/lectorxd.js",
-    "baseUrl": "https://lectorxd.com",
-    "icon": "https://www.google.com/s2/favicons?domain=lectorxd.com&sz=128",
-    "desc": "Manga, manhwa, manhua y doujinshi en español."
   }
 ]

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ExternalLink, Loader2, MousePointerClick } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ExternalLink, Loader2, MousePointerClick } from 'lucide-react';
 import { anilist } from '../lib/anilist.js';
 import { useI18n } from '../lib/i18n.js';
 import { scrollMemory } from '../lib/searchState.js';
@@ -30,7 +30,7 @@ const GENRES = [
 const GENRE_LABELS = Object.fromEntries(GENRES);
 const recommendationCache = new Map();
 const recommendationFilterStorageKey = 'cytlex:explore:discover-filters:v1';
-const recommendationFilterKeys = ['genre', 'status', 'sort', 'direction'];
+const recommendationFilterKeys = ['genre', 'status', 'sort', 'direction', 'page'];
 
 function storedRecommendationFilter(search, key, fallback = '') {
   const params = new URLSearchParams(search);
@@ -57,6 +57,38 @@ function persistRecommendationFilters(search) {
 }
 
 const recommendationFilterKey = (genre, status, sort) => JSON.stringify([genre, status, sort]);
+const recommendationPageKey = (filterKey, page) => `${filterKey}|${page}`;
+
+function storedRecommendationPage(search) {
+  const page = Number.parseInt(storedRecommendationFilter(search, 'page', '1'), 10);
+  return Number.isInteger(page) && page > 0 ? page : 1;
+}
+
+function estimatedRecommendationPages(pageInfo, page, hasNextPage) {
+  const lastPage = Number(pageInfo?.lastPage);
+  if (!Number.isInteger(lastPage) || lastPage < page || (hasNextPage ? lastPage <= page : lastPage !== page)) return null;
+  return lastPage;
+}
+
+function visibleRecommendationPages(page, totalPages, hasNextPage) {
+  const lastPage = hasNextPage
+    ? (totalPages ? Math.max(page + 1, totalPages) : page + 2)
+    : page;
+  const pages = [...new Set([1, page - 1, page, page + 1, page + 2, lastPage])]
+    .filter((value) => value >= 1 && value <= lastPage)
+    .sort((a, b) => a - b);
+  const items = [];
+  pages.forEach((value, index) => {
+    const previous = pages[index - 1];
+    if (index && value - previous === 2) items.push(previous + 1);
+    else if (index && value - previous > 2) {
+      const targetPage = value <= page ? Math.max(1, page - 5) : Math.min(lastPage, page + 5);
+      items.push({ key: `ellipsis-${previous}-${value}`, targetPage });
+    }
+    items.push(value);
+  });
+  return items;
+}
 
 function recommendationBadge(item, sortField, language, tr) {
   const locale = language === 'en' ? 'en' : 'es';
@@ -117,14 +149,13 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
   const [sortDirection, setSortDirection] = useState(() =>
     storedRecommendationFilter(location.search, 'direction', 'DESC'),
   );
-  const [page, setPage] = useState(1);
+  const page = storedRecommendationPage(location.search);
   const [items, setItems] = useState([]);
   const [hasMore, setHasMore] = useState(false);
+  const [totalPages, setTotalPages] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const filterKeyRef = useRef('');
   const displayedDirection = sortField === 'UPDATED_AT' ? 'DESC' : sortDirection;
   const sort = sortField === 'UPDATED_AT' || sortDirection === 'DESC' ? `${sortField}_DESC` : sortField;
   const filterKey = recommendationFilterKey(genre, status, sort);
@@ -133,10 +164,23 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
   const visibleItems = items;
   const updateFilter = (key, value, defaultValue) => {
     const params = new URLSearchParams(location.search);
+    if (key !== 'page') params.delete('page');
     if (value === defaultValue) params.delete(key);
     else params.set(key, value);
     persistRecommendationFilters(params.toString());
     navigate({ pathname: location.pathname, search: params.toString() ? `?${params}` : '' }, { replace: true });
+  };
+
+  const navigateToPage = (nextPage) => {
+    if (nextPage < 1 || nextPage === page || (nextPage > page && !hasMore)) return;
+    const main =
+      Array.from(document.querySelectorAll('.catalog-page-scroll')).find((element) => element.offsetParent !== null) ||
+      document.querySelector('main');
+    if (main) main.scrollTop = 0;
+    const params = new URLSearchParams(location.search);
+    params.set('page', String(nextPage));
+    persistRecommendationFilters(params.toString());
+    navigate({ pathname: location.pathname, search: `?${params}` }, { replace: true });
   };
 
   useEffect(() => {
@@ -153,31 +197,32 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
 
   useEffect(() => {
     let current = true;
-    filterKeyRef.current = filterKey;
-    setLoadingMore(false);
+    const requestKey = recommendationPageKey(filterKey, page);
     setError('');
-    const cached = recommendationCache.get(filterKey);
+    const cached = recommendationCache.get(requestKey);
     if (cached) {
-      setPage(cached.page);
       setItems(cached.items);
       setHasMore(cached.hasMore);
+      setTotalPages(cached.totalPages ?? null);
       setLoading(false);
       return () => {
         current = false;
       };
     }
     setLoading(true);
-    setPage(1);
     setItems([]);
     setHasMore(false);
+    setTotalPages(null);
     anilist
-      .recommendations({ page: 1, genre, status, sort })
+      .recommendations({ page, genre, status, sort })
       .then((result) => {
         if (!current) return;
         const hasNextPage = result.hasMore ?? !!result.pageInfo?.hasNextPage;
-        recommendationCache.set(filterKey, { page: 1, items: result.items, hasMore: hasNextPage });
+        const estimatedPages = estimatedRecommendationPages(result.pageInfo, page, hasNextPage);
+        recommendationCache.set(requestKey, { items: result.items, hasMore: hasNextPage, totalPages: estimatedPages });
         setItems(result.items);
         setHasMore(hasNextPage);
+        setTotalPages(estimatedPages);
       })
       .catch((requestError) => {
         if (current)
@@ -189,7 +234,7 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
     return () => {
       current = false;
     };
-  }, [genre, status, sort, retry, filterKey, tr]);
+  }, [genre, status, sort, page, retry, filterKey, tr]);
 
   useLayoutEffect(() => {
     if (!active || loading || !scrollMemory.restoreRecommendations) return;
@@ -200,33 +245,6 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
     main.scrollTop = Math.min(scrollMemory.recommendations, Math.max(0, main.scrollHeight - main.clientHeight));
     scrollMemory.restoreRecommendations = false;
   }, [active, loading, items]);
-
-  const loadMore = async () => {
-    if (loadingMore || !hasMore) return;
-    const nextPage = page + 1;
-    const requestedFilterKey = filterKey;
-    setLoadingMore(true);
-    setError('');
-    try {
-      const result = await anilist.recommendations({ page: nextPage, genre, status, sort });
-      if (filterKeyRef.current !== requestedFilterKey) return;
-      const nextItems = [
-        ...items,
-        ...result.items.filter((item) => !items.some((existing) => existing.id === item.id)),
-      ];
-      const nextHasMore = result.hasMore ?? !!result.pageInfo?.hasNextPage;
-      recommendationCache.set(requestedFilterKey, { page: nextPage, items: nextItems, hasMore: nextHasMore });
-      setItems(nextItems);
-      setPage(nextPage);
-      setHasMore(nextHasMore);
-    } catch (requestError) {
-      if (filterKeyRef.current === requestedFilterKey) {
-        setError(String(requestError?.message || tr('No se pudieron cargar las recomendaciones de AniList.')));
-      }
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   return (
     <section className="min-w-0" aria-label={tr('Descubrir mangas en AniList')}>
@@ -340,7 +358,7 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
               size="sm"
               variant="outline"
               onClick={() => {
-                recommendationCache.delete(filterKey);
+                recommendationCache.delete(recommendationPageKey(filterKey, page));
                 setRetry((value) => value + 1);
               }}
             >
@@ -439,13 +457,62 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
         </p>
       )}
 
-      {hasMore && !loading && (
-        <div className="flex justify-center py-5">
-          <Button type="button" variant="outline" disabled={loadingMore} onClick={loadMore}>
-            {loadingMore && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {tr('Cargar más')}
+      {(page > 1 || hasMore) && !loading && (
+        <nav className="flex flex-wrap items-center justify-center gap-1.5 py-5 sm:gap-2" aria-label={tr('Paginación de recomendaciones')}>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 min-h-10 rounded-full px-4"
+            aria-label={tr('Página anterior')}
+            disabled={page <= 1}
+            onClick={() => navigateToPage(page - 1)}
+          >
+            <ChevronLeft aria-hidden="true" className="mr-1 h-4 w-4" />
+            {tr('Anterior')}
           </Button>
-        </div>
+          {visibleRecommendationPages(page, totalPages, hasMore).map((pageItem) => (
+            typeof pageItem === 'number' ? (
+              <Button
+                key={pageItem}
+                type="button"
+                variant={pageItem === page ? 'default' : 'ghost'}
+                className={pageItem === page
+                  ? 'h-10 min-h-10 min-w-10 rounded-full px-3 font-semibold'
+                  : 'h-10 min-h-10 min-w-10 rounded-full px-3 text-muted-foreground hover:bg-accent/70 hover:text-foreground'}
+                aria-label={tr('Página {page}', { page: pageItem })}
+                aria-current={pageItem === page ? 'page' : undefined}
+                disabled={pageItem === page || (pageItem > page && !hasMore)}
+                onClick={() => navigateToPage(pageItem)}
+              >
+                {pageItem}
+              </Button>
+            ) : (
+              <Button
+                key={pageItem.key}
+                type="button"
+                variant="ghost"
+                className="h-10 min-h-10 min-w-10 rounded-full px-2 text-muted-foreground"
+                aria-label={tr('Saltar a la página {page}', { page: pageItem.targetPage })}
+                title={tr('Saltar a la página {page}', { page: pageItem.targetPage })}
+                disabled={pageItem.targetPage > page && !hasMore}
+                onClick={() => navigateToPage(pageItem.targetPage)}
+              >
+                …
+              </Button>
+            )
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 min-h-10 rounded-full px-4"
+            aria-label={tr('Página siguiente')}
+            disabled={!hasMore}
+            onClick={() => navigateToPage(page + 1)}
+          >
+            {tr('Siguiente')}
+            <ChevronRight aria-hidden="true" className="ml-1 h-4 w-4" />
+          </Button>
+        </nav>
       )}
     </section>
   );

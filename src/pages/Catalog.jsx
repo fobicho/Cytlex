@@ -291,7 +291,7 @@ function SourceSection({ r, coverSize, scale = 1, animate = false, active = true
 }
 
 let sessionTab = 'mangas';
-const recommendationFilterKeys = ['genre', 'status', 'sort', 'direction'];
+const recommendationFilterKeys = ['genre', 'status', 'sort', 'direction', 'page'];
 const recommendationFilterStorageKey = 'cytlex:explore:discover-filters:v1';
 let recommendationFilterSearch = '';
 const saveRecommendationFilters = (search) => {

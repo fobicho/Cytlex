@@ -149,7 +149,7 @@ export const anilist = {
       const data = await gql(
         `query (${declarations.join(', ')}) {
           Page(page: $page, perPage: ${RECOMMENDATIONS_PAGE_SIZE}) {
-            pageInfo { currentPage hasNextPage }
+            pageInfo { currentPage hasNextPage lastPage }
             media(${filters.join(', ')}) {
               id
               siteUrl

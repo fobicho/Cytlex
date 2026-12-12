@@ -15,7 +15,6 @@ const ALLOWED_HOSTS = new Set([
   'inmanga.com',
   'intomanga.com',
   'jumpg-assets.tokyo-cdn.com',
-  'lectorxd.com',
   'manga-oni.com',
   'media.mangavault.lat',
   'mangalect.org',
@@ -30,7 +29,6 @@ const ALLOWED_HOSTS = new Set([
   'uploads.mangadex.org',
   'www.leercapitulo.co',
   'www.komiwa.net',
-  'www.lectorxd.com',
   'zonatmo.org'
 ]);
 
@@ -222,20 +220,8 @@ function komiwaChapterReferer(request) {
   return '';
 }
 
-function cdnlxdReferer(request, target) {
-  const komiwaReferer = komiwaChapterReferer(request);
-  if (komiwaReferer) return komiwaReferer;
-  const value = new URL(request.url).searchParams.get('referer');
-  if (value) {
-    try {
-      const referer = new URL(value);
-      if (
-        ['https://lectorxd.com', 'https://www.lectorxd.com'].includes(referer.origin)
-        && /^\/(?:manga|manhwa|manhua|doujinshi|one-shot)\/[^/]+\/leer\/[^/]+\/?$/.test(referer.pathname)
-      ) return referer.href;
-    } catch {}
-  }
-  return target.pathname.startsWith('/manga/covers/') ? 'https://lectorxd.com/' : 'https://www.komiwa.net/';
+function cdnlxdReferer(request) {
+  return komiwaChapterReferer(request) || 'https://www.komiwa.net/';
 }
 
 function t34798Referer(request) {
@@ -309,10 +295,7 @@ function forwardedHeaders(request, target) {
     headers.set('referer', komiwaImageReferer(request));
   }
   if (target.hostname === 'cdnlxd.xyz' || target.hostname.endsWith('.cdnlxd.xyz')) {
-    headers.set('referer', cdnlxdReferer(request, target));
-  }
-  if (target.hostname === 'lectorxd.com' || target.hostname === 'www.lectorxd.com') {
-    if (!headers.has('referer')) headers.set('referer', 'https://lectorxd.com/');
+    headers.set('referer', cdnlxdReferer(request));
   }
   if (target.hostname === 'imagesolymp.xyz' || target.hostname === 'olympusxyz.com' || target.hostname.endsWith('.olympusxyz.com')) {
     headers.set('referer', 'https://olympusxyz.com/');

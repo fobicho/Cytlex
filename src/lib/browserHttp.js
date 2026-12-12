@@ -87,7 +87,6 @@ export function browserImageUrl(url, referer = '') {
     const mangaDexImage = hostname === 'uploads.mangadex.org' || hostname.endsWith('.mangadex.network');
     const sourceImage = hostname === 'images.mangalect.org' || hostname === 'mangalect.org'
       || hostname === 'inmanga.com'
-      || hostname === 'lectorxd.com' || hostname === 'www.lectorxd.com'
       || hostname === 'cdn.achymanga.online'
       || hostname === 'komiwa.net' || hostname.endsWith('.komiwa.net') || hostname === 'blogger.googleusercontent.com' || hostname === 's.imgfi.com' || hostname === 'media.mangavault.lat'
       || hostname === 'cdnlxd.xyz' || hostname.endsWith('.cdnlxd.xyz')
@@ -1222,9 +1221,6 @@ export function sourceErrorMessage(error, name, fallback = '') {
   const sourceName = name || 'La fuente';
   if (error?.reason === 'cloudflare') {
     return `${sourceName} respondió con una verificación de Cloudflare${code}. Cytlex no pudo obtener el contenido.`;
-  }
-  if (String(sourceName).toLowerCase() === 'lectorxd' && Number(status) === 403) {
-    return 'LectorXD respondió con una verificación de Cloudflare (HTTP 403). Cytlex no pudo obtener los capítulos.';
   }
   if (error?.requestOrigin === 'cytlex') {
     if (status === 403) return 'Cytlex bloqueó la solicitud porque la dirección no está permitida (HTTP 403).';

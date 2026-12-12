@@ -718,7 +718,6 @@ ipcMain.handle('image:fetch', async (_e, url, requestedReferer, requestedCookie)
     const achyImage = host === 'cdn.achymanga.online';
     const cdnlxdImage = host === 'cdnlxd.xyz' || host.endsWith('.cdnlxd.xyz');
     let imageReferer = refererFor(urlStr);
-    if (cdnlxdImage && parsed.pathname.startsWith('/manga/covers/')) imageReferer = 'https://lectorxd.com/';
     if ((host === 'd33y4i2dmzjqjh.cloudfront.net' || onfImage) && typeof requestedReferer === 'string') {
       try {
         const candidate = validateUrl(requestedReferer);
@@ -741,12 +740,6 @@ ipcMain.handle('image:fetch', async (_e, url, requestedReferer, requestedCookie)
       try {
         const candidate = validateUrl(requestedReferer);
         if (candidate.origin === 'https://www.komiwa.net' && candidate.pathname.startsWith('/chapter/')) {
-          imageReferer = candidate.href;
-        } else if (
-          cdnlxdImage
-          && ['https://lectorxd.com', 'https://www.lectorxd.com'].includes(candidate.origin)
-          && /^\/(?:manga|manhwa|manhua|doujinshi|one-shot)\/[^/]+\/leer\/[^/]+\/?$/.test(candidate.pathname)
-        ) {
           imageReferer = candidate.href;
         }
       } catch {}
