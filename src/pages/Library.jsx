@@ -384,7 +384,7 @@ const unreadCountFor = (manga, sourceId) => {
     unreadCountCache.set(key, count);
     return count;
   }
-  const count = urls.reduce((total, url) => total + (progress.get(url, sourceId)?.read ? 0 : 1), 0);
+  const count = progress.getMany(urls, sourceId).reduce((total, chapter) => total + (chapter?.read ? 0 : 1), 0);
   unreadCountCache.set(key, count);
   return count;
 };

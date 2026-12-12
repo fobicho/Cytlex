@@ -532,6 +532,10 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   event.preventDefault();
                   if (`${location.pathname}${location.search}` !== destination) {
                     navigate(destination, { replace: true });
+                  } else {
+                    resetSubrouteScroll(destination);
+                    const main = document.querySelector('.catalog-page-scroll') || document.querySelector('main');
+                    if (main?.scrollTop > 1) main.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
                   }
                   return;
                 }

@@ -124,6 +124,11 @@ export const progress = {
     return read()[cap(url, sourceId)] || null;
   },
 
+  getMany(urls, sourceId = 'leercapitulo') {
+    const data = read();
+    return (urls || []).map((url) => (url ? data[cap(url, sourceId)] || null : null));
+  },
+
   savePage(url, sourceId, page, total) {
     if (!url) return;
     if (!Number.isInteger(page) || page < 0) return;
@@ -137,7 +142,7 @@ export const progress = {
     if (!url) return;
     const data = read();
     const wasRead = data[cap(url, sourceId)]?.read;
-    put(url, sourceId, { page: null, total, read: true, readAt: Date.now() }, 'progress', data);
+    put(url, sourceId, { page: null, total, read: true, readAt: Date.now() }, 'progress-read', data);
     if (!wasRead) notify({ type: 'read', mangaUrl, sourceId });
   },
 
@@ -153,7 +158,7 @@ export const progress = {
       if (!previous.read) changed = true;
       data[key] = { ...previous, page: null, total: total ?? previous.total ?? 0, read: true, readAt: now, updatedAt: now };
     });
-    write(data);
+    write(data, 'progress-read');
     if (changed) notify({ type: 'read', mangaUrl, sourceId });
   },
 
@@ -162,7 +167,7 @@ export const progress = {
     const data = read();
     const cur = data[cap(url, sourceId)];
     if (!cur) return;
-    put(url, sourceId, { read: false, readAt: null, page: null }, 'progress', data);
+    put(url, sourceId, { read: false, readAt: null, page: null }, 'progress-read', data);
     if (cur.read) notify({ type: 'read', mangaUrl, sourceId });
   },
 

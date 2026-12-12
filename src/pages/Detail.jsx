@@ -46,6 +46,41 @@ const ACTIVE_DETAIL_CACHE_LIMIT = 1_500_000;
 const ACTIVE_DETAIL_CACHE_TOTAL_LIMIT = 1_800_000;
 const ACTIVE_DETAIL_CACHE_COUNT = 10;
 const TRACKING_PICKER_RETURN_KEY = 'cytlex:tracking-picker-return:v1';
+const DETAIL_STATUS_ES = {
+  ongoing: 'En curso',
+  releasing: 'En publicación',
+  completed: 'Finalizado',
+  finished: 'Finalizado',
+  hiatus: 'En pausa',
+  'on hiatus': 'En pausa',
+  'not yet released': 'Sin publicar',
+  cancelled: 'Cancelado',
+  canceled: 'Cancelado',
+};
+const DETAIL_GENRE_ES = {
+  action: 'Acción',
+  adventure: 'Aventura',
+  comedy: 'Comedia',
+  drama: 'Drama',
+  fantasy: 'Fantasía',
+  horror: 'Terror',
+  'mahou shoujo': 'Chica mágica',
+  music: 'Música',
+  mystery: 'Misterio',
+  psychological: 'Psicológico',
+  'sci-fi': 'Ciencia ficción',
+  'slice of life': 'Recuentos de la vida',
+  sports: 'Deportes',
+  supernatural: 'Sobrenatural',
+  thriller: 'Suspenso',
+  tragedy: 'Tragedia',
+};
+
+function localizeDetailLabel(value, translations, language, t) {
+  const label = String(value || '').trim();
+  const translated = translations[label.toLocaleLowerCase('en')] || label;
+  return language === 'es' ? translated : t(translated);
+}
 
 async function readTrackingServices() {
   const [aniListStatus, comickStatus] = await Promise.all([
@@ -1319,9 +1354,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     [chaptersOldestFirst]
   );
   const resume = useMemo(() => {
+    const chapterProgress = progress.getMany(chaptersOldestFirst.map((chapter) => chapter.url), sourceId);
     for (let index = 0; index < chaptersOldestFirst.length; index += 1) {
       const chapter = chaptersOldestFirst[index];
-      const saved = progress.get(chapter.url, sourceId);
+      const saved = chapterProgress[index];
       if (!saved?.read) {
         return { chapter, index, completed: false, progress: Number.isInteger(saved?.page) && saved.page > 0 ? saved : null };
       }
@@ -1570,7 +1606,9 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
           {(d.facts.estado || d.facts.status || d.facts.tipo) && (
             <div className="mt-2 flex flex-wrap items-center text-muted-foreground" style={{ gap: px(7, scale, 5), fontSize: badgeStyle.fontSize }}>
               {(d.facts.estado || d.facts.status) && (
-                <span className="font-semibold text-primary">{d.facts.estado || d.facts.status}</span>
+                <span className="font-semibold text-primary">
+                  {localizeDetailLabel(d.facts.estado || d.facts.status, DETAIL_STATUS_ES, language, t)}
+                </span>
               )}
               {(d.facts.estado || d.facts.status) && d.facts.tipo && <span aria-hidden="true">·</span>}
               {d.facts.tipo && <span>{d.facts.tipo}</span>}
@@ -1580,7 +1618,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
             <div role="group" aria-label={t('Géneros')} className="mt-2 flex flex-wrap" style={{ gap: px(7, scale, 5) }}>
               {d.genres.slice(0, 6).map((g) => (
                 <Badge key={g} variant="outline" className="rounded-none border-border/60 bg-secondary/30 px-2 py-0.5 text-secondary-foreground" style={badgeStyle}>
-                  {g}
+                  {localizeDetailLabel(g, DETAIL_GENRE_ES, language, t)}
                 </Badge>
               ))}
             </div>
@@ -1980,7 +2018,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
         </div>
       )}
       {chapters.length > 0 && <div className="border-t border-border pt-3" style={{ marginTop: px(20, scale, 14) }}>
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="mb-2 flex flex-wrap items-center gap-1 md:gap-2">
           <button
             type="button"
             onClick={() => setAsc((v) => { chapterOrder.set(mangaUrl, !v); return !v; })}
@@ -2051,7 +2089,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
             <Crosshair style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
           </Button>
           {chapterGroups.length > 1 && (
-            <span className="flex items-center gap-2">
+            <span className="ml-2 flex items-center gap-2">
               <span className="text-muted-foreground" style={{ fontSize: fontPx(13, scale, 11) }}>
                 Orden:
               </span>

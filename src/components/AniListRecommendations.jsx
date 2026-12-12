@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ExternalLink, Loader2, MousePointerClick } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Loader2, MousePointerClick } from 'lucide-react';
 import { anilist } from '../lib/anilist.js';
 import { useI18n } from '../lib/i18n.js';
 import { scrollMemory } from '../lib/searchState.js';
@@ -30,7 +30,7 @@ const GENRES = [
 const GENRE_LABELS = Object.fromEntries(GENRES);
 const recommendationCache = new Map();
 const recommendationFilterStorageKey = 'cytlex:explore:discover-filters:v1';
-const recommendationFilterKeys = ['genre', 'status', 'sort', 'direction', 'page'];
+const recommendationFilterKeys = ['genre', 'status', 'sort', 'page'];
 
 function storedRecommendationFilter(search, key, fallback = '') {
   const params = new URLSearchParams(search);
@@ -81,10 +81,7 @@ function visibleRecommendationPages(page, totalPages, hasNextPage) {
   pages.forEach((value, index) => {
     const previous = pages[index - 1];
     if (index && value - previous === 2) items.push(previous + 1);
-    else if (index && value - previous > 2) {
-      const targetPage = value <= page ? Math.max(1, page - 5) : Math.min(lastPage, page + 5);
-      items.push({ key: `ellipsis-${previous}-${value}`, targetPage });
-    }
+    else if (index && value - previous > 2) items.push(`ellipsis-${previous}-${value}`);
     items.push(value);
   });
   return items;
@@ -146,9 +143,6 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
   const [genre, setGenre] = useState(() => storedRecommendationFilter(location.search, 'genre'));
   const [status, setStatus] = useState(() => storedRecommendationFilter(location.search, 'status'));
   const [sortField, setSortField] = useState(() => storedRecommendationSort(location.search));
-  const [sortDirection, setSortDirection] = useState(() =>
-    storedRecommendationFilter(location.search, 'direction', 'DESC'),
-  );
   const page = storedRecommendationPage(location.search);
   const [items, setItems] = useState([]);
   const [hasMore, setHasMore] = useState(false);
@@ -156,8 +150,7 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const displayedDirection = sortField === 'UPDATED_AT' ? 'DESC' : sortDirection;
-  const sort = sortField === 'UPDATED_AT' || sortDirection === 'DESC' ? `${sortField}_DESC` : sortField;
+  const sort = `${sortField}_DESC`;
   const filterKey = recommendationFilterKey(genre, status, sort);
   const cardScale = coverSize / 160;
   const cardPx = (value, minimum) => Math.max(minimum, Math.round(value * cardScale));
@@ -165,6 +158,7 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
   const updateFilter = (key, value, defaultValue) => {
     const params = new URLSearchParams(location.search);
     if (key !== 'page') params.delete('page');
+    params.delete('direction');
     if (value === defaultValue) params.delete(key);
     else params.set(key, value);
     persistRecommendationFilters(params.toString());
@@ -185,8 +179,9 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get('sort') === 'START_DATE') {
-      params.delete('sort');
+    if (params.get('sort') === 'START_DATE' || params.has('direction')) {
+      if (params.get('sort') === 'START_DATE') params.delete('sort');
+      params.delete('direction');
       const search = params.toString();
       persistRecommendationFilters(search);
       navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true });
@@ -250,47 +245,6 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
     <section className="min-w-0" aria-label={tr('Descubrir mangas en AniList')}>
       <div className="mb-3 flex flex-wrap items-center justify-start gap-3">
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            disabled={sortField === 'UPDATED_AT'}
-            className="grid shrink-0 place-items-center rounded-lg text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
-            style={{
-              width: `${Math.max(27, Math.round(32 * scale))}px`,
-              height: `${Math.max(27, Math.round(32 * scale))}px`,
-            }}
-            aria-label={tr(displayedDirection === 'DESC' ? 'Orden descendente' : 'Orden ascendente')}
-            title={tr(displayedDirection === 'DESC' ? 'Orden descendente' : 'Orden ascendente')}
-            onClick={() => {
-              const nextDirection = sortDirection === 'DESC' ? 'ASC' : 'DESC';
-              setSortDirection(nextDirection);
-              updateFilter('direction', nextDirection, 'DESC');
-            }}
-          >
-            <span
-              className="relative grid place-items-center"
-              style={{
-                width: `${Math.max(14, Math.round(16 * scale))}px`,
-                height: `${Math.max(14, Math.round(16 * scale))}px`,
-              }}
-            >
-              <ArrowUp
-                aria-hidden="true"
-                className={`col-start-1 row-start-1 transition-all duration-200 ${displayedDirection === 'ASC' ? 'opacity-100 rotate-0' : 'opacity-0 -rotate-90'}`}
-                style={{
-                  width: `${Math.max(14, Math.round(16 * scale))}px`,
-                  height: `${Math.max(14, Math.round(16 * scale))}px`,
-                }}
-              />
-              <ArrowDown
-                aria-hidden="true"
-                className={`col-start-1 row-start-1 transition-all duration-200 ${displayedDirection === 'DESC' ? 'opacity-100 rotate-0' : 'opacity-0 rotate-90'}`}
-                style={{
-                  width: `${Math.max(14, Math.round(16 * scale))}px`,
-                  height: `${Math.max(14, Math.round(16 * scale))}px`,
-                }}
-              />
-            </span>
-          </button>
           <Dropdown
             value={sortField}
             onChange={(value) => {
@@ -462,23 +416,22 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
           <Button
             type="button"
             variant="outline"
-            className="h-10 min-h-10 rounded-full px-4"
+            className="h-10 min-h-10 w-10 rounded-full p-0"
             aria-label={tr('Página anterior')}
             disabled={page <= 1}
             onClick={() => navigateToPage(page - 1)}
           >
-            <ChevronLeft aria-hidden="true" className="mr-1 h-4 w-4" />
-            {tr('Anterior')}
+            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
           </Button>
           {visibleRecommendationPages(page, totalPages, hasMore).map((pageItem) => (
             typeof pageItem === 'number' ? (
               <Button
                 key={pageItem}
                 type="button"
-                variant={pageItem === page ? 'default' : 'ghost'}
+                variant="ghost"
                 className={pageItem === page
-                  ? 'h-10 min-h-10 min-w-10 rounded-full px-3 font-semibold'
-                  : 'h-10 min-h-10 min-w-10 rounded-full px-3 text-muted-foreground hover:bg-accent/70 hover:text-foreground'}
+                  ? 'recommendation-page-button h-10 min-h-10 min-w-10 rounded-full px-3 !bg-transparent font-semibold text-primary hover:!bg-transparent active:!bg-transparent disabled:opacity-100'
+                  : 'recommendation-page-button h-10 min-h-10 min-w-10 rounded-full px-3 !bg-transparent text-muted-foreground hover:!bg-transparent hover:text-primary active:!bg-transparent'}
                 aria-label={tr('Página {page}', { page: pageItem })}
                 aria-current={pageItem === page ? 'page' : undefined}
                 disabled={pageItem === page || (pageItem > page && !hasMore)}
@@ -487,30 +440,20 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
                 {pageItem}
               </Button>
             ) : (
-              <Button
-                key={pageItem.key}
-                type="button"
-                variant="ghost"
-                className="h-10 min-h-10 min-w-10 rounded-full px-2 text-muted-foreground"
-                aria-label={tr('Saltar a la página {page}', { page: pageItem.targetPage })}
-                title={tr('Saltar a la página {page}', { page: pageItem.targetPage })}
-                disabled={pageItem.targetPage > page && !hasMore}
-                onClick={() => navigateToPage(pageItem.targetPage)}
-              >
+              <span key={pageItem} aria-hidden="true" className="select-none px-1 text-muted-foreground">
                 …
-              </Button>
+              </span>
             )
           ))}
           <Button
             type="button"
             variant="outline"
-            className="h-10 min-h-10 rounded-full px-4"
+            className="h-10 min-h-10 w-10 rounded-full p-0"
             aria-label={tr('Página siguiente')}
             disabled={!hasMore}
             onClick={() => navigateToPage(page + 1)}
           >
-            {tr('Siguiente')}
-            <ChevronRight aria-hidden="true" className="ml-1 h-4 w-4" />
+            <ChevronRight aria-hidden="true" className="h-4 w-4" />
           </Button>
         </nav>
       )}

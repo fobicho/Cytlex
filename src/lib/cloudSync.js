@@ -678,7 +678,7 @@ async function initializeUser(user, force = false) {
 
 function onLocalChange(event) {
   if (!activeUserId || (!initialized && !state.pendingChoice) || applying) return;
-  if (event.detail?.type === 'progress-page') {
+  if (event.detail?.type === 'progress-page' || event.detail?.type === 'progress-read') {
     localChangesPending = true;
     localChangeRevision += 1;
     updateState({ status: 'local-pending', pendingChoice: null, localChanges: [] });

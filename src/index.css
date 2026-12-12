@@ -1062,7 +1062,7 @@
 }
 
 :where(
-  button:not([role='switch']):not(.current-chapter-jump):not(.chapter-per-row):not(.catalog-scroll-button),
+  button:not([role='switch']):not(.current-chapter-jump):not(.chapter-per-row):not(.catalog-scroll-button):not(.recommendation-page-button),
   input:not([type='radio']),
   select,
   textarea
