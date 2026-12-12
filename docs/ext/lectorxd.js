@@ -35,6 +35,16 @@ export default function createSource({ fetchText, parse }) {
     return '';
   }
 
+  function cardCover(card, context) {
+    const direct = imageUrl(card.querySelector('img'), context);
+    if (direct) return direct;
+    const noscript = card.querySelector('noscript');
+    const src = noscript?.querySelector('img')?.getAttribute('src')
+      || (noscript?.textContent || '').match(/<img[^>]+src=["']([^"']+)["']/i)?.[1]
+      || '';
+    return abs(src, context);
+  }
+
   function nextPage(doc) {
     return Boolean(doc.querySelector('a[aria-label="Next page"][href*="page="]'));
   }
@@ -66,7 +76,7 @@ export default function createSource({ fetchText, parse }) {
         return {
           url,
           title,
-          cover: imageUrl(card.querySelector('img'), url),
+          cover: cardCover(card, url),
           type: type.replace(/^./, (character) => character.toUpperCase()),
           lastChapter
         };

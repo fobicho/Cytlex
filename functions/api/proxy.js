@@ -34,7 +34,7 @@ const ALLOWED_HOSTS = new Set([
   'zonatmo.org'
 ]);
 
-const ALLOWED_SUFFIXES = ['t34798ndc.com', 'mangadex.network', 'ntr-files.online', 'cdnlxd.xyz'];
+const ALLOWED_SUFFIXES = ['t34798ndc.com', 'mangadex.network', 'ntr-files.online', 'cdnlxd.xyz', 'komiwa.net'];
 const REDIRECT_LIMIT = 5;
 const UPSTREAM_RETRIES = 2;
 const PROXY_RESPONSE_MAX_BYTES = 64 * 1024 * 1024;
@@ -305,7 +305,7 @@ function forwardedHeaders(request, target) {
   if (target.hostname === 'cdn.achymanga.online') {
     headers.set('referer', achyMangaReferer(request));
   }
-  if (target.hostname === 'h9s2.komiwa.net' || target.hostname === 'n7t9.komiwa.net' || target.hostname === 'images.komiwa.net' || target.hostname === 's.imgfi.com' || target.hostname === 'media.mangavault.lat') {
+  if (target.hostname === 'komiwa.net' || target.hostname.endsWith('.komiwa.net') || target.hostname === 's.imgfi.com' || target.hostname === 'media.mangavault.lat') {
     headers.set('referer', komiwaImageReferer(request));
   }
   if (target.hostname === 'cdnlxd.xyz' || target.hostname.endsWith('.cdnlxd.xyz')) {
@@ -1641,8 +1641,7 @@ function komiwaChapterPageUrls(html, chapterUrl, chapterNumber = '') {
       if (page.protocol !== 'https:' || !validateTarget(page.href)
         || (host === 'images.komiwa.net' && (/^\/komiwa-images\/covers\//.test(page.pathname) || /^\/komiwa-images\/_mihon\//.test(page.pathname)))) return;
       if (host === 'blogger.googleusercontent.com' || host === 's.imgfi.com'
-        || host === 'media.mangavault.lat' || host === 'images.komiwa.net'
-        || host === 'h9s2.komiwa.net' || host === 'n7t9.komiwa.net'
+        || host === 'media.mangavault.lat' || host === 'komiwa.net' || host.endsWith('.komiwa.net')
         || host === 'cdnlxd.xyz' || host.endsWith('.cdnlxd.xyz')
         || host === 't34798ndc.com' || host.endsWith('.t34798ndc.com')) pages.push(page.href);
     } catch {}
@@ -1757,7 +1756,20 @@ function komiwaChapterPageUrls(html, chapterUrl, chapterNumber = '') {
     if (pages.length) return [...new Set(pages)];
     for (const match of serialized.matchAll(/https?:\/\/[^\s"'<>\\]+/gi)) add(match[0]);
   }
-  return [...new Set(pages)];
+  // Prefer Komiwa's signed image wrappers when the same image is also listed as a bare CDN URL.
+  const signedWrappers = new Map();
+  for (const match of serialized.matchAll(/(https?:\/\/[a-z0-9.-]+\.komiwa\.net\/v\/([A-Za-z0-9_-]+)(?:\?s=[A-Za-z0-9_-]+)?)/gi)) {
+    try {
+      const encoded = match[2];
+      const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - encoded.length % 4) % 4);
+      signedWrappers.set(atob(base64), match[1]);
+    } catch {}
+  }
+  const unique = [...new Set(pages)];
+  if (!signedWrappers.size) return unique;
+  return unique
+    .map((href) => signedWrappers.get(href) || href)
+    .filter((href, index, list) => list.indexOf(href) === index);
 }
 
 function achyCatalogImages(html, catalogUrl) {

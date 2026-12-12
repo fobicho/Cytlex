@@ -1301,6 +1301,11 @@ export default function Reader() {
     navigate(go(url));
   };
 
+  const handleChapterArrow = (forward) => {
+    const chapter = forward ? nextChapter : previousChapter;
+    if (chapter?.url) navigateToChapter(chapter.url, forward);
+  };
+
   useEffect(() => {
     if (!hasLoadedChapterRef.current || !chUrl || chapterUrlKey(chUrl) === chapterUrlKey(chapterUrl)) return;
     if (chapterTransitionRef.current?.url && chapterUrlKey(chapterTransitionRef.current.url) === chapterUrlKey(chapterUrl)) return;
@@ -1368,6 +1373,7 @@ export default function Reader() {
       if (e.key === 'Escape' && chapterUrl) {
         e.preventDefault();
         goBack();
+        return;
       }
       if (!ch || chUrl !== chapterUrl || err || adultExtensionDisabled) return;
       if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
@@ -1394,6 +1400,9 @@ export default function Reader() {
   if (!chapterUrl)
     return <EmptyState face="¯\\_(ツ)_/¯" title="Sin capítulo seleccionado." />;
   const chapterReady = !!ch && chUrl === chapterUrl && !err;
+  const lastDisplayedPage = ch ? (useDouble ? Math.min(page + 1, ch.pages.length - 1) : page) : 0;
+  const showPreviousChapterArrow = paginated && chapterReady && !chapterTransition && page <= 0 && !!previousChapter?.url;
+  const showNextChapterArrow = paginated && chapterReady && !chapterTransition && !!ch && lastDisplayedPage >= ch.pages.length - 1 && !!nextChapter?.url;
   const verticalZoom = 1 + wheelZoom / 100;
   const detailInset = Math.max(12, Math.round(16 * scale));
   const readerBackOffsetY = Math.round((Number.parseFloat(px(38, scale, 34)) - Number.parseFloat(px(36, scale, 30))) / 2 - 4);
@@ -1403,7 +1412,7 @@ export default function Reader() {
   const chapterArrowClass = 'h-full w-7 shrink-0 rounded-none bg-[color:var(--reader-arrow-bg)] text-foreground transition-colors hover:bg-[color:var(--reader-control-hover)] disabled:opacity-30 focus-visible:z-10 focus-visible:ring-inset active:scale-100';
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="relative flex min-h-0 min-w-0 flex-1 select-none flex-col overflow-hidden">
       <header
         className="relative z-20 grid shrink-0 grid-cols-1 items-center gap-x-3 gap-y-0 border-b border-border bg-card px-2 py-1 [--reader-control-height:2.5rem] md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-3 md:py-0 md:[--reader-control-height:var(--reader-control-height-desktop)]"
         style={{
@@ -1750,7 +1759,7 @@ export default function Reader() {
       </motion.div>
       </AnimatePresence>
       {(!ch || chUrl !== chapterUrl || !chapterImageReady) && !err && (
-        <div role="status" aria-label={t('Cargando capítulo')} className="absolute inset-0 z-20 grid place-items-center bg-background/35 backdrop-blur-[1px]">
+        <div role="status" aria-label={t('Cargando capítulo')} className="absolute inset-0 z-10 grid place-items-center bg-background/35 backdrop-blur-[1px]">
           <ReaderLoadingAnimation />
         </div>
       )}
@@ -1772,6 +1781,36 @@ export default function Reader() {
           </div>
         )}
       </AnimatePresence>
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-30 flex items-center">
+        <div className="m-3 flex items-center gap-2">
+          {showPreviousChapterArrow && (
+            <button
+              type="button"
+              onClick={() => handleChapterArrow(false)}
+              aria-label={t('Capítulo anterior')}
+              title={t('Capítulo anterior')}
+              className="pointer-events-auto grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-border/70 bg-card/90 text-foreground shadow-lg backdrop-blur-sm md:h-10 md:w-9 md:rounded-none md:border-0 md:bg-transparent md:shadow-none md:backdrop-blur-none md:drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="pointer-events-none absolute inset-y-0 right-0 z-30 flex items-center">
+        <div className="m-3 flex items-center gap-2">
+          {showNextChapterArrow && (
+            <button
+              type="button"
+              onClick={() => handleChapterArrow(true)}
+              aria-label={t('Capítulo siguiente')}
+              title={t('Capítulo siguiente')}
+              className="pointer-events-auto grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-border/70 bg-card/90 text-foreground shadow-lg backdrop-blur-sm md:h-10 md:w-9 md:rounded-none md:border-0 md:bg-transparent md:shadow-none md:backdrop-blur-none md:drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+      </div>
       </div>
 
        {menu && (

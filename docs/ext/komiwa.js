@@ -260,7 +260,7 @@ export default function createSource({ fetchText, fetchPostText, parse }) {
         )) return false;
         return host === 'blogger.googleusercontent.com'
           || host === 's.imgfi.com'
-          || host === 'media.mangavault.lat' || host === 'images.komiwa.net'
+          || host === 'media.mangavault.lat' || host === 'komiwa.net' || host.endsWith('.komiwa.net')
           || host === 'cdnlxd.xyz' || host.endsWith('.cdnlxd.xyz')
           || host === 't34798ndc.com' || host.endsWith('.t34798ndc.com');
       })

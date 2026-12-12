@@ -1,8 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
-import { RefreshCw, ArrowUpDown, Search, X } from 'lucide-react';
+import { ArrowUpDown, ArrowUpRight, Check, ChevronLeft, RefreshCw, Search, Tags, Trash2, X } from 'lucide-react';
 import { isMangaCover, isUnresolvedMihonSource, lib, storedCoverThumbnail } from '../lib/library.js';
 import { settings } from '../lib/settings.js';
 import MangaCard from '../components/MangaCard.jsx';
@@ -20,6 +20,7 @@ import { preloadLibraryCoversBatch } from '../lib/covers.js';
 import { useToast } from '../components/Toast.jsx';
 import { Button } from '../components/ui/button.jsx';
 import { Input } from '../components/ui/input.jsx';
+
 import { EmptyState } from '../components/ui/empty-state.jsx';
 import { cn } from '../lib/utils.js';
 import { useScale, px, fontPx, toolbarButtonStyle } from '../lib/useScale.js';
@@ -116,6 +117,67 @@ const truncateCategoryName = (name, limit) => {
   const characters = Array.from(String(name || '').normalize('NFC'));
   return characters.length > limit ? `${characters.slice(0, limit).join('')}..` : String(name || '');
 };
+const positionNearRect = (rect, width, height, minTop = 8, maxBottom = window.innerHeight - 8) => {
+  const gap = 8;
+  const viewportWidth = window.innerWidth;
+  const clampLeft = (value) => Math.max(8, Math.min(value, viewportWidth - width - 8));
+  const clampTop = (value) => Math.max(minTop, Math.min(value, maxBottom - height));
+  if (!rect) {
+    return {
+      left: clampLeft(viewportWidth / 2 - width / 2),
+      top: clampTop((minTop + maxBottom) / 2 - height / 2)
+    };
+  }
+  if (rect.right + gap + width <= viewportWidth - 8) {
+    return { left: rect.right + gap, top: clampTop(rect.top) };
+  }
+  if (rect.left - gap - width >= 8) {
+    return { right: viewportWidth - rect.left + gap, top: clampTop(rect.top) };
+  }
+  const left = clampLeft(rect.left);
+  if (rect.bottom + gap + height <= maxBottom) {
+    return { left, top: rect.bottom + gap };
+  }
+  if (rect.top - gap - height >= minTop) {
+    return { left, top: rect.top - gap - height };
+  }
+  return {
+    left: clampLeft(viewportWidth / 2 - width / 2),
+    top: clampTop(rect.top)
+  };
+};
+
+let suppressLibraryCardClickUntil = 0;
+
+function useDismissablePanel(open, ref, onClose) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = () => onCloseRef.current();
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    const onScroll = (event) => {
+      if (event.target instanceof Node && ref.current?.contains(event.target)) return;
+      close();
+    };
+    const onPointerDown = (event) => {
+      if (ref.current?.contains(event.target)) return;
+      suppressLibraryCardClickUntil = Date.now() + 350;
+      close();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onScroll, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', onScroll, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [open, ref]);
+}
+
 const sameLibraryFavorites = (left, right) => left.length === right.length && left.every((manga, index) => {
   const next = right[index];
   if (manga === next) return true;
@@ -358,6 +420,66 @@ function CachedLibraryCover({ cover, title, className, cachedOnly = false, cache
   );
 }
 
+function LibraryMangaActionTarget({ children, className, manga, sourceId, onMenu }) {
+  const pressTimer = useRef(null);
+  const ignoreClickUntil = useRef(0);
+  const ignoreContextUntil = useRef(0);
+  const pressOrigin = useRef(null);
+  const targetRef = useRef(null);
+
+  const cancelPress = () => {
+    clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+    pressOrigin.current = null;
+  };
+
+  useEffect(() => cancelPress, []);
+
+  return (
+    <div
+      ref={targetRef}
+      className={className}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        if (Date.now() < ignoreContextUntil.current) return;
+        onMenu(manga, sourceId, event.currentTarget.getBoundingClientRect());
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse' || event.button !== 0) return;
+        cancelPress();
+        pressOrigin.current = { x: event.clientX, y: event.clientY };
+        pressTimer.current = setTimeout(() => {
+          pressTimer.current = null;
+          ignoreClickUntil.current = Date.now() + 450;
+          ignoreContextUntil.current = Date.now() + 800;
+          onMenu(manga, sourceId, targetRef.current?.getBoundingClientRect() || null);
+        }, 500);
+      }}
+      onPointerMove={(event) => {
+        const origin = pressOrigin.current;
+        if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) cancelPress();
+      }}
+      onPointerUp={cancelPress}
+      onPointerCancel={cancelPress}
+      onPointerLeave={cancelPress}
+      onClickCapture={(event) => {
+        if (Date.now() < suppressLibraryCardClickUntil) {
+          suppressLibraryCardClickUntil = 0;
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (Date.now() >= ignoreClickUntil.current) return;
+        ignoreClickUntil.current = 0;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 const Library = memo(function Library({ active = true, tutorialPreview = false }) {
   const { language, t } = useI18n();
   const activeRef = useRef(active);
@@ -366,6 +488,13 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
   const [sel, setSel] = useState(() => initialLibraryCategory(lib.cats()));
   const [visitedCategoryIds, setVisitedCategoryIds] = useState(() => [initialLibraryCategory(lib.cats())]);
   const [favs, setFavs] = useState(() => lib.favs());
+  const [editingManga, setEditingManga] = useState(null);
+  const [editingMangaCategories, setEditingMangaCategories] = useState([]);
+  const [contextMenu, setContextMenu] = useState(null);
+  const [editorSize, setEditorSize] = useState(null);
+  const editorRef = useRef(null);
+  const contextMenuRef = useRef(null);
+  const navigate = useNavigate();
   const visibleFavs = tutorialPreview ? TUTORIAL_EMPTY_FAVORITES : favs;
   const visibleCats = tutorialPreview ? TUTORIAL_CATEGORIES : cats;
   const visibleSel = tutorialPreview ? 'todos' : sel;
@@ -729,6 +858,94 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
     setVisitedCategoryIds((current) => current.includes(categoryId) ? current : [...current, categoryId]);
   };
 
+  const openMangaEditor = (manga, sourceId, rect = null) => {
+    const savedSourceId = manga.sourceId || sourceId;
+    const savedManga = lib.fav(manga.url, savedSourceId) || manga;
+    setEditingManga({
+      manga: savedManga,
+      sourceId: savedSourceId,
+      rect: rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : null
+    });
+    setEditingMangaCategories((savedManga.cats || []).filter((id) => cats.some((category) => category.id === id)));
+  };
+
+  const backToMenuFromEditor = () => {
+    if (!editingManga) return;
+    const { manga, sourceId, rect } = editingManga;
+    setEditingManga(null);
+    setContextMenu({ manga, sourceId, rect });
+  };
+
+  const saveMangaCategories = () => {
+    if (!editingManga || !editingMangaCategories.length) return;
+    setFavs(lib.updateFavCats(editingManga.manga.url, editingMangaCategories, editingManga.sourceId));
+    setEditingManga(null);
+  };
+
+  const openLibraryMenu = (manga, sourceId, rect) => {
+    const savedSourceId = manga.sourceId || sourceId;
+    const savedManga = lib.fav(manga.url, savedSourceId) || manga;
+    setContextMenu({
+      manga: savedManga,
+      sourceId: savedSourceId,
+      rect: rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : null
+    });
+  };
+
+  const openMenuManga = () => {
+    if (!contextMenu) return;
+    const { manga, sourceId } = contextMenu;
+    setContextMenu(null);
+    navigate(`/manga?u=${encodeURIComponent(manga.url)}&s=${encodeURIComponent(sourceId)}&from=biblioteca`);
+  };
+
+  const editMenuManga = () => {
+    if (!contextMenu) return;
+    const { manga, sourceId, rect } = contextMenu;
+    setContextMenu(null);
+    openMangaEditor(manga, sourceId, rect);
+  };
+
+  const removeMenuManga = () => {
+    if (!contextMenu) return;
+    const { manga, sourceId } = contextMenu;
+    setContextMenu(null);
+    lib.toggleFav(manga);
+    void api.removeLibraryDetail(manga.url, sourceId);
+    setFavs(lib.favs());
+    toast({ title: t('Eliminado de la biblioteca'), variant: 'info' });
+  };
+
+  const remToPx = (value) => value * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+  const libraryBounds = (reserveNav = false) => {
+    const bounds = document.querySelector('.library-page-scroll')?.getBoundingClientRect();
+    const navTop = reserveNav ? document.querySelector('.browser-mobile-nav')?.getBoundingClientRect().top : NaN;
+    const bottom = Number.isFinite(navTop) && navTop > 0 ? navTop : window.innerHeight;
+    return {
+      top: bounds && Number.isFinite(bounds.top) ? Math.max(8, bounds.top) : 8,
+      bottom: Math.min(bottom - (reserveNav ? 4 : 8), window.innerHeight - 8)
+    };
+  };
+  const menuBounds = libraryBounds(false);
+  const editorBounds = libraryBounds(true);
+  const contextMenuPosition = contextMenu
+    ? positionNearRect(contextMenu.rect, remToPx(14), 168, menuBounds.top, menuBounds.bottom)
+    : null;
+  const mangaEditorPosition = editingManga
+    ? positionNearRect(editingManga.rect, editorSize?.width || remToPx(14), editorSize?.height || 280, editorBounds.top, editorBounds.bottom)
+    : null;
+
+  useDismissablePanel(!!contextMenu, contextMenuRef, () => setContextMenu(null));
+  useDismissablePanel(!!editingManga, editorRef, () => setEditingManga(null));
+
+  useLayoutEffect(() => {
+    if (!editingManga || !editorRef.current) return;
+    const { offsetWidth, offsetHeight } = editorRef.current;
+    setEditorSize((current) => current?.width === offsetWidth && current?.height === offsetHeight
+      ? current
+      : { width: offsetWidth, height: offsetHeight });
+  }, [editingManga, editingMangaCategories]);
+
   useEffect(() => {
     if (!showUnread) return undefined;
     let alive = true;
@@ -1089,18 +1306,19 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
                   const validCover = isMangaCover(m.cover, m.url);
                   const cover = (validCover && m.cover) || recallCover(m.url, sid);
                   return (
-                    <MangaCard
-                      key={`${sid}|${m.url}`}
-                      m={validCover && m.cover === cover ? m : { ...m, cover, ...(!validCover && { coverCached: '', coverLocal: '' }) }}
-                      sourceId={sid}
-                      unavailable={sourceUnavailable}
-                      canOpenUnavailable={sourceNotOffered}
-                      unavailableLabel={t(sourceNotOffered ? 'Extensión no disponible' : adultBlocked ? 'Fuente bloqueada' : !extensions.isInstalled(sid) ? 'Fuente no instalada' : 'Fuente desactivada')}
-                      minimal
-                      from="biblioteca"
-                      coverSize={cardWidth}
-                      chapterCount={showUnread ? unread[unreadKeyFor(m, sid)] ?? unreadCountCache.get(unreadKeyFor(m, sid)) ?? null : null}
-                    />
+                    <LibraryMangaActionTarget key={`${sid}|${m.url}`} manga={m} sourceId={sid} onMenu={openLibraryMenu}>
+                      <MangaCard
+                        m={validCover && m.cover === cover ? m : { ...m, cover, ...(!validCover && { coverCached: '', coverLocal: '' }) }}
+                        sourceId={sid}
+                        unavailable={sourceUnavailable}
+                        canOpenUnavailable={sourceNotOffered}
+                        unavailableLabel={t(sourceNotOffered ? 'Extensión no disponible' : adultBlocked ? 'Fuente bloqueada' : !extensions.isInstalled(sid) ? 'Fuente no instalada' : 'Fuente desactivada')}
+                        minimal
+                        from="biblioteca"
+                        coverSize={cardWidth}
+                        chapterCount={showUnread ? unread[unreadKeyFor(m, sid)] ?? unreadCountCache.get(unreadKeyFor(m, sid)) ?? null : null}
+                      />
+                    </LibraryMangaActionTarget>
                   );
                 }}
               />
@@ -1133,7 +1351,7 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
                   const linkDisabled = unavailable && !sourceNotOffered;
                   const unavailableLabel = t(sourceNotOffered ? 'Extensión no disponible' : adultBlocked ? 'Fuente bloqueada' : !installed ? 'Fuente no instalada' : 'Fuente desactivada');
                   return (
-                    <div key={`${sid}|${m.url}`} className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5">
+                    <LibraryMangaActionTarget key={`${sid}|${m.url}`} manga={m} sourceId={sid} onMenu={openLibraryMenu} className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5">
                       <Link
                         to={`/manga?u=${encodeURIComponent(m.url)}&s=${encodeURIComponent(sid)}&from=biblioteca`}
                         className={cn('flex items-end gap-3 flex-1 min-w-0', unavailable && 'opacity-60', linkDisabled && 'pointer-events-none')}
@@ -1167,7 +1385,7 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
                           )}
                         </span>
                       </Link>
-                    </div>
+                    </LibraryMangaActionTarget>
                   );
                 })}
               </div>
@@ -1175,6 +1393,104 @@ const Library = memo(function Library({ active = true, tutorialPreview = false }
           </section>
         );
       })}
+      {editingManga && (
+        <div
+          ref={editorRef}
+            role="group"
+            aria-label={t('Categorías de la biblioteca')}
+            className="fixed z-50 w-56 max-w-[calc(100vw-1rem)] rounded-[6px] border border-border/70 bg-card px-2 py-1 pb-2 shadow-lg"
+            style={mangaEditorPosition}
+          >
+            <div className="flex items-center gap-1 pb-1 pl-0 pr-1 pt-1">
+              <button
+                type="button"
+                onClick={backToMenuFromEditor}
+                aria-label={t('Volver')}
+                title={t('Volver')}
+                className="-ml-1 grid h-6 w-6 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <div className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+                {editingManga.manga.title}
+              </div>
+            </div>
+            <div className="flex max-h-[min(50dvh,14rem)] flex-col gap-0.5 overflow-y-auto overscroll-contain">
+              {cats.map((category) => {
+                const checked = editingMangaCategories.includes(category.id);
+                return (
+                  <button
+                    key={category.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    onClick={() => setEditingMangaCategories((current) => checked
+                      ? current.filter((id) => id !== category.id)
+                      : [...current, category.id])}
+                    className={cn(
+                      'flex min-h-9 w-full shrink-0 items-center justify-between gap-2 rounded-md px-1 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                      checked ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    <span className="min-w-0 truncate">{category.name}</span>
+                    <span className={cn('grid h-4 w-4 shrink-0 place-items-center rounded border', checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40 bg-background')}>
+                      {checked && <Check className="h-3 w-3" aria-hidden="true" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className="mt-1 w-full active:scale-100"
+              disabled={!editingMangaCategories.length}
+              onClick={saveMangaCategories}
+            >
+              {t('Guardar')}
+            </Button>
+        </div>
+      )}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          className="fixed z-50"
+          role="menu"
+            aria-label={contextMenu.manga.title || t('Biblioteca')}
+            style={contextMenuPosition}
+          >
+            <div className="w-56 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-card p-1 shadow-2xl">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={openMenuManga}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+              >
+                <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t('Ver detalles')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={editMenuManga}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+              >
+                <Tags className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t('Editar categorías')}</span>
+              </button>
+              <div className="my-1 h-px bg-border" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={removeMenuManga}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t('Eliminar de biblioteca')}</span>
+              </button>
+            </div>
+        </div>
+      )}
       </div>
     </div>
   );

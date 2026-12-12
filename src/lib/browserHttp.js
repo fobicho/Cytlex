@@ -89,7 +89,7 @@ export function browserImageUrl(url, referer = '') {
       || hostname === 'inmanga.com'
       || hostname === 'lectorxd.com' || hostname === 'www.lectorxd.com'
       || hostname === 'cdn.achymanga.online'
-      || hostname === 'images.komiwa.net' || hostname === 'blogger.googleusercontent.com' || hostname === 's.imgfi.com' || hostname === 'media.mangavault.lat'
+      || hostname === 'komiwa.net' || hostname.endsWith('.komiwa.net') || hostname === 'blogger.googleusercontent.com' || hostname === 's.imgfi.com' || hostname === 'media.mangavault.lat'
       || hostname === 'cdnlxd.xyz' || hostname.endsWith('.cdnlxd.xyz')
       || hostname === 'imagesolymp.xyz' || hostname === 'media.imagesolymp.xyz'
       || hostname === 'olympusxyz.com' || hostname.endsWith('.olympusxyz.com')
@@ -133,7 +133,7 @@ function proxyRequestOptions(url, options, onfCookie = '') {
 function proxyRefererFor(target, onfReferer = '') {
   const isOnf = target.origin === 'https://onfmangas.com';
   const isCdnlxdImage = target.hostname === 'cdnlxd.xyz' || target.hostname.endsWith('.cdnlxd.xyz');
-  const isKomiwaImage = ['images.komiwa.net', 's.imgfi.com', 'media.mangavault.lat'].includes(target.hostname);
+  const isKomiwaImage = target.hostname === 'komiwa.net' || target.hostname.endsWith('.komiwa.net') || ['s.imgfi.com', 'media.mangavault.lat'].includes(target.hostname);
   const isT34798Image = target.hostname === 't34798ndc.com' || target.hostname.endsWith('.t34798ndc.com');
   const isAchyImage = target.hostname === 'cdn.achymanga.online';
   return isOnf || isCdnlxdImage || isKomiwaImage || isT34798Image || isAchyImage
