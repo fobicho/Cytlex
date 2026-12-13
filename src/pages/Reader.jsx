@@ -16,6 +16,7 @@ import { readRecentChapter, writeRecentChapter } from '../lib/recentChapters.js'
 import { offlineChapterKey, readOfflineChapter } from '../lib/offlineChapters.js';
 import { fetchChapterPages } from '../lib/chapterLoader.js';
 import { unscramble4x4 } from '../lib/imageTransforms.js';
+import { ReaderLoadingAnimation } from '../components/ReaderLoadingAnimation.jsx';
 import { Button, buttonVariants } from '../components/ui/button.jsx';
 import { Dropdown } from '../components/ui/dropdown.jsx';
 import { EmptyState } from '../components/ui/empty-state.jsx';
@@ -148,23 +149,6 @@ function OnfChapterLink({ href }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: 'sm', variant: 'secondary' })}>
     Abrir en ONF Mangas
   </a>;
-}
-
-function ReaderLoadingAnimation() {
-  const reduceMotion = useReducedMotion();
-
-  return (
-    <div className="flex h-11 items-center justify-center gap-1.5" aria-hidden="true">
-      {[0, 1, 2].map((dot) => (
-        <motion.span
-          key={dot}
-          className="h-2 w-2 rounded-full bg-primary"
-          animate={reduceMotion ? undefined : { opacity: [0.35, 1, 0.35], scale: [0.85, 1.15, 0.85] }}
-          transition={reduceMotion ? undefined : { duration: 0.9, delay: dot * 0.15, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      ))}
-    </div>
-  );
 }
 
 function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFailed, preloadError, sourceName, blockedChapterUrl, alternativeSourcesUrl, fallbackSrc = '', alt, loading = 'eager', imageReferer, imageCookie, imageClassName, wrapperClassName, placeholderStyle, onContextMenu, onLoaded, onRetry }) {
@@ -513,12 +497,14 @@ export default function Reader() {
   const verticalClickTimerRef = useRef(null);
   const verticalZoomAnchorRef = useRef(null);
   const [isRead, setIsRead] = useState(() => !!progress.get(chapterUrl, sourceId)?.read);
+  const readerCompletedChaptersRef = useRef(new Set());
   const [verticalAtEnd, setVerticalAtEnd] = useState(false);
   const [lastSeen, setLastSeen] = useState(0);
   const pendingScrollRef = useRef(null);
   const pageRef = useRef({ page, useDouble });
   pageRef.current = { page, useDouble };
   const preloadedPagesRef = useRef(new Map());
+  const browserPrefetchesRef = useRef(new Map());
   const retryPreloadedPageRef = useRef(null);
   const pumpPreloadedPagesRef = useRef(null);
   const [, setPreloadRevision] = useState(0);
@@ -741,7 +727,7 @@ export default function Reader() {
   }, [page, mode, ch, chUrl, chapterUrl, sourceId, useDouble]);
 
   useEffect(() => {
-    if (!ch || isRead || chUrl !== chapterUrl) return;
+    if (!ch || chUrl !== chapterUrl) return;
     const total = ch.pages?.length || 0;
     if (!total) return;
     const lastDisplayed = (mode === 'paginado' || mode === 'paginado-rtl') && useDouble
@@ -749,12 +735,17 @@ export default function Reader() {
       : (mode === 'paginado' || mode === 'paginado-rtl' ? page : lastSeen);
     const done = mode === 'vertical' ? verticalAtEnd : lastDisplayed >= total - 1;
     if (done) {
-      progress.markRead(chapterUrl, sourceId, total, mangaUrl);
-      setIsRead(true);
+      if (!isRead) {
+        progress.markRead(chapterUrl, sourceId, total, mangaUrl);
+        setIsRead(true);
+      }
+      if (readerCompletedChaptersRef.current.has(chapterUrl)) return;
+      readerCompletedChaptersRef.current.add(chapterUrl);
       const manga = tracking.get(mangaUrl, sourceId);
       if (manga) {
         api.detail(mangaUrl, sourceId).then((d) => {
-          if (d?.chapters) sync.pushChapter({ mangaUrl, sourceId, chapters: d.chapters });
+          const chapter = d?.chapters?.find((item) => item.url === chapterUrl);
+          if (chapter) sync.pushChapter({ mangaUrl, sourceId, chapter });
         }).catch(() => {});
       }
     }
@@ -1102,10 +1093,34 @@ export default function Reader() {
           : undefined
     };
   };
+  const prefetchBrowserPage = (index) => {
+    if (!paginated || window.cytlex?.fetchImage || pageTransforms?.[index]) return;
+    const src = pageSources?.[index];
+    if (!src || preloadedPagesRef.current.has(src) || browserImageUrl(src, imageReferer) !== src
+      || browserPrefetchesRef.current.has(src)) return;
+
+    const image = new Image();
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => browserPrefetchesRef.current.delete(src);
+    browserPrefetchesRef.current.set(src, image);
+    image.src = src;
+    void image.decode().catch(() => {});
+  };
   const markChapterImageReady = (index) => {
     if (chapterUrlKey(chUrl) !== chapterUrlKey(activeChapterUrlRef.current)) return;
     if (index === pageRef.current.page || (useDouble && index === pageRef.current.page + 1)) {
       setChapterImageReady(true);
+    }
+    const lastDisplayed = pageRef.current.page + (pageRef.current.useDouble && pageRef.current.page + 1 < pageSources.length ? 1 : 0);
+    if (paginated && index === lastDisplayed) {
+      const displayedCount = pageRef.current.useDouble ? 2 : 1;
+      for (let shown = pageRef.current.page; shown < Math.min(pageSources.length, pageRef.current.page + displayedCount); shown += 1) {
+        browserPrefetchesRef.current.delete(pageSources[shown]);
+      }
+      const count = pageRef.current.useDouble ? 2 : 1;
+      for (let next = lastDisplayed + 1; next < Math.min(pageSources.length, lastDisplayed + 1 + count); next += 1) {
+        prefetchBrowserPage(next);
+      }
     }
   };
 
@@ -1230,12 +1245,17 @@ export default function Reader() {
     if (!result?.ok && !result?.canceled) toast({ title: result?.error || 'No se pudo descargar', variant: 'error' });
   };
 
-  const allPages = [...Array(ch?.pages?.length || 0).keys()];
-
+  const allPages = useMemo(() => [...Array(ch?.pages?.length || 0).keys()], [ch?.pages?.length]);
+  const pageOptions = useMemo(() => allPages
+    .filter((index) => !useDouble || index % 2 === 0)
+    .map((index) => ({
+      value: index,
+      label: useDouble && index + 1 < allPages.length ? `Páginas ${index + 1}-${index + 2}` : `Página ${index + 1}`
+    })), [allPages, useDouble]);
   const chapterList = ch?.options?.length ? ch.options : detail?.chapters;
-  const chapterOptions = chapterList?.length ? chapterList : [{ title: ch?.label || 'Capítulo', url: chapterUrl }];
-  const oldestFirst = chapterOrder.get(mangaUrl);
-  const ascendingChapterOptions = chapterOptions
+  const chapterOptions = useMemo(() => chapterList?.length ? chapterList : [{ title: ch?.label || 'Capítulo', url: chapterUrl }], [chapterList, ch?.label, chapterUrl]);
+  const oldestFirst = useMemo(() => chapterOrder.get(mangaUrl), [mangaUrl]);
+  const ascendingChapterOptions = useMemo(() => chapterOptions
     .map((option, index) => ({ option, index, number: Number.parseFloat(String(option.title || '').match(/[\d.]+/)?.[0]) }))
     .sort((a, b) => {
       const aMissing = Number.isNaN(a.number);
@@ -1244,8 +1264,13 @@ export default function Reader() {
       if (!aMissing && a.number !== b.number) return a.number - b.number;
       return a.index - b.index;
     })
-    .map(({ option }) => option);
-  const orderedChapterOptions = chapterOptions
+    .map(({ option }) => option), [chapterOptions]);
+  const chapterDropdownOptions = useMemo(() => ascendingChapterOptions.map((option) => ({
+    value: option.url,
+    label: option.title,
+    buttonLabel: option.title?.replace(/^Capítulo\s+/i, 'Cap. ')
+  })), [ascendingChapterOptions]);
+  const orderedChapterOptions = useMemo(() => chapterOptions
     .map((option, index) => ({ option, index, number: Number.parseFloat(String(option.title || '').match(/[\d.]+/)?.[0]) }))
     .sort((a, b) => {
       const aMissing = Number.isNaN(a.number);
@@ -1254,20 +1279,20 @@ export default function Reader() {
       if (!aMissing && a.number !== b.number) return (a.number - b.number) * (oldestFirst ? 1 : -1);
       return a.index - b.index;
     })
-    .map(({ option }) => option);
+    .map(({ option }) => option), [chapterOptions, oldestFirst]);
   const routeChapterText = chapterNumberFromUrl(chapterUrl);
   const routeChapterNumber = chapterNumberFrom(routeChapterText);
-  const exactChapterIndex = orderedChapterOptions.findIndex((option) => chapterUrlKey(option.url) === chapterUrlKey(chapterUrl));
-  const routeNumberIndex = Number.isFinite(routeChapterNumber)
+  const exactChapterIndex = useMemo(() => orderedChapterOptions.findIndex((option) => chapterUrlKey(option.url) === chapterUrlKey(chapterUrl)), [orderedChapterOptions, chapterUrl]);
+  const routeNumberIndex = useMemo(() => Number.isFinite(routeChapterNumber)
     ? orderedChapterOptions.findIndex((option) => chapterNumberFrom(option.title) === routeChapterNumber)
-    : -1;
-  const currentChapterNumbers = [
+    : -1, [orderedChapterOptions, routeChapterNumber]);
+  const currentChapterNumbers = useMemo(() => [
     routeChapterNumber,
     chapterNumberFrom(ch?.label),
     chapterNumberFrom(ch?.number),
-  ].filter(Number.isFinite);
+  ].filter(Number.isFinite), [routeChapterNumber, ch?.label, ch?.number]);
   const currentChapterLabel = chapterLabelKey(ch?.label);
-  const chapterIndex = routeNumberIndex >= 0
+  const chapterIndex = useMemo(() => routeNumberIndex >= 0
     ? routeNumberIndex
     : exactChapterIndex >= 0
       ? exactChapterIndex
@@ -1275,7 +1300,7 @@ export default function Reader() {
       if (currentChapterLabel && chapterLabelKey(option.title) === currentChapterLabel) return true;
       const optionNumber = chapterNumberFrom(option.title);
       return currentChapterNumbers.includes(optionNumber);
-    });
+    }), [routeNumberIndex, exactChapterIndex, orderedChapterOptions, currentChapterLabel, currentChapterNumbers]);
   const selectedChapterUrl = chapterIndex >= 0 ? orderedChapterOptions[chapterIndex].url : chapterUrl;
   const chapterPlaceholder = Number.isFinite(routeChapterNumber)
     ? `${t('Capítulo')} ${routeChapterText}`
@@ -1514,11 +1539,7 @@ export default function Reader() {
                 navigateToChapter(url, forward);
               }}
               ariaLabel="Capítulo"
-              options={ascendingChapterOptions.map((o) => ({
-                value: o.url,
-                label: o.title,
-                buttonLabel: o.title?.replace(/^Capítulo\s+/i, 'Cap. ')
-              }))}
+              options={chapterDropdownOptions}
             />
             <Button
               type="button"
@@ -1542,12 +1563,7 @@ export default function Reader() {
             placeholder="Página"
             onChange={goPage}
             ariaLabel="Página"
-            options={allPages
-              .filter((i) => !useDouble || i % 2 === 0)
-              .map((i) => ({
-                value: i,
-                label: useDouble && i + 1 < allPages.length ? `Páginas ${i + 1}-${i + 2}` : `Página ${i + 1}`
-              }))}
+            options={pageOptions}
           />
         </fieldset>
       </header>

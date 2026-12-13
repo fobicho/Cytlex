@@ -272,7 +272,11 @@ export const comickSession = {
       emit();
     }
     const body = response.status === 204 ? null : await readBody(response);
-    if (!response.ok) throw new Error(parseError(body, response.status));
+    if (!response.ok) {
+      const error = new Error(parseError(body, response.status));
+      error.status = response.status;
+      throw error;
+    }
     return body;
   },
 

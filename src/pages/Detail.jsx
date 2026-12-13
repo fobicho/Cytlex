@@ -550,6 +550,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const chapterJumpContext = useRef(null);
   const [trackingPickerOpen, setTrackingPickerOpen] = useState(false);
   const [trackingServices, setTrackingServices] = useState(null);
+  const [linkedTrackingProviders, setLinkedTrackingProviders] = useState([]);
   const [trackingFlowBusy, setTrackingFlowBusy] = useState(false);
   const [trackingConnectBusy, setTrackingConnectBusy] = useState('');
   const [trackingConnectError, setTrackingConnectError] = useState('');
@@ -560,10 +561,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const [comickCover, setComickCover] = useState(() => !!settings.get().comickCover);
 
 
-  const applyTrackingServices = useCallback((services) => {
+  const applyTrackingServices = useCallback((services, forcePicker = false) => {
     setTrackingServices(services);
     const connected = Object.keys(services).filter((provider) => services[provider]);
-    if (connected.length === 1) {
+    if (!forcePicker && connected.length === 1) {
       setTrackingPickerOpen(false);
       setAniListOpen(connected[0] === 'anilist');
       setComickOpen(connected[0] === 'comick');
@@ -579,15 +580,30 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const openTrackingFlow = useCallback(async () => {
     setTrackingFlowBusy(true);
     setTrackingConnectError('');
+    const link = tracking.get(mangaUrl, sourceId) || {};
+    const linkedProviders = [
+      link.id && 'anilist',
+      link.comickId && 'comick',
+      link.kanpaiId && 'kanpaiwiki'
+    ].filter(Boolean);
+    setLinkedTrackingProviders(linkedProviders);
     try {
-      applyTrackingServices(await readTrackingServices());
+      if (linkedProviders.length === 1) {
+        const [provider] = linkedProviders;
+        setTrackingPickerOpen(false);
+        setAniListOpen(provider === 'anilist');
+        setComickOpen(provider === 'comick');
+        setKanpaiOpen(provider === 'kanpaiwiki');
+        return;
+      }
+      applyTrackingServices(await readTrackingServices(), linkedProviders.length > 1);
     } catch (error) {
-      applyTrackingServices({ anilist: false, comick: false, kanpaiwiki: false });
+      applyTrackingServices({ anilist: false, comick: false, kanpaiwiki: false }, linkedProviders.length > 1);
       setTrackingConnectError(String(error?.message || error));
     } finally {
       setTrackingFlowBusy(false);
     }
-  }, [applyTrackingServices]);
+  }, [applyTrackingServices, mangaUrl, sourceId]);
 
   useEffect(() => {
     let pending;
@@ -1361,6 +1377,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     () => [...(d?.chapters || [])].sort(byNumber),
     [d?.chapters]
   );
+  const sourceReadChapterCount = useMemo(
+    () => progress.getMany(chaptersOldestFirst.map((chapter) => chapter.url), sourceId).filter((chapterProgress) => chapterProgress?.read).length,
+    [chaptersOldestFirst, sourceId, progressRevision]
+  );
   const chapterOrderIndex = useMemo(
     () => new Map(chaptersOldestFirst.map((chapter, index) => [chapter.url, index])),
     [chaptersOldestFirst]
@@ -1949,10 +1969,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap gap-2">
-              <Button
+            <div className="flex flex-col gap-2">
+              {(!linkedTrackingProviders.length || linkedTrackingProviders.includes('anilist')) && <Button
                 variant="secondary"
-                className="min-w-0 flex-[1_1_8rem] justify-start gap-2 px-3 text-left"
+                className="min-w-0 w-full justify-start gap-2 px-3 text-left"
                 title={t(trackingServices.anilist ? 'Buscar en AniList' : 'Conectar AniList')}
                 aria-label={t(trackingServices.anilist ? 'Buscar en AniList' : 'Conectar AniList')}
                 disabled={!!trackingConnectBusy}
@@ -1973,10 +1993,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
                   <span>AniList</span>
                   <span className="text-xs text-muted-foreground">{trackingServices.anilist ? t('Buscar') : t('Conectar')}</span>
                 </span>
-              </Button>
-              <Button
+              </Button>}
+              {(!linkedTrackingProviders.length || linkedTrackingProviders.includes('comick')) && <Button
                 variant="secondary"
-                className="min-w-0 flex-[1_1_8rem] justify-start gap-2 px-3 text-left"
+                className="min-w-0 w-full justify-start gap-2 px-3 text-left"
                 title={t(trackingServices.comick ? 'Buscar en Comick' : 'Conectar Comick')}
                 aria-label={t(trackingServices.comick ? 'Buscar en Comick' : 'Conectar Comick')}
                 disabled={!!trackingConnectBusy}
@@ -1997,10 +2017,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
                   <span>Comick</span>
                   <span className="text-xs text-muted-foreground">{trackingServices.comick ? t('Buscar') : t('Conectar')}</span>
                 </span>
-              </Button>
-              <Button
+              </Button>}
+              {(!linkedTrackingProviders.length || linkedTrackingProviders.includes('kanpaiwiki')) && <Button
                 variant="secondary"
-                className="min-w-0 flex-[1_1_8rem] justify-start gap-2 px-3 text-left"
+                className="min-w-0 w-full justify-start gap-2 px-3 text-left"
                 title={t(trackingServices.kanpaiwiki ? 'Buscar en KanpaiWiki' : 'Conectar KanpaiWiki')}
                 aria-label={t(trackingServices.kanpaiwiki ? 'Buscar en KanpaiWiki' : 'Conectar KanpaiWiki')}
                 disabled={!!trackingConnectBusy}
@@ -2021,7 +2041,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
                   <span>KanpaiWiki</span>
                   <span className="text-xs text-muted-foreground">{trackingServices.kanpaiwiki ? t('Buscar') : t('Conectar')}</span>
                 </span>
-              </Button>
+              </Button>}
             </div>
             {trackingConnectError && (
               <p role="alert" className="mt-3 text-center text-sm text-destructive">{trackingConnectError}</p>
@@ -2034,6 +2054,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
         mangaUrl={mangaUrl}
         sourceId={sourceId}
         title={d.title}
+        sourceReadChapterCount={sourceReadChapterCount}
         open={aniListOpen}
         onClose={() => setAniListOpen(false)}
       />

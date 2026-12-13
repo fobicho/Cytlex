@@ -1246,7 +1246,6 @@ img.manga-cover-corners {
   gap: 3px;
   border-radius: 0;
   color: hsl(var(--sidebar-foreground));
-  font-family: 'Absans', system-ui, sans-serif;
   font-size: 11px;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1319,10 +1318,6 @@ img.manga-cover-corners {
 }
 
 @media (max-width: 767px) {
-  button {
-    font-family: 'Absans', system-ui, sans-serif;
-  }
-
   .app-shell--web:not(:has(.browser-main--reader)) {
     padding-bottom: calc(56px + env(safe-area-inset-bottom));
   }
@@ -1344,6 +1339,10 @@ img.manga-cover-corners {
   .app-shell--web select,
   .app-shell--web textarea {
     font-size: max(16px, 1em);
+  }
+
+  .app-shell--web .tracking-field-input {
+    font-size: 0.875rem;
   }
 
   .cloud-auth-form .cloud-auth-input {

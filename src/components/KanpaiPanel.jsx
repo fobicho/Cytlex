@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, Link2, Loader2, Search, Unlink } from 'lucide-react';
+import { ExternalLink, Link2, Loader2, Save, Search, Unlink } from 'lucide-react';
 import { Badge } from './ui/badge.jsx';
 import { Button } from './ui/button.jsx';
 import { Dialog } from './ui/dialog.jsx';
+import { Dropdown } from './ui/dropdown.jsx';
 import { Input } from './ui/input.jsx';
+import { TrackingProviderLogo } from './TrackingProviderLogo.jsx';
 import { kanpaiSession } from '../lib/kanpaiSession.js';
 import { tracking } from '../lib/tracking.js';
 import { useI18n } from '../lib/i18n.js';
-import { useScale, fontPx } from '../lib/useScale.js';
+import { useScale, px, fontPx } from '../lib/useScale.js';
+import { settings } from '../lib/settings.js';
+import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
+import { TrackingStepper } from './TrackingStepper.jsx';
+import { TrackingDateField } from './TrackingDateField.jsx';
+import { ReaderLoadingAnimation } from './ReaderLoadingAnimation.jsx';
 
 const MEDIA_STATUS = {
   FINISHED: 'Finalizado',
@@ -28,14 +35,53 @@ const LIST_STATUS = {
   REPEATING: 'Repitiendo'
 };
 
+const KANPAI_GENRE_ES = {
+  ACTION: 'Acción', ADVENTURE: 'Aventura', COMEDY: 'Comedia', DRAMA: 'Drama',
+  FANTASY: 'Fantasía', HORROR: 'Terror', 'MAHOU SHOUJO': 'Chica mágica', MUSIC: 'Música',
+  MYSTERY: 'Misterio', PSYCHOLOGICAL: 'Psicológico', 'SCI-FI': 'Ciencia ficción',
+  'SLICE OF LIFE': 'Recuentos de la vida', SPORTS: 'Deportes', SUPERNATURAL: 'Sobrenatural',
+  THRILLER: 'Suspenso', TRAGEDY: 'Tragedia'
+};
+const KANPAI_FORMAT_LABELS = {
+  MANGA: 'Manga', NOVEL: 'Novela', ONE_SHOT: 'One-shot', MANHWA: 'Manhwa',
+  MANHUA: 'Manhua', DOUJINSHI: 'Doujin', LIGHT_NOVEL: 'Novela ligera'
+};
+
 const titleOf = (media) => media?.title?.spanish || media?.title?.english || media?.title?.romaji || media?.title?.native || 'Sin título';
 const coverOf = (media) => media?.cover?.large || media?.cover?.medium || '';
+const genresOf = (media) => (Array.isArray(media?.genres) ? media.genres : []).map((genre) => typeof genre === 'string' ? genre : genre?.name).filter(Boolean);
+const formatLabel = (media, t) => {
+  const format = String(media?.format || media?.type || '').trim();
+  if (!format) return '';
+  const key = format.toLocaleUpperCase('en');
+  const normalized = KANPAI_FORMAT_LABELS[key]
+    || format.replaceAll('_', ' ').toLocaleLowerCase('en').replace(/(^|[\s-])([a-z])/g, (_, separator, letter) => `${separator}${letter.toLocaleUpperCase('en')}`);
+  return t(normalized);
+};
+const genreLabel = (genre, language, t) => {
+  const key = String(genre || '').trim().toLocaleUpperCase('en');
+  const spanish = KANPAI_GENRE_ES[key];
+  if (spanish) return language === 'es' ? spanish : t(spanish);
+  return key.toLocaleLowerCase('en').replace(/(^|[\s-])([a-z])/g, (_, separator, letter) => `${separator}${letter.toLocaleUpperCase('en')}`);
+};
+
+async function readListEntry(mediaId) {
+  try {
+    return (await kanpaiSession.request(`/me/list/${encodeURIComponent(mediaId)}`)).data || null;
+  } catch (error) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
+}
 
 export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const navigate = useNavigate();
   const scale = useScale();
+  const [coverSize, setCoverSize] = useState(() => settings.get().coverSize);
+  const coverScale = useResponsiveCoverSize(coverSize) / 160;
   const [connected, setConnected] = useState(() => kanpaiSession.status().connected);
+  const [canWrite, setCanWrite] = useState(() => kanpaiSession.status().canWrite);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [linked, setLinked] = useState(null);
@@ -45,17 +91,32 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
   const [status, setStatus] = useState('WATCHING');
   const [score, setScore] = useState('');
   const [progressValue, setProgressValue] = useState('');
+  const [startedAt, setStartedAt] = useState('');
+  const [finishedAt, setFinishedAt] = useState('');
+  const [repeatCount, setRepeatCount] = useState('0');
+  const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [entryChecked, setEntryChecked] = useState(true);
 
-  useEffect(() => kanpaiSession.subscribe(() => setConnected(kanpaiSession.status().connected)), []);
+  useEffect(() => settings.subscribe((value) => setCoverSize(value.coverSize)), []);
+  useEffect(() => kanpaiSession.subscribe(() => {
+    const current = kanpaiSession.status();
+    setConnected(current.connected);
+    setCanWrite(current.canWrite);
+  }), []);
 
   useEffect(() => {
     if (!open) return undefined;
     let alive = true;
     setError('');
     setQuery(title || '');
+    setResults([]);
+    setLinked(null);
+    setListEntry(null);
+    setEntryChecked(true);
     const current = kanpaiSession.status();
     setConnected(current.connected);
+    setCanWrite(current.canWrite);
     if (!current.connected) {
       setResults([]);
       setLinked(null);
@@ -65,30 +126,36 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
     const linkedId = tracking.get(mangaUrl, sourceId)?.kanpaiId || null;
     setLoading(true);
     (async () => {
-      let media = null;
       if (linkedId) {
-        media = (await kanpaiSession.request(`/media/${encodeURIComponent(linkedId)}`)).data || null;
+        setEntryChecked(false);
+        const mediaPromise = kanpaiSession.request(`/media/${encodeURIComponent(linkedId)}`)
+          .then((response) => {
+            const media = response.data || null;
+            if (alive) setLinked(media);
+            return media;
+          });
+        const entryPromise = readListEntry(linkedId).then((entry) => {
+          if (alive) {
+            setListEntry(entry);
+            setEntryChecked(true);
+          }
+          return entry;
+        });
+        await Promise.all([mediaPromise, entryPromise]);
         if (!alive) return;
-        setLinked(media);
-        try {
-          setListEntry((await kanpaiSession.request(`/me/list/${encodeURIComponent(linkedId)}`)).data || null);
-        } catch {
-          if (alive) setListEntry(null);
-        }
       } else {
         setLinked(null);
         setListEntry(null);
       }
       const anilistId = tracking.get(mangaUrl, sourceId)?.id;
-      let suggestions = [];
-      if (!linkedId && anilistId) {
-        try {
-          const lookup = await kanpaiSession.request('/media/lookup', { params: { anilist_id: anilistId } });
-          suggestions = (lookup.data || []).map((item) => item.media).filter(Boolean);
-        } catch {}
-      }
       if (!linkedId) {
-        const search = await kanpaiSession.request('/media', { params: { search: title || '', type: 'MANGA', limit: 12 } });
+        const lookupPromise = anilistId
+          ? kanpaiSession.request('/media/lookup', { params: { anilist_id: anilistId } })
+            .then((lookup) => (lookup.data || []).map((item) => item.media).filter(Boolean))
+            .catch(() => [])
+          : Promise.resolve([]);
+        const searchPromise = kanpaiSession.request('/media', { params: { search: title || '', type: 'MANGA', limit: 12 } });
+        const [suggestions, search] = await Promise.all([lookupPromise, searchPromise]);
         if (!alive) return;
         setResults([...suggestions, ...(search.data || [])]
           .filter((item, index, list) => item?.id && list.findIndex((candidate) => candidate?.id === item.id) === index));
@@ -116,34 +183,63 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
     }
   };
 
-  const link = (media) => {
+  const link = async (media) => {
     tracking.linkKanpai(mangaUrl, sourceId, media.id, coverOf(media));
     setLinked(media);
     setResults([]);
+    setEntryChecked(false);
+    setLoading(true);
+    setError('');
+    try {
+      setListEntry(await readListEntry(media.id));
+      setEntryChecked(true);
+    } catch (requestError) {
+      setError(String(requestError?.message || requestError));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const unlink = () => {
     tracking.unlink(mangaUrl, sourceId, 'kanpaiwiki');
     setLinked(null);
     setListEntry(null);
+    setEntryChecked(true);
+    onClose();
   };
 
   useEffect(() => {
     setStatus(listEntry?.status || 'WATCHING');
     setScore(listEntry?.score == null ? '' : String(listEntry.score));
     setProgressValue(listEntry?.progress == null ? '' : String(listEntry.progress));
-  }, [linked?.id, listEntry?.status, listEntry?.score, listEntry?.progress]);
+    setStartedAt(listEntry?.started_at || '');
+    setFinishedAt(listEntry?.finished_at || '');
+    setRepeatCount(String(listEntry?.repeat_count ?? 0));
+    setNotes(listEntry?.notes || '');
+  }, [linked?.id, listEntry?.status, listEntry?.score, listEntry?.progress, listEntry?.started_at, listEntry?.finished_at, listEntry?.repeat_count, listEntry?.notes]);
 
   const save = async () => {
-    if (!linked) return;
+    if (!linked || !entryChecked || !canWrite) return;
     setSaving(true);
     setError('');
     try {
       const patch = { status };
       patch.score = score.trim() ? Math.min(100, Math.max(1, Number.parseInt(score, 10) || 1)) : null;
-      if (progressValue.trim() !== '') patch.progress = Math.max(0, Number.parseInt(progressValue, 10) || 0);
-      const response = await kanpaiSession.request(`/me/list/${encodeURIComponent(linked.id)}`, { method: 'PATCH', body: patch });
-      setListEntry(response.data || null);
+      if (progressValue.trim() !== '') {
+        const requestedProgress = Number.parseInt(progressValue, 10) || 0;
+        const chapterLimit = linked?.chapters == null ? Number.MAX_SAFE_INTEGER : Number(linked.chapters);
+        patch.progress = Math.min(Number.isFinite(chapterLimit) ? chapterLimit : Number.MAX_SAFE_INTEGER, Math.max(0, requestedProgress));
+      }
+      patch.started_at = startedAt || null;
+      patch.finished_at = finishedAt || null;
+      patch.repeat_count = Math.max(0, Number.parseInt(repeatCount, 10) || 0);
+      patch.notes = notes;
+      const response = await kanpaiSession.request(`/me/list/${encodeURIComponent(linked.id)}`, {
+        method: listEntry ? 'PATCH' : 'PUT',
+        body: patch
+      });
+      setListEntry(response.data || { ...(listEntry || {}), ...patch });
+      setEntryChecked(true);
     } catch (requestError) {
       setError(String(requestError?.message || requestError));
     } finally {
@@ -152,12 +248,24 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
   };
 
   const mediaInfo = (media) => [
-    media?.format || media?.type,
+    formatLabel(media, t),
     MEDIA_STATUS[media?.status] || media?.status,
     media?.chapters != null ? `${media.chapters} ${t('capítulos')}` : ''
   ].filter(Boolean).join(' · ');
 
   const linkedInfo = useMemo(() => mediaInfo(linked), [linked, t]);
+  const initialStatus = listEntry?.status || 'WATCHING';
+  const initialScore = listEntry?.score == null ? '' : String(listEntry.score);
+  const initialProgress = listEntry?.progress == null ? '' : String(listEntry.progress);
+  const initialStartedAt = listEntry?.started_at || '';
+  const initialFinishedAt = listEntry?.finished_at || '';
+  const initialRepeatCount = String(listEntry?.repeat_count ?? 0);
+  const initialNotes = listEntry?.notes || '';
+  const isDirty = !listEntry || status !== initialStatus || score.trim() !== initialScore || progressValue.trim() !== initialProgress
+    || startedAt !== initialStartedAt || finishedAt !== initialFinishedAt || repeatCount !== initialRepeatCount || notes !== initialNotes;
+  const storedLinkedId = tracking.get(mangaUrl, sourceId)?.kanpaiId || '';
+  const openingLinked = !!storedLinkedId && !linked && !error;
+  const hasSelectedTarget = !!linked || openingLinked;
 
   if (!open) return null;
 
@@ -165,10 +273,14 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
     <Dialog
       open
       onClose={onClose}
-      title={t('Seguimiento en KanpaiWiki')}
-      description={t('Vincula este manga con una obra de KanpaiWiki.')}
-      className="max-w-xl max-h-[calc(100vh-3rem)] flex flex-col"
-      bodyClassName="p-5 overflow-y-auto"
+      scale={scale}
+      ariaLabel={t(hasSelectedTarget ? 'Seguimiento en KanpaiWiki' : 'Buscar en KanpaiWiki')}
+      className={`max-w-2xl ${hasSelectedTarget ? 'max-h-[calc(100vh-3rem)] flex flex-col' : 'max-h-[calc(100dvh-2rem)] h-[min(44rem,calc(100dvh-2rem))] flex flex-col'}`}
+      bodyClassName={hasSelectedTarget ? 'p-5 overflow-y-auto' : 'p-4 flex-1 min-h-0 flex flex-col'}
+      bodyPaddingTop={hasSelectedTarget ? 24 : 16}
+      bodyPaddingBottom={hasSelectedTarget ? 24 : 16}
+      bodyPaddingX={hasSelectedTarget ? 24 : 16}
+      scrollableBody={hasSelectedTarget}
     >
       {!connected ? (
         <div className="py-5 text-center">
@@ -178,92 +290,146 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
           </Button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {loading && (
-            <div className="flex items-center justify-center gap-2 py-4 text-muted-foreground text-sm">
-              <Loader2 className="w-4 h-4 animate-spin" />{t('Cargando')}
+        <>
+          {!linked && !openingLinked && (
+            <>
+              <form onSubmit={search} className="flex shrink-0 gap-2">
+                <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-sm bg-secondary text-secondary-foreground">
+                  <TrackingProviderLogo provider="kanpaiwiki" className="h-6 w-6" />
+                </span>
+                <div className="relative min-w-0 flex-1">
+                  <Input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={t('Títulos del manga…')}
+                    aria-label={t('Buscar en KanpaiWiki')}
+                    autoFocus
+                    className="h-9 border-border/70 bg-background pr-10"
+                    style={{ fontSize: fontPx(14, scale, 12) }}
+                  />
+                  <button
+                    type="submit"
+                    aria-label={t('Buscar')}
+                    disabled={loading || !query.trim()}
+                    className="absolute inset-y-0 right-0 grid w-9 place-items-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-40"
+                  >
+                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                  </button>
+                </div>
+              </form>
+              <div className="page-content-scroll mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {error && <p role="alert" className="flex items-center gap-2 text-sm text-destructive">{error}</p>}
+                {!error && loading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t('Buscando en KanpaiWiki…')}</p>}
+                {!error && !loading && !results.length && query.trim() && <p className="text-sm text-muted-foreground">{t('Sin resultados para «{term}».', { term: query.trim() })}</p>}
+                {results.map((media) => {
+                  const genres = genresOf(media);
+                  const rating = media.averageScore ?? media.bayesian_rating ?? null;
+                  return (
+                    <button
+                      key={media.id}
+                      type="button"
+                      onClick={() => { void link(media); }}
+                      className="flex w-full items-start gap-3 rounded-md py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    >
+                      {coverOf(media)
+                        ? <img src={coverOf(media)} alt="" referrerPolicy="no-referrer" className="manga-cover-corners shrink-0 rounded-sm bg-black object-cover" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />
+                        : <span className="manga-cover-corners shrink-0 rounded-sm bg-secondary" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{titleOf(media)}</span>
+                        {media.author && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{media.author}</span>}
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">{mediaInfo(media)}</span>
+                        {!!genres.length && (
+                          <span role="group" aria-label={t('Géneros')} className="mt-2 flex flex-wrap gap-1.5">
+                            {genres.slice(0, 6).map((genre) => <Badge key={genre} variant="outline" className="rounded-none border-border/60 bg-secondary/30 px-2 py-0.5 text-secondary-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>{genreLabel(genre, language, t)}</Badge>)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-sm font-semibold" title={t(rating == null ? 'Sin valoración' : 'Puntuación media de los usuarios en KanpaiWiki')}>{rating ?? '–'}</span>
+                        {media.popularity != null && <span className="block text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>{media.popularity}</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {openingLinked || (linked && loading) ? (
+            <div className="flex items-center justify-center py-10 text-muted-foreground">
+              <ReaderLoadingAnimation />
+            </div>
+          ) : null}
+          {!loading && linked && (
+            <div>
+              <div className="flex gap-5">
+                <div className="shrink-0" style={{ width: px(144 * coverScale, scale, 96) }}>
+                  {coverOf(linked)
+                    ? <img src={coverOf(linked)} alt="" referrerPolicy="no-referrer" className="manga-cover-corners w-full aspect-[5/7] rounded-sm bg-black object-cover" />
+                    : <span className="manga-cover-corners block w-full aspect-[5/7] rounded-sm bg-secondary" />}
+                  {linked.url && <a href={linked.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs text-primary hover:underline"><ExternalLink className="h-3.5 w-3.5" />{t('Ver en KanpaiWiki')}</a>}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-lg font-bold leading-snug">{titleOf(linked)}</div>
+                      {linked.author && <div className="mt-0.5 text-sm text-muted-foreground">{linked.author}</div>}
+                    </div>
+                    <Button variant="ghost" size="icon" title={t('Desvincular')} aria-label={t('Desvincular')} onClick={unlink}><Unlink className="h-4 w-4" /></Button>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    {linkedInfo && <span>{linkedInfo}</span>}
+                  </div>
+                  <div className="mt-4">
+                    {!canWrite && <p className="mb-3 text-sm text-muted-foreground">{t('Permiso de escritura no concedido. KanpaiWiki no recibirá cambios de progreso.')}</p>}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <label className="order-1 block text-xs text-muted-foreground">
+                        <span>{t('Estado')}</span>
+                        <Dropdown value={status} onChange={setStatus} ariaLabel="Estado" className="mt-1 h-8" portal options={Object.entries(LIST_STATUS).map(([value, label]) => ({ value, label }))} />
+                      </label>
+                      <label className="order-2 block text-xs text-muted-foreground">
+                        <span>{t('Capítulos leídos')}</span>
+                        <TrackingStepper value={progressValue} onChange={setProgressValue} min={0} max={linked?.chapters ?? undefined} placeholder="–" disabled={!canWrite} />
+                      </label>
+                      <label className="order-3 block text-xs text-muted-foreground">
+                        <span>{t('Puntuación')} (1-100)</span>
+                        <TrackingStepper value={score} onChange={setScore} min={1} max={100} placeholder="–" disabled={!canWrite} />
+                      </label>
+                      <label className="order-5 block text-xs text-muted-foreground sm:order-4">
+                        <span>{t('Inicio')}</span>
+                        <TrackingDateField value={startedAt} onChange={setStartedAt} disabled={!canWrite} />
+                      </label>
+                      <label className="order-6 block text-xs text-muted-foreground sm:order-5">
+                        <span>{t('Fin')}</span>
+                        <TrackingDateField value={finishedAt} onChange={setFinishedAt} disabled={!canWrite} align="end" />
+                      </label>
+                      <label className="order-4 block text-xs text-muted-foreground sm:order-6">
+                        <span>{t('Relecturas')}</span>
+                        <TrackingStepper value={repeatCount} onChange={setRepeatCount} min={0} disabled={!canWrite} />
+                      </label>
+                    </div>
+                    <label className="mt-3 block text-xs text-muted-foreground">
+                      <span>{t('Notas')}</span>
+                      <textarea
+                        value={notes}
+                        onChange={(event) => setNotes(event.target.value)}
+                        disabled={!canWrite}
+                        rows={5}
+                        className="tracking-field-input mt-1 w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                      />
+                    </label>
+                    <div className="mt-4 flex justify-end">
+                      <Button size="sm" onClick={save} disabled={saving || loading || !canWrite || !entryChecked || !isDirty}>
+                        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}{t('Guardar')}
+                      </Button>
+                    </div>
+                  </div>
+                  {error && <p role="alert" className="mt-3 text-sm text-destructive" style={{ fontSize: fontPx(13, scale) }}>{error}</p>}
+                </div>
+              </div>
             </div>
           )}
-          {!loading && linked && (
-            <>
-              <div className="flex items-center gap-3 rounded-md border border-border p-3">
-                {coverOf(linked) ? <img src={coverOf(linked)} alt="" className="h-16 w-12 rounded-sm object-cover" referrerPolicy="no-referrer" /> : <span className="h-16 w-12 rounded-sm bg-secondary" />}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold">{titleOf(linked)}</div>
-                  <div className="truncate text-xs text-muted-foreground">{linkedInfo}</div>
-                  <div className="truncate text-xs text-muted-foreground">{t('Vinculado a')} {title || t('este manga')}</div>
-                </div>
-                {listEntry && <Badge variant="outline">{t(LIST_STATUS[listEntry.status] || listEntry.status || '')}</Badge>}
-                {linked.url && (
-                  <a href={linked.url} target="_blank" rel="noreferrer" aria-label={t('Abrir en KanpaiWiki')} className="text-muted-foreground hover:text-foreground">
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
-                )}
-                <Button variant="ghost" size="icon" title={t('Desvincular')} aria-label={t('Desvincular')} onClick={unlink}>
-                  <Unlink className="h-4 w-4" />
-                </Button>
-              </div>
-              {listEntry && (
-                <p className="text-sm text-muted-foreground">
-                  {t('En tu lista')}: {t(LIST_STATUS[listEntry.status] || listEntry.status || '')}
-                  {listEntry.progress != null ? ` · ${t('Capítulo leído')}: ${listEntry.progress}` : ''}
-                  {listEntry.score != null ? ` · ${t('Puntuación')}: ${listEntry.score}` : ''}
-                </p>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1.5 text-sm">
-                  <span>{t('Estado')}</span>
-                  <select value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 w-full rounded-sm border border-border bg-background px-3">
-                    {Object.entries(LIST_STATUS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
-                  </select>
-                </label>
-                <label className="space-y-1.5 text-sm">
-                  <span>{t('Puntuación')} (1-100)</span>
-                  <Input value={score} onChange={(event) => setScore(event.target.value)} inputMode="numeric" placeholder="—" />
-                </label>
-                <label className="space-y-1.5 text-sm">
-                  <span>{t('Capítulo leído')}</span>
-                  <Input value={progressValue} onChange={(event) => setProgressValue(event.target.value)} inputMode="numeric" placeholder="—" />
-                </label>
-                <div className="flex items-end justify-end sm:col-span-1">
-                  <Button onClick={save} disabled={saving} className="w-full sm:w-auto">
-                    {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t('Guardar seguimiento')}
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
-          {!loading && !linked && (
-            <>
-              <form onSubmit={search} className="flex gap-2">
-                <div className="relative min-w-0 flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Buscar en KanpaiWiki')} className="pl-9" />
-                </div>
-                <Button type="submit" disabled={loading || !query.trim()}>{t('Buscar')}</Button>
-              </form>
-              <div className="max-h-64 overflow-y-auto divide-y divide-border rounded-md border border-border">
-                {results.map((media) => (
-                  <button
-                    key={media.id}
-                    type="button"
-                    onClick={() => link(media)}
-                    className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent/50"
-                  >
-                    {coverOf(media) ? <img src={coverOf(media)} alt="" className="h-12 w-9 rounded-sm object-cover" referrerPolicy="no-referrer" /> : <span className="h-12 w-9 rounded-sm bg-secondary" />}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{titleOf(media)}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{mediaInfo(media)}</span>
-                    </span>
-                    <Link2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  </button>
-                ))}
-                {!results.length && <p className="p-4 text-sm text-muted-foreground">{t('Sin resultados')}</p>}
-              </div>
-            </>
-          )}
-          {error && <p role="alert" className="text-sm text-destructive" style={{ fontSize: fontPx(13, scale) }}>{error}</p>}
-        </div>
+        </>
       )}
     </Dialog>
   );

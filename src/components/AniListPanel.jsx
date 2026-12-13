@@ -1,6 +1,5 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, forwardRef } from 'react';
-import { createPortal } from 'react-dom';
-import { Unlink, ExternalLink, Search, Loader2, AlertTriangle, Save, Minus, Plus, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Users, Heart } from 'lucide-react';
+import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
+import { Unlink, ExternalLink, Search, Loader2, AlertTriangle, Save, Minus, Plus, Users, Heart } from 'lucide-react';
 import { anilist, anilistList, setScoreScale } from '../lib/anilist.js';
 import { session } from '../lib/session.js';
 import { tracking } from '../lib/tracking.js';
@@ -15,6 +14,8 @@ import { Input } from './ui/input.jsx';
 import { Dropdown } from './ui/dropdown.jsx';
 import { cn } from '../lib/utils.js';
 import { px, useScale, fontPx } from '../lib/useScale.js';
+import { ReaderLoadingAnimation } from './ReaderLoadingAnimation.jsx';
+import { TrackingDateField } from './TrackingDateField.jsx';
 
 const STATUS_ES = {
   FINISHED: 'Finalizado',
@@ -54,11 +55,7 @@ const SCORE_FORMATS = {
 const ANILIST_ICON = 'https://www.google.com/s2/favicons?domain=anilist.co&sz=128';
 
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const MONTHS_LONG = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-
 const pad = (n) => String(n).padStart(2, '0');
-const toISO = (v) => (v ? `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}` : '');
 
 const parseDate = (v) => {
   if (!v) return '';
@@ -69,176 +66,18 @@ const parseDate = (v) => {
   return `${m[3]}-${pad(mon + 1)}-${pad(m[1])}`;
 };
 
-const formatDate = (iso) => {
-  if (!iso) return '';
-  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return iso;
-  return `${Number(m[3])} ${MONTHS_LONG[Number(m[2]) - 1]} ${m[1]}`;
-};
+function DateField({ value, onChange, align }) {
+  return <TrackingDateField value={value} onChange={onChange} align={align} />;
+}
 
-const sameDay = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-
-function Calendar({ value, onChange }) {
-  const { language } = useI18n();
-  const scale = useScale();
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState(null);
-  const today = useMemo(() => new Date(), []);
-  const [cursor, setCursor] = useState(() => {
-    const d = value ? new Date(value) : new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
-  });
-  const rootRef = useRef(null);
-  const panelRef = useRef(null);
-  const btnRef = useRef(null);
-
-  const place = () => {
-    const b = btnRef.current;
-    if (!b) return;
-    const r = b.getBoundingClientRect();
-    const width = Math.max(r.width, Number.parseInt(px(224, scale, 184), 10));
-    const height = panelRef.current?.offsetHeight || 300;
-    const gap = Number.parseInt(px(4, scale, 3), 10);
-    const below = window.innerHeight - r.bottom;
-    const top = below < height + gap * 2 && r.top > below ? r.top - height - gap : r.bottom + gap;
-    const edge = Number.parseInt(px(8, scale, 6), 10);
-    const left = Math.min(Math.max(edge, r.left), window.innerWidth - width - edge);
-    setPos({ top, left, width });
-  };
-
-  useLayoutEffect(() => {
-    if (!open) return undefined;
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-    };
-  }, [open, cursor]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => {
-      if (rootRef.current?.contains(e.target) || panelRef.current?.contains(e.target)) return;
-      setOpen(false);
-    };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const d = value ? new Date(value) : new Date();
-    setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
-  }, [open, value]);
-
-  const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-  const startPad = (first.getDay() + 6) % 7;
-  const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
-  const cells = [
-    ...Array.from({ length: startPad }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, i) => new Date(cursor.getFullYear(), cursor.getMonth(), i + 1))
-  ];
-
-  const shift = (n) => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + n, 1));
-
-  const panel = (
-    <div
-      ref={panelRef}
-      style={pos ? { top: pos.top, left: pos.left, width: pos.width } : undefined}
-      className="fixed z-[70] rounded-lg border border-border bg-card p-3 shadow-2xl"
-      data-scrollable
-    >
-      <div className="flex items-center justify-between mb-2">
-        <button
-          type="button"
-          onClick={() => shift(-1)}
-          aria-label={t('Mes anterior')}
-          className="grid place-items-center w-7 h-7 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <span className="text-sm font-medium">
-          {new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'es', { month: 'long' }).format(cursor)} {cursor.getFullYear()}
-        </span>
-        <button
-          type="button"
-          onClick={() => shift(1)}
-          aria-label={t('Mes siguiente')}
-          className="grid place-items-center w-7 h-7 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
-
-      <div className="grid grid-cols-7 gap-0.5">
-        {WEEKDAYS.map((_, i) => (
-          <span key={i} className="grid place-items-center h-7 text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>
-            {new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'es', { weekday: 'short' }).format(new Date(2024, 0, 1 + i)).slice(0, 1).toLocaleUpperCase(language === 'en' ? 'en-US' : 'es')}
-          </span>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-7 gap-0.5">
-        {cells.map((d, i) => {
-          if (!d) return <span key={`e${i}`} />;
-          const active = sameDay(d, value ? new Date(value) : null);
-          const isToday = sameDay(d, today);
-          return (
-            <button
-              key={d.toISOString()}
-              type="button"
-              onClick={() => { onChange(toISO(d)); setOpen(false); }}
-              className={cn(
-                'grid place-items-center h-8 min-w-0 rounded-md text-sm transition-colors',
-                active
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-foreground hover:bg-accent',
-                !active && isToday && 'ring-1 ring-border'
-              )}
-            >
-              {d.getDate()}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex gap-2 mt-2 pt-2 border-t border-border">
-        <Button type="button" variant="ghost" size="sm" className="flex-1 h-7 text-xs" onClick={() => { onChange(toISO(today)); setOpen(false); }}>
-          Hoy
-        </Button>
-        <Button type="button" variant="ghost" size="sm" className="flex-1 h-7 text-xs" onClick={() => { onChange(''); setOpen(false); }}>
-          Borrar
-        </Button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div ref={rootRef} className="relative mt-1">
-      <button
-        ref={btnRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className="flex items-center gap-2 h-8 w-full rounded-lg border border-border bg-background pl-2.5 pr-2.5 text-sm text-foreground transition-colors hover:bg-accent"
-      >
-        <span className={cn('flex-1 truncate text-left', !value && 'text-muted-foreground')}>
-          {value ? formatDate(value) : '—'}
-        </span>
-        <CalendarIcon className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
-      </button>
-
-      {open && createPortal(panel, document.body)}
-    </div>
-  );
+function normalizeStepperValue(value, min = 0, max, step = 1) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return String(min);
+  const upper = max ?? Number.MAX_SAFE_INTEGER;
+  const bounded = Math.min(upper, Math.max(min, numeric));
+  const stepped = min + Math.round((bounded - min) / step) * step;
+  const precision = Math.max(0, String(step).split('.')[1]?.length || 0);
+  return String(Number(Math.min(upper, Math.max(min, stepped)).toFixed(precision)));
 }
 
 function Stepper({ value, onChange, min = 0, max, step = 1, placeholder = '—' }) {
@@ -248,7 +87,7 @@ function Stepper({ value, onChange, min = 0, max, step = 1, placeholder = '—' 
 
   const bump = (dir) => {
     const base = current == null ? min : current;
-    const next = Math.min(max ?? Infinity, Math.max(min, base + dir * step));
+    const next = Math.min(max ?? Number.MAX_SAFE_INTEGER, Math.max(min, base + dir * step));
     onChange(String(Number(next.toFixed(2))));
   };
 
@@ -272,6 +111,11 @@ function Stepper({ value, onChange, min = 0, max, step = 1, placeholder = '—' 
         max={max}
         step={step}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={() => {
+          if (value === '' || value == null) return;
+          const normalized = normalizeStepperValue(value, min, max, step);
+          if (normalized !== String(value)) onChange(normalized);
+        }}
         placeholder={placeholder}
         aria-label={t('Valor')}
         className="flex-1 min-w-0 bg-transparent text-sm text-center outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -289,10 +133,6 @@ function Stepper({ value, onChange, min = 0, max, step = 1, placeholder = '—' 
       </Button>
     </div>
   );
-}
-
-function DateField({ value, onChange }) {
-  return <Calendar value={value} onChange={onChange} />;
 }
 
 const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
@@ -471,11 +311,11 @@ function SearchDialog({ open, onClose, mangaTitle, onPick, coverScale = 1 }) {
   );
 }
 
-const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10', totalChapters, onSubmit, saving, err }, ref) {
+const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10', totalChapters, sourceReadChapterCount = 0, onSubmit, saving, err }, ref) {
   const { t } = useI18n();
   const [form, setForm] = useState({
     status: entry?.status || 'CURRENT',
-    progress: entry?.progress ?? 0,
+    progress: entry?.progress ?? sourceReadChapterCount,
     score: entry?.score ?? '',
     startedAt: parseDate(entry?.startedAt),
     completedAt: parseDate(entry?.completedAt)
@@ -483,13 +323,13 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
 
   const initial = {
     status: entry?.status || 'CURRENT',
-    progress: entry?.progress ?? 0,
+    progress: entry?.progress ?? sourceReadChapterCount,
     score: entry?.score ?? '',
     startedAt: parseDate(entry?.startedAt),
     completedAt: parseDate(entry?.completedAt)
   };
 
-  const isDirty =
+  const isDirty = !entry ||
     form.status !== initial.status ||
     Number(form.progress) !== Number(initial.progress) ||
     String(form.score) !== String(initial.score) ||
@@ -557,6 +397,7 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
           <DateField
             value={form.completedAt}
             onChange={(v) => setForm({ ...form, completedAt: v })}
+            align="end"
           />
         </label>
       </div>
@@ -789,7 +630,7 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
   );
 }
 
-export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose }) {
+export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose, sourceReadChapterCount = 0 }) {
   const { t } = useI18n();
   const scale = useScale();
   const [coverSize, setCoverSize] = useState(() => settings.get().coverSize);
@@ -870,11 +711,14 @@ export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose 
         mediaId: linkedId,
         entryId: entry?.entryId,
         status: form.status,
-        progress: Math.min(Number(form.progress) || 0, data?.chapters ?? Infinity),
+        progress: Number(normalizeStepperValue(form.progress, 0, data?.chapters ?? undefined)),
         startedAt: form.startedAt,
         completedAt: form.completedAt
       };
-      if (form.score !== '') patch.score = Number(form.score);
+      if (form.score !== '') {
+        const scoreFormatConfig = SCORE_FORMATS[scoreFormat] || SCORE_FORMATS.POINT_10;
+        patch.score = Number(normalizeStepperValue(form.score, 0, scoreFormatConfig.max, scoreFormatConfig.step));
+      }
       await anilistList.saveEntry(patch);
       onClose();
     } catch (e) {
@@ -919,7 +763,7 @@ export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose 
     >
       {loading && (
         <div className="flex items-center justify-center py-10 text-muted-foreground">
-          <Loader2 className="w-6 h-6 animate-spin" />
+          <ReaderLoadingAnimation />
         </div>
       )}
 
@@ -1020,6 +864,7 @@ export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose 
                   entry={entry}
                   scoreFormat={scoreFormat}
                   totalChapters={data.chapters}
+                  sourceReadChapterCount={sourceReadChapterCount}
                   onSubmit={save}
                   saving={saving}
                   err={saveErr}

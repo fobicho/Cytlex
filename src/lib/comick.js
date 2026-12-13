@@ -20,6 +20,19 @@ function unwrap(response) {
 }
 
 export const comickList = {
+  async searchTitles(query, { limit = 20 } = {}) {
+    const term = String(query || '').trim();
+    if (term.length < 2) return [];
+    const params = new URLSearchParams({ q: term, media_type: 'manga', limit: String(limit) });
+    const response = await comickSession.request(`/titles?${params}`);
+    return Array.isArray(response?.data) ? response.data : [];
+  },
+
+  async title(hid) {
+    if (!hid) return null;
+    return unwrap(await comickSession.request(`/titles/${encodeURIComponent(hid)}`));
+  },
+
   async myLibrary({ fresh = false } = {}) {
     if (!fresh && libraryCache && Date.now() - libraryCacheAt < CACHE_MS) return libraryCache;
     if (libraryPromise) return libraryPromise;
@@ -48,7 +61,7 @@ export const comickList = {
     return unwrap(await comickSession.request(`/me/library/${encodeURIComponent(hid)}`));
   },
 
-  async saveEntry({ hid, status, progress } = {}) {
+  async saveEntry({ hid, status, progress, rating, create = false } = {}) {
     if (!hid) throw new Error('Falta el identificador del manga en Comick.');
     const body = {};
     if (status != null) {
@@ -66,9 +79,17 @@ export const comickList = {
         if (number) body.progress = { number };
       }
     }
+    if (rating !== undefined) {
+      if (rating === null) body.rating = null;
+      else {
+        const value = Number(rating);
+        if (!Number.isInteger(value) || value < 1 || value > 10) throw new Error('La puntuación de Comick debe ser un número entero entre 1 y 10.');
+        body.rating = value;
+      }
+    }
     if (!Object.keys(body).length) return this.entry(hid);
     const result = unwrap(await comickSession.request(`/me/library/${encodeURIComponent(hid)}`, {
-      method: 'PATCH',
+      method: create ? 'PUT' : 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     }));

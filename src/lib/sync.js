@@ -1,5 +1,4 @@
 import { anilistList } from './anilist.js';
-import { progress } from './progress.js';
 import { tracking } from './tracking.js';
 import { session } from './session.js';
 import { comickList } from './comick.js';
@@ -60,16 +59,9 @@ const schedule = (key, task) => {
   }, DEBOUNCE_MS);
 };
 
-function bestChapter(chapters, sourceId) {
-  let best = null;
-  for (const c of chapters) {
-    const n = chapterNumber(c.title);
-    if (n == null) continue;
-    const cap = progress.get(c.url, sourceId);
-    if (!cap?.read) continue;
-    if (best == null || n > best.n) best = { n, url: c.url, title: c.title };
-  }
-  return best;
+function completedChapter(chapter) {
+  const n = chapterNumber(chapter?.title);
+  return n == null ? null : { n, url: chapter.url, title: chapter.title };
 }
 
 function comickProgressNumber(entry) {
@@ -79,6 +71,24 @@ function comickProgressNumber(entry) {
   return Number.isFinite(number) ? number : null;
 }
 
+async function pushComickChapter(comickId, best) {
+  const st = comickSession.status();
+  if (!st.connected || !st.canWrite) return;
+  let entry = null;
+  try {
+    entry = await comickList.entry(comickId);
+  } catch (error) {
+    if (error?.status !== 404) throw error;
+  }
+  const current = comickProgressNumber(entry);
+  if (current != null && current >= best.n) return;
+  await comickList.saveEntry({
+    hid: comickId,
+    ...(entry ? {} : { status: 1, create: true }),
+    progress: { number: String(best.n) }
+  });
+}
+
 async function pushKanpaiChapter(kanpaiId, best) {
   const st = kanpaiSession.status();
   if (!st.connected || !st.canWrite) return;
@@ -86,20 +96,22 @@ async function pushKanpaiChapter(kanpaiId, best) {
   let entry = null;
   try {
     entry = (await kanpaiSession.request(`/me/list/${encodeURIComponent(kanpaiId)}`)).data || null;
-  } catch {}
+  } catch (error) {
+    if (error?.status !== 404) throw error;
+  }
   if (entry && Number(entry.progress) >= target) return;
   await kanpaiSession.request(`/me/list/${encodeURIComponent(kanpaiId)}`, {
-    method: 'PATCH',
+    method: entry ? 'PATCH' : 'PUT',
     body: { ...(entry ? {} : { status: 'WATCHING' }), progress: target }
   });
 }
 
 export const sync = {
-  pushChapter({ mangaUrl, sourceId, chapters }) {
+  pushChapter({ mangaUrl, sourceId, chapter }) {
     const linked = tracking.get(mangaUrl, sourceId);
     if (!linked?.id && !linked?.comickId && !linked?.kanpaiId) return;
 
-    const best = bestChapter(chapters, sourceId);
+    const best = completedChapter(chapter);
     if (!best) return;
 
     if (linked.id) schedule(`anilist:${linked.id}`, async () => {
@@ -110,25 +122,15 @@ export const sync = {
       await anilistList.saveEntry({ mediaId: linked.id, entryId: entry?.entryId, progress: best.n });
     });
 
-    if (linked.comickId) schedule(`comick:${linked.comickId}`, async () => {
-      const st = comickSession.status();
-      if (!st.connected || !st.canWrite) return;
-      const entry = await comickList.entry(linked.comickId);
-      const current = comickProgressNumber(entry);
-      if (current != null && current >= best.n) return;
-      await comickList.saveEntry({
-        hid: linked.comickId,
-        progress: { number: String(best.n) }
-      });
-    });
+    if (linked.comickId) schedule(`comick:${linked.comickId}`, () => pushComickChapter(linked.comickId, best));
 
     if (linked.kanpaiId) schedule(`kanpaiwiki:${linked.kanpaiId}`, () => pushKanpaiChapter(linked.kanpaiId, best));
   },
 
-  async pushNow({ mangaUrl, sourceId, chapters }) {
+  async pushNow({ mangaUrl, sourceId, chapter }) {
     const linked = tracking.get(mangaUrl, sourceId);
     if (!linked?.id && !linked?.comickId && !linked?.kanpaiId) return;
-    const best = bestChapter(chapters, sourceId);
+    const best = completedChapter(chapter);
     if (!best) return;
     const tasks = [];
     if (linked.id) tasks.push((async () => {
@@ -138,14 +140,7 @@ export const sync = {
       if (entry && entry.progress >= best.n) return;
       await anilistList.saveEntry({ mediaId: linked.id, entryId: entry?.entryId, progress: best.n });
     })());
-    if (linked.comickId) tasks.push((async () => {
-      const st = comickSession.status();
-      if (!st.connected || !st.canWrite) return;
-      const entry = await comickList.entry(linked.comickId);
-      const current = comickProgressNumber(entry);
-      if (current != null && current >= best.n) return;
-      await comickList.saveEntry({ hid: linked.comickId, progress: { number: String(best.n) } });
-    })());
+    if (linked.comickId) tasks.push(pushComickChapter(linked.comickId, best));
     if (linked.kanpaiId) tasks.push(pushKanpaiChapter(linked.kanpaiId, best));
     await Promise.all(tasks);
   }

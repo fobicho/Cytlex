@@ -2572,7 +2572,7 @@ export default function Settings({
                   <h3 className="font-semibold">Comick</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {comickState.connected
-                      ? `${t('Conectado')}${comickProfile?.username ? ` · ${comickProfile.username}` : ''} · ${t(comickState.canWrite ? 'Lectura y escritura permitidas' : 'Solo lectura; el progreso no se sincronizará')}`
+                      ? `${t('Conectado')}${comickProfile?.username ? ` · ${comickProfile.username}` : ''}`
                       : t('Sin conectar')}
                   </p>
                 </div>
@@ -2635,7 +2635,7 @@ export default function Settings({
                   <h3 className="font-semibold">KanpaiWiki</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {kanpaiState.connected
-                      ? `${t('Conectado')}${kanpaiProfile?.username ? ` · ${kanpaiProfile.username}` : ''} · ${t(kanpaiState.canWrite ? 'Lectura y escritura permitidas' : 'Solo lectura; el progreso no se sincronizará')}`
+                      ? `${t('Conectado')}${kanpaiProfile?.username ? ` · ${kanpaiProfile.username}` : ''}`
                       : t('Sin conectar')}
                   </p>
                 </div>
