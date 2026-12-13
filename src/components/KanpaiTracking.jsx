@@ -283,17 +283,6 @@ export default function KanpaiTracking({ embedded = false, onProviderChange, onB
                   </div>
                   {entry.score != null && <Badge variant="default" className="shrink-0">{entry.score}/100</Badge>}
                   {local && <Badge variant="outline" className="hidden shrink-0 items-center gap-1 sm:inline-flex"><BookOpen className="h-3 w-3" />{t('Vinculado')}</Badge>}
-                  {media.url && (
-                    <button
-                      type="button"
-                      aria-label={t('Abrir en KanpaiWiki')}
-                      title={t('Abrir en KanpaiWiki')}
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={(event) => { event.preventDefault(); event.stopPropagation(); window.open(media.url, '_blank', 'noopener,noreferrer'); }}
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                    </button>
-                  )}
                 </>
               );
               const containerClassName = 'group flex min-w-0 items-center gap-4 rounded-xl border border-border bg-card/70 px-3 py-3 transition-colors sm:px-4 hover:border-primary/40 hover:bg-accent/40';

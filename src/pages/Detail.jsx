@@ -93,6 +93,15 @@ async function readTrackingServices() {
   return { anilist: !!aniListStatus.connected, comick: !!comickStatus.connected, kanpaiwiki: !!kanpaiStatus.connected };
 }
 
+function readLinkedTrackingProviders(mangaUrl, sourceId) {
+  const link = tracking.get(mangaUrl, sourceId) || {};
+  return [
+    link.id && 'anilist',
+    link.comickId && 'comick',
+    link.kanpaiId && 'kanpaiwiki'
+  ].filter(Boolean);
+}
+
 const activeDetailStorageKey = (key) => `${ACTIVE_DETAIL_CACHE_PREFIX}${encodeURIComponent(key)}`;
 const activeDetailCacheIndex = () => {
   try {
@@ -550,7 +559,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const chapterJumpContext = useRef(null);
   const [trackingPickerOpen, setTrackingPickerOpen] = useState(false);
   const [trackingServices, setTrackingServices] = useState(null);
-  const [linkedTrackingProviders, setLinkedTrackingProviders] = useState([]);
+  const [linkedTrackingProviders, setLinkedTrackingProviders] = useState(() => readLinkedTrackingProviders(mangaUrl, sourceId));
   const [trackingFlowBusy, setTrackingFlowBusy] = useState(false);
   const [trackingConnectBusy, setTrackingConnectBusy] = useState('');
   const [trackingConnectError, setTrackingConnectError] = useState('');
@@ -581,12 +590,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const openTrackingFlow = useCallback(async () => {
     setTrackingFlowBusy(true);
     setTrackingConnectError('');
-    const link = tracking.get(mangaUrl, sourceId) || {};
-    const linkedProviders = [
-      link.id && 'anilist',
-      link.comickId && 'comick',
-      link.kanpaiId && 'kanpaiwiki'
-    ].filter(Boolean);
+    const linkedProviders = readLinkedTrackingProviders(mangaUrl, sourceId);
     setLinkedTrackingProviders(linkedProviders);
     try {
       if (linkedProviders.length === 1) {
@@ -805,9 +809,14 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     </div>
   );
 
-  useEffect(() => tracking.subscribe(() => {
-    setCoverTick((t) => t + 1);
-  }), [mangaUrl, sourceId]);
+  useEffect(() => {
+    const refreshTrackingLink = () => {
+      setCoverTick((t) => t + 1);
+      setLinkedTrackingProviders(readLinkedTrackingProviders(mangaUrl, sourceId));
+    };
+    refreshTrackingLink();
+    return tracking.subscribe(refreshTrackingLink);
+  }, [mangaUrl, sourceId]);
   useEffect(() => settings.subscribe((s) => setAnilistCover(!!s.anilistCover)), []);
   useEffect(() => settings.subscribe((s) => setComickCover(!!s.comickCover)), []);
   useEffect(() => settings.subscribe((s) => setKanpaiCover(!!s.kanpaiCover)), []);
@@ -1922,7 +1931,9 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
         >
           {trackingFlowBusy
             ? <RefreshCw className="mr-2 shrink-0 animate-spin" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
-            : <Link2 className="mr-2 shrink-0" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />}
+            : linkedTrackingProviders.length > 0
+              ? <span className="mr-2 inline-flex shrink-0 items-center gap-0.5">{linkedTrackingProviders.map((provider) => <TrackingProviderLogo key={provider} provider={provider} className="h-4 w-4" />)}</span>
+              : <Link2 className="mr-2 shrink-0" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />}
           {t('Seguimiento')}
         </Button>
         {fav && migrationTargets.length > 0 && (

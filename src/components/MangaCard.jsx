@@ -51,7 +51,15 @@ function MangaCard({ m, sourceId = 'leercapitulo', unavailable = false, canOpenU
   const unavailableCachedCover = [cachedCover, indexedCover].find((cover) => /^(data:|blob:)/i.test(cover || '')) || '';
   const [coverSettings, setCoverSettings] = useState(() => ({ anilist: !!settings.get().anilistCover, comick: !!settings.get().comickCover, kanpai: !!settings.get().kanpaiCover }));
   useEffect(() => settings.subscribe((s) => setCoverSettings({ anilist: !!s.anilistCover, comick: !!s.comickCover, kanpai: !!s.kanpaiCover })), []);
-  const trackingEntry = unavailable ? null : tracking.get(m.url, sourceId);
+  const [trackingEntry, setTrackingEntry] = useState(() => unavailable ? null : tracking.get(m.url, sourceId));
+  useEffect(() => {
+    const refreshTrackingEntry = () => {
+      const next = unavailable ? null : tracking.get(m.url, sourceId);
+      setTrackingEntry((current) => current === next ? current : next);
+    };
+    refreshTrackingEntry();
+    return tracking.subscribe(refreshTrackingEntry);
+  }, [m.url, sourceId, unavailable]);
   const aniLocal = coverSettings.anilist ? (trackingEntry?.coverLocal || '') : '';
   const aniCover = coverSettings.anilist ? (trackingEntry?.cover || '') : '';
   const comickCover = coverSettings.comick ? (trackingEntry?.comickCover || '') : '';

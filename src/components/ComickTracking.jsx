@@ -297,7 +297,7 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
               {editingEntry.cover_url ? <img src={editingEntry.cover_url} alt="" referrerPolicy="no-referrer" className="manga-cover-corners aspect-[5/7] w-full rounded-sm bg-black object-cover" /> : <div className="manga-cover-corners aspect-[5/7] w-full rounded-sm bg-secondary" />}
               {editingEntry.url && <a href={editingEntry.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs text-primary hover:underline"><ExternalLink className="h-3.5 w-3.5" />{t('Ver en Comick')}</a>}
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-1 flex-col">
               <div className="text-lg font-bold leading-snug">{titleOf(editingEntry)}</div>
               {editingEntry.author && <div className="mt-0.5 text-sm text-muted-foreground">{editingEntry.author}</div>}
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -306,7 +306,7 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
                 <label className="block text-xs text-muted-foreground"><span>{t('Puntuación')} (1-10)</span><TrackingStepper value={editRating} onChange={setEditRating} min={1} max={10} placeholder="–" /></label>
               </div>
               {editError && <p role="alert" className="mt-3 text-sm text-destructive">{editError}</p>}
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-auto flex justify-end gap-2 pt-4">
                 <Button variant="destructive" size="sm" onClick={() => { setDeleteError(''); setConfirmDelete(true); }} disabled={editSaving}><Trash2 className="mr-2 h-4 w-4" />{t('Eliminar')}</Button>
                 <Button size="sm" onClick={saveEditedEntry} disabled={editSaving}>{editSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}{t('Guardar')}</Button>
               </div>

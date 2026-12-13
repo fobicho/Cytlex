@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Loader2, AlertTriangle, BookOpen, ArrowLeft, RefreshCw, Pencil, Save, ExternalLink, ArrowUpDown, Search } from 'lucide-react';
+import { Loader2, AlertTriangle, BookOpen, ArrowLeft, RefreshCw, Pencil, Save, ExternalLink, ArrowUpDown, Search, X } from 'lucide-react';
 import { session } from '../lib/session.js';
 import { anilistList, setScoreScale } from '../lib/anilist.js';
 import { lib } from '../lib/library.js';
@@ -323,7 +323,7 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
       )}
 
       {grouped.length > 0 && (
-        <div ref={statusTabsRef} className="mb-5 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-border/70 no-scrollbar" role="group" aria-label={t('Categorías')}>
+        <div ref={statusTabsRef} className="mb-2 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-border/70 no-scrollbar" role="group" aria-label={t('Categorías')}>
           {grouped.map((group) => (
             <Button
               key={group.status}
@@ -347,24 +347,36 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
       )}
 
       {selectedGroup && (
-        <div className="mb-3 flex min-w-0 items-center justify-end gap-2">
+        <div className="mb-2 flex min-w-0 items-center justify-end gap-2">
           <label className="relative min-w-0 flex-1 md:w-64 md:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
-              type="search"
+              type="text"
               value={entryQuery}
               onChange={(event) => setEntryQuery(event.target.value)}
               placeholder="Buscar por título"
               aria-label="Buscar por título"
-              className="tracking-list-search h-9 rounded-none pl-9"
+              className="tracking-list-search h-8 rounded-none pl-9"
+              style={{ paddingRight: px(40, scale, 34) }}
             />
+            {entryQuery && (
+              <button
+                type="button"
+                aria-label={t('Limpiar búsqueda')}
+                onClick={() => setEntryQuery('')}
+                className="absolute inset-y-0 right-0 grid place-items-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                style={{ width: px(36, scale, 30) }}
+              >
+                <X aria-hidden="true" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
+              </button>
+            )}
           </label>
           <Button
             size="sm"
             variant="secondary"
             title={`${t('Ordenar')}: ${t(activeEntrySort.label)}`}
             aria-label={`${t('Ordenar')}: ${t(activeEntrySort.label)}`}
-            className="tracking-list-sort shrink-0 rounded-none"
+            className="tracking-list-sort h-8 shrink-0 rounded-none"
             onClick={() => {
               const index = ENTRY_SORTS.findIndex(({ value }) => value === entrySort);
               setEntrySort(ENTRY_SORTS[(index + 1) % ENTRY_SORTS.length].value);
