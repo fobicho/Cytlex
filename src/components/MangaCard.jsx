@@ -49,13 +49,14 @@ function MangaCard({ m, sourceId = 'leercapitulo', unavailable = false, canOpenU
   const cachedCover = storedCoverThumbnail(m);
   const indexedCover = getLibraryCover(remoteCover);
   const unavailableCachedCover = [cachedCover, indexedCover].find((cover) => /^(data:|blob:)/i.test(cover || '')) || '';
-  const [coverSettings, setCoverSettings] = useState(() => ({ anilist: !!settings.get().anilistCover, comick: !!settings.get().comickCover }));
-  useEffect(() => settings.subscribe((s) => setCoverSettings({ anilist: !!s.anilistCover, comick: !!s.comickCover })), []);
+  const [coverSettings, setCoverSettings] = useState(() => ({ anilist: !!settings.get().anilistCover, comick: !!settings.get().comickCover, kanpai: !!settings.get().kanpaiCover }));
+  useEffect(() => settings.subscribe((s) => setCoverSettings({ anilist: !!s.anilistCover, comick: !!s.comickCover, kanpai: !!s.kanpaiCover })), []);
   const trackingEntry = unavailable ? null : tracking.get(m.url, sourceId);
   const aniLocal = coverSettings.anilist ? (trackingEntry?.coverLocal || '') : '';
   const aniCover = coverSettings.anilist ? (trackingEntry?.cover || '') : '';
   const comickCover = coverSettings.comick ? (trackingEntry?.comickCover || '') : '';
-  const preferredCover = unavailable ? unavailableCachedCover || remoteCover : comickCover || aniLocal || aniCover || cachedCover || remoteCover;
+  const kanpaiCover = coverSettings.kanpai ? (trackingEntry?.kanpaiCover || '') : '';
+  const preferredCover = unavailable ? unavailableCachedCover || remoteCover : comickCover || kanpaiCover || aniLocal || aniCover || cachedCover || remoteCover;
   const hasElectronImageProxy = typeof window !== 'undefined' && !!window.cytlex?.fetchImage;
   const proxyCover = hasElectronImageProxy
     ? requiresImageProxy(preferredCover)

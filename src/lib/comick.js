@@ -97,6 +97,12 @@ export const comickList = {
     return result;
   },
 
+  async removeEntry(hid) {
+    if (!hid) throw new Error('Falta el identificador del manga en Comick.');
+    await comickSession.request(`/me/library/${encodeURIComponent(hid)}`, { method: 'DELETE' });
+    this.clearLibrary();
+  },
+
   clearLibrary() {
     libraryCache = null;
     libraryCacheAt = 0;

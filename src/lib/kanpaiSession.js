@@ -269,6 +269,7 @@ export const kanpaiSession = {
   async logout() {
     const old = storedTokens();
     storeTokens(null);
+    emit();
     const id = clientId();
     if (old && id) {
       const credentials = [

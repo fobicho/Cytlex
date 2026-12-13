@@ -3,11 +3,11 @@ const TOKEN_URL = 'https://comick.dev/api/auth/oauth2/token';
 const REVOKE_URL = 'https://comick.dev/api/auth/oauth2/revoke';
 const API_BASE = 'https://api.comick.dev/integrations/v1';
 const RESOURCE = API_BASE;
+const TOKEN_KEY = 'cytlex:comick:session:v1';
 const ATTEMPT_KEY = 'cytlex:comick:oauth-attempt:v1';
 const ERROR_KEY = 'cytlex:comick:oauth-error:v1';
 const REQUESTED_SCOPE = 'library:read library:write offline_access';
 
-let tokens = null;
 let profileValue = null;
 let profilePromise = null;
 let refreshPromise = null;
@@ -27,6 +27,22 @@ function browserStorage() {
   } catch {
     throw new Error('El navegador no permite iniciar la conexión segura con Comick.');
   }
+}
+
+function storedTokens() {
+  try {
+    const value = JSON.parse(browserStorage().getItem(TOKEN_KEY) || 'null');
+    return value?.accessToken ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeTokens(value) {
+  const storage = browserStorage();
+  if (value) storage.setItem(TOKEN_KEY, JSON.stringify(value));
+  else storage.removeItem(TOKEN_KEY);
+  return value;
 }
 
 function callbackUri() {
@@ -71,12 +87,12 @@ async function readBody(response) {
 
 function setTokens(body, fallbackScope = '') {
   if (!body?.access_token) throw new Error('Comick no devolvió un token de acceso.');
-  tokens = {
+  const tokens = storeTokens({
     accessToken: body.access_token,
     refreshToken: body.refresh_token || null,
     expiresAt: Date.now() + Math.max(1, Number(body.expires_in) || 900) * 1000,
     scope: String(body.scope || fallbackScope || '')
-  };
+  });
   profileValue = null;
   profilePromise = null;
   emit();
@@ -85,13 +101,14 @@ function setTokens(body, fallbackScope = '') {
 
 async function refreshAccessToken() {
   if (refreshPromise) return refreshPromise;
-  if (!tokens?.refreshToken) {
-    tokens = null;
+  const current = storedTokens();
+  if (!current?.refreshToken) {
+    storeTokens(null);
     profileValue = null;
+    profilePromise = null;
     emit();
     throw new Error('La sesión de Comick caducó. Vuelve a conectar tu cuenta.');
   }
-  const current = tokens;
   const id = clientId();
   if (!id) throw new Error('Falta configurar VITE_COMICK_CLIENT_ID.');
 
@@ -112,7 +129,7 @@ async function refreshAccessToken() {
       if (!response.ok) throw new Error(parseError(body, response.status));
       return setTokens(body, current.scope);
     } catch (error) {
-      tokens = null;
+      storeTokens(null);
       profileValue = null;
       profilePromise = null;
       emit();
@@ -123,8 +140,9 @@ async function refreshAccessToken() {
 }
 
 async function accessToken() {
-  if (!tokens?.accessToken) throw new Error('Conecta tu cuenta de Comick para continuar.');
-  if (Date.now() + 30_000 < tokens.expiresAt) return tokens.accessToken;
+  const current = storedTokens();
+  if (!current?.accessToken) throw new Error('Conecta tu cuenta de Comick para continuar.');
+  if (Date.now() + 30_000 < current.expiresAt) return current.accessToken;
   return (await refreshAccessToken()).accessToken;
 }
 
@@ -183,13 +201,13 @@ export async function consumeComickOAuthCallback() {
     if (!response.ok) throw new Error(parseError(body, response.status));
     const connected = setTokens(body);
     if (!connected.scope.split(/\s+/).includes('library:read')) {
-      tokens = null;
+      storeTokens(null);
       throw new Error('Comick no concedió el permiso para leer tu biblioteca.');
     }
     storage.removeItem(ERROR_KEY);
   } catch (error) {
     storeAuthError(error?.message || 'No se pudo conectar con Comick.');
-    tokens = null;
+    storeTokens(null);
     profileValue = null;
     profilePromise = null;
     emit();
@@ -217,12 +235,13 @@ export const comickSession = {
   },
 
   status() {
-    const scopes = tokens?.scope.split(/\s+/).filter(Boolean) || [];
+    const current = storedTokens();
+    const scopes = current?.scope.split(/\s+/).filter(Boolean) || [];
     return {
-      connected: !!tokens?.accessToken,
+      connected: !!current?.accessToken,
       canWrite: scopes.includes('library:write'),
-      expiresAt: tokens?.expiresAt || null,
-      hasRefreshToken: !!tokens?.refreshToken
+      expiresAt: current?.expiresAt || null,
+      hasRefreshToken: !!current?.refreshToken
     };
   },
 
@@ -262,11 +281,11 @@ export const comickSession = {
   async request(path, options = {}) {
     let access = await accessToken();
     let response = await sendApiRequest(path, access, options);
-    if (response.status === 401 && tokens?.refreshToken) {
+    if (response.status === 401 && storedTokens()?.refreshToken) {
       access = (await refreshAccessToken()).accessToken;
       response = await sendApiRequest(path, access, options);
     } else if (response.status === 401) {
-      tokens = null;
+      storeTokens(null);
       profileValue = null;
       profilePromise = null;
       emit();
@@ -290,8 +309,8 @@ export const comickSession = {
   },
 
   async logout() {
-    const old = tokens;
-    tokens = null;
+    const old = storedTokens();
+    storeTokens(null);
     profileValue = null;
     profilePromise = null;
     emit();

@@ -31,6 +31,7 @@ const defaults = {
   anilistSynopsisLang: 'romaji',
   anilistCover: false,
   comickCover: false,
+  kanpaiCover: false,
   notifyBaseline: {},
   tutorialSeen: false,
   donationSeen: false,

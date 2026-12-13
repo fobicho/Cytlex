@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink, Link2, Loader2, Save, Search, Unlink } from 'lucide-react';
 import { Badge } from './ui/badge.jsx';
@@ -16,6 +16,7 @@ import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
 import { TrackingStepper } from './TrackingStepper.jsx';
 import { TrackingDateField } from './TrackingDateField.jsx';
 import { ReaderLoadingAnimation } from './ReaderLoadingAnimation.jsx';
+import { waitForCoverImages } from '../lib/trackingSearch.js';
 
 const MEDIA_STATUS = {
   FINISHED: 'Finalizado',
@@ -47,6 +48,9 @@ const KANPAI_FORMAT_LABELS = {
   MANHUA: 'Manhua', DOUJINSHI: 'Doujin', LIGHT_NOVEL: 'Novela ligera'
 };
 
+const AUTHOR_ROLES = new Set(['AUTHOR', 'WRITER', 'STORY', 'ORIGINAL_STORY']);
+const mediaDetailsById = new Map();
+
 const titleOf = (media) => media?.title?.spanish || media?.title?.english || media?.title?.romaji || media?.title?.native || 'Sin título';
 const coverOf = (media) => media?.cover?.large || media?.cover?.medium || '';
 const genresOf = (media) => (Array.isArray(media?.genres) ? media.genres : []).map((genre) => typeof genre === 'string' ? genre : genre?.name).filter(Boolean);
@@ -64,6 +68,79 @@ const genreLabel = (genre, language, t) => {
   if (spanish) return language === 'es' ? spanish : t(spanish);
   return key.toLocaleLowerCase('en').replace(/(^|[\s-])([a-z])/g, (_, separator, letter) => `${separator}${letter.toLocaleUpperCase('en')}`);
 };
+
+function kanpaiAuthors(media) {
+  const names = (Array.isArray(media?.staff) ? media.staff : [])
+    .filter((credit) => credit?.roles?.some((role) => AUTHOR_ROLES.has(role)))
+    .map((credit) => credit?.person?.name?.full)
+    .filter(Boolean);
+  return [...new Set(names)].join(', ') || media?.author || '';
+}
+
+function loadMediaDetails(id) {
+  const key = String(id);
+  if (!mediaDetailsById.has(key)) {
+    const request = kanpaiSession.request(`/media/${encodeURIComponent(key)}`, { params: { include: 'staff' } })
+      .then((response) => response.data || null)
+      .catch((error) => {
+        mediaDetailsById.delete(key);
+        throw error;
+      });
+    mediaDetailsById.set(key, request);
+  }
+  return mediaDetailsById.get(key);
+}
+
+async function completeSearchResults(items) {
+  const complete = [...items];
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(4, complete.length) }, async () => {
+    while (nextIndex < complete.length) {
+      const index = nextIndex++;
+      const item = complete[index];
+      if (!item?.id) continue;
+      try {
+        const details = await loadMediaDetails(item.id);
+        if (details) complete[index] = { ...item, ...details };
+      } catch {}
+    }
+  });
+  await Promise.all(workers);
+  return waitForCoverImages(complete, coverOf);
+}
+
+function KanpaiSearchResult({ media, onSelect, mediaInfo, language, t, scale, coverScale }) {
+  const author = kanpaiAuthors(media);
+  const genres = genresOf(media);
+  const rating = media.averageScore ?? media.bayesian_rating
+    ?? (media.stats?.scored_count > 0 ? media.stats.score : null);
+
+  return (
+    <button
+      type="button"
+      onClick={() => { void onSelect(media); }}
+      className="flex w-full items-start gap-3 rounded-md py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      {coverOf(media)
+        ? <img src={coverOf(media)} alt="" referrerPolicy="no-referrer" className="manga-cover-corners shrink-0 rounded-sm bg-black object-cover" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />
+        : <span className="manga-cover-corners shrink-0 rounded-sm bg-secondary" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{titleOf(media)}</span>
+        {author && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{author}</span>}
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">{mediaInfo}</span>
+        {!!genres.length && (
+          <span role="group" aria-label={t('Géneros')} className="mt-2 flex flex-wrap gap-1.5">
+            {genres.slice(0, 6).map((genre) => <Badge key={genre} variant="outline" className="rounded-none border-border/60 bg-secondary/30 px-2 py-0.5 text-secondary-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>{genreLabel(genre, language, t)}</Badge>)}
+          </span>
+        )}
+      </span>
+      <span className="shrink-0 text-right">
+        <span className="block text-sm font-semibold" title={t(rating == null ? 'Sin valoración' : 'Puntuación media de los usuarios en KanpaiWiki')}>{rating ?? '–'}</span>
+        {media.popularity != null && <span className="block text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>{media.popularity}</span>}
+      </span>
+    </button>
+  );
+}
 
 async function readListEntry(mediaId) {
   try {
@@ -97,6 +174,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [entryChecked, setEntryChecked] = useState(true);
+  const searchSequence = useRef(0);
 
   useEffect(() => settings.subscribe((value) => setCoverSize(value.coverSize)), []);
   useEffect(() => kanpaiSession.subscribe(() => {
@@ -108,6 +186,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
   useEffect(() => {
     if (!open) return undefined;
     let alive = true;
+    const sequence = ++searchSequence.current;
     setError('');
     setQuery(title || '');
     setResults([]);
@@ -128,7 +207,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
     (async () => {
       if (linkedId) {
         setEntryChecked(false);
-        const mediaPromise = kanpaiSession.request(`/media/${encodeURIComponent(linkedId)}`)
+        const mediaPromise = kanpaiSession.request(`/media/${encodeURIComponent(linkedId)}`, { params: { include: 'staff' } })
           .then((response) => {
             const media = response.data || null;
             if (alive) setLinked(media);
@@ -157,29 +236,43 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
         const searchPromise = kanpaiSession.request('/media', { params: { search: title || '', type: 'MANGA', limit: 12 } });
         const [suggestions, search] = await Promise.all([lookupPromise, searchPromise]);
         if (!alive) return;
-        setResults([...suggestions, ...(search.data || [])]
-          .filter((item, index, list) => item?.id && list.findIndex((candidate) => candidate?.id === item.id) === index));
+        const results = [...suggestions, ...(search.data || [])]
+          .filter((item, index, list) => item?.id && list.findIndex((candidate) => candidate?.id === item.id) === index);
+        const completeResults = await completeSearchResults(results);
+        if (!alive || searchSequence.current !== sequence) return;
+        setResults(completeResults);
       } else {
         setResults([]);
       }
     })()
-      .catch((requestError) => { if (alive) setError(String(requestError?.message || requestError)); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+      .catch((requestError) => { if (alive && searchSequence.current === sequence) setError(String(requestError?.message || requestError)); })
+      .finally(() => { if (alive && searchSequence.current === sequence) setLoading(false); });
+    return () => {
+      alive = false;
+      if (searchSequence.current === sequence) searchSequence.current += 1;
+    };
   }, [open, mangaUrl, sourceId, title]);
 
   const search = async (event) => {
     event?.preventDefault();
-    if (!query.trim()) return;
+    if (!query.trim()) {
+      searchSequence.current += 1;
+      setLoading(false);
+      setResults([]);
+      return;
+    }
+    const sequence = ++searchSequence.current;
     setLoading(true);
     setError('');
+    setResults([]);
     try {
       const response = await kanpaiSession.request('/media', { params: { search: query.trim(), type: 'MANGA', limit: 20 } });
-      setResults(response.data || []);
+      const completeResults = await completeSearchResults(response.data || []);
+      if (searchSequence.current === sequence) setResults(completeResults);
     } catch (requestError) {
-      setError(String(requestError?.message || requestError));
+      if (searchSequence.current === sequence) setError(String(requestError?.message || requestError));
     } finally {
-      setLoading(false);
+      if (searchSequence.current === sequence) setLoading(false);
     }
   };
 
@@ -191,7 +284,11 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
     setLoading(true);
     setError('');
     try {
-      setListEntry(await readListEntry(media.id));
+      const detailsPromise = loadMediaDetails(media.id)
+        .then((details) => { if (details) setLinked(details); })
+        .catch(() => {});
+      const [entry] = await Promise.all([readListEntry(media.id), detailsPromise]);
+      setListEntry(entry);
       setEntryChecked(true);
     } catch (requestError) {
       setError(String(requestError?.message || requestError));
@@ -240,6 +337,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
       });
       setListEntry(response.data || { ...(listEntry || {}), ...patch });
       setEntryChecked(true);
+      onClose();
     } catch (requestError) {
       setError(String(requestError?.message || requestError));
     } finally {
@@ -254,6 +352,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
   ].filter(Boolean).join(' · ');
 
   const linkedInfo = useMemo(() => mediaInfo(linked), [linked, t]);
+  const linkedAuthors = kanpaiAuthors(linked);
   const initialStatus = listEntry?.status || 'WATCHING';
   const initialScore = listEntry?.score == null ? '' : String(listEntry.score);
   const initialProgress = listEntry?.progress == null ? '' : String(listEntry.progress);
@@ -321,36 +420,18 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
                 {error && <p role="alert" className="flex items-center gap-2 text-sm text-destructive">{error}</p>}
                 {!error && loading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t('Buscando en KanpaiWiki…')}</p>}
                 {!error && !loading && !results.length && query.trim() && <p className="text-sm text-muted-foreground">{t('Sin resultados para «{term}».', { term: query.trim() })}</p>}
-                {results.map((media) => {
-                  const genres = genresOf(media);
-                  const rating = media.averageScore ?? media.bayesian_rating ?? null;
-                  return (
-                    <button
-                      key={media.id}
-                      type="button"
-                      onClick={() => { void link(media); }}
-                      className="flex w-full items-start gap-3 rounded-md py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                    >
-                      {coverOf(media)
-                        ? <img src={coverOf(media)} alt="" referrerPolicy="no-referrer" className="manga-cover-corners shrink-0 rounded-sm bg-black object-cover" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />
-                        : <span className="manga-cover-corners shrink-0 rounded-sm bg-secondary" style={{ width: px(108 * coverScale, scale, 81), height: px(144 * coverScale, scale, 108) }} />}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{titleOf(media)}</span>
-                        {media.author && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{media.author}</span>}
-                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">{mediaInfo(media)}</span>
-                        {!!genres.length && (
-                          <span role="group" aria-label={t('Géneros')} className="mt-2 flex flex-wrap gap-1.5">
-                            {genres.slice(0, 6).map((genre) => <Badge key={genre} variant="outline" className="rounded-none border-border/60 bg-secondary/30 px-2 py-0.5 text-secondary-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>{genreLabel(genre, language, t)}</Badge>)}
-                          </span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <span className="block text-sm font-semibold" title={t(rating == null ? 'Sin valoración' : 'Puntuación media de los usuarios en KanpaiWiki')}>{rating ?? '–'}</span>
-                        {media.popularity != null && <span className="block text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>{media.popularity}</span>}
-                      </span>
-                    </button>
-                  );
-                })}
+                {results.map((media) => (
+                  <KanpaiSearchResult
+                    key={media.id}
+                    media={media}
+                    onSelect={link}
+                    mediaInfo={mediaInfo(media)}
+                    language={language}
+                    t={t}
+                    scale={scale}
+                    coverScale={coverScale}
+                  />
+                ))}
               </div>
             </>
           )}
@@ -373,7 +454,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="text-lg font-bold leading-snug">{titleOf(linked)}</div>
-                      {linked.author && <div className="mt-0.5 text-sm text-muted-foreground">{linked.author}</div>}
+                      {linkedAuthors && <div className="mt-0.5 text-sm text-muted-foreground">{linkedAuthors}</div>}
                     </div>
                     <Button variant="ghost" size="icon" title={t('Desvincular')} aria-label={t('Desvincular')} onClick={unlink}><Unlink className="h-4 w-4" /></Button>
                   </div>

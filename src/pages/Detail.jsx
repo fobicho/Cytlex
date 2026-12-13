@@ -559,6 +559,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const [kanpaiOpen, setKanpaiOpen] = useState(false);
   const [anilistCover, setAnilistCover] = useState(() => !!settings.get().anilistCover);
   const [comickCover, setComickCover] = useState(() => !!settings.get().comickCover);
+  const [kanpaiCover, setKanpaiCover] = useState(() => !!settings.get().kanpaiCover);
 
 
   const applyTrackingServices = useCallback((services, forcePicker = false) => {
@@ -684,25 +685,27 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     const tLocal = t?.coverLocal;
     const tCover = t?.cover;
     if (comickCover && t?.comickCover) return getLibraryCover(t.comickCover) || t.comickCover;
+    if (kanpaiCover && t?.kanpaiCover) return getLibraryCover(t.kanpaiCover) || t.kanpaiCover;
     if (anilistCover && tLocal) return tLocal;
     if (anilistCover && tCover) return getLibraryCover(tCover) || tCover;
     if (typeof local === 'string' && local.startsWith('data:')) return local;
     const recalled = recallCover(mangaUrl, sourceId);
     const remoteCover = (valid && savedManga?.cover) || (isMangaCover(recalled, mangaUrl) ? recalled : '');
     return getLibraryCover(remoteCover) || getSearchCover(remoteCover) || remoteCover || '';
-  }, [mangaUrl, sourceId, anilistCover, comickCover, savedManga]);
+  }, [mangaUrl, sourceId, anilistCover, comickCover, kanpaiCover, savedManga]);
 
   const coverSrc = useMemo(() => {
     const t = tracking.get(mangaUrl, sourceId);
     const tLocal = t?.coverLocal;
     const tCover = t?.cover;
     if (comickCover && t?.comickCover) return t.comickCover;
+    if (kanpaiCover && t?.kanpaiCover) return t.kanpaiCover;
     if (anilistCover && tCover) return tCover;
     if (anilistCover && tLocal) return tLocal;
     if (knownCover) return knownCover;
     if (d?.cover && isMangaCover(d.cover, mangaUrl)) return d.cover;
     return '';
-  }, [d?.cover, knownCover, mangaUrl, sourceId, anilistCover, comickCover, coverTick]);
+  }, [d?.cover, knownCover, mangaUrl, sourceId, anilistCover, comickCover, kanpaiCover, coverTick]);
 
   const [coverError, setCoverError] = useState(false);
   const coverKey = `${sourceId}|${mangaUrl}`;
@@ -807,6 +810,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   }), [mangaUrl, sourceId]);
   useEffect(() => settings.subscribe((s) => setAnilistCover(!!s.anilistCover)), []);
   useEffect(() => settings.subscribe((s) => setComickCover(!!s.comickCover)), []);
+  useEffect(() => settings.subscribe((s) => setKanpaiCover(!!s.kanpaiCover)), []);
   useEffect(() => settings.subscribe((s) => setShowAdultExtensions(!!s.showAdultExtensions)), []);
   useEffect(() => settings.subscribe((s) => setCoverSetting(s.coverSize)), []);
   useEffect(() => settings.subscribe((s) => {

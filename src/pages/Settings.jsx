@@ -29,6 +29,7 @@ import {
   Columns3,
   Heart,
   GitCommitHorizontal,
+  List,
 } from 'lucide-react';
 import { CONTENT_WARNING_RATINGS, resolveMode, settings } from '../lib/settings.js';
 import { isMangaCover, isUnresolvedMihonSource, lib } from '../lib/library.js';
@@ -727,6 +728,7 @@ export default function Settings({
   const [kanpaiBusy, setKanpaiBusy] = useState(false);
   const [kanpaiErr, setKanpaiErr] = useState(() => consumeKanpaiAuthError());
   const [trackingProvidersOpen, setTrackingProvidersOpen] = useState(false);
+  const [trackingListPickerOpen, setTrackingListPickerOpen] = useState(false);
   const [trackingListProvider, setTrackingListProvider] = useState(null);
   const [connectHintFor, setConnectHintFor] = useState(null);
   const [trackingCacheBusy, setTrackingCacheBusy] = useState(false);
@@ -768,6 +770,17 @@ export default function Settings({
   const scale = useScale();
   const reduceMotion = usePerformanceMode();
   const isBrowserApp = typeof window !== 'undefined' && !window.cytlex;
+  const syncTrackingAuthState = async () => {
+    const anilistStatus = await session.status();
+    const comickStatus = comickSession.status();
+    const kanpaiStatus = kanpaiSession.status();
+    setAuthState(anilistStatus);
+    setComickState(comickStatus);
+    setKanpaiState(kanpaiStatus);
+    if (!anilistStatus.connected) setAuthViewer(null);
+    if (!comickStatus.connected) setComickProfile(null);
+    if (!kanpaiStatus.connected) setKanpaiProfile(null);
+  };
   const tutorialImportRunning = Boolean(tutorialImportControls && (backupBusy || mihonBusy));
   const settingsContentPadding = px(16, scale, 12);
   const settingsScrollbarCompensation = 4;
@@ -1052,12 +1065,26 @@ export default function Settings({
     );
   };
 
+  const refreshKanpaiCovers = async () => {
+    const entries = [];
+    let cursor = null;
+    do {
+      const page = await kanpaiSession.request('/me/list', { params: { limit: 100, cursor } });
+      entries.push(...(page.data || []));
+      cursor = page.meta?.next_cursor || null;
+    } while (cursor);
+    tracking.updateKanpaiCovers(new Map(entries
+      .filter((entry) => entry.media?.id && (entry.media.cover?.large || entry.media.cover?.medium))
+      .map((entry) => [String(entry.media.id), entry.media.cover.large || entry.media.cover.medium])));
+  };
+
   const refreshTrackingCache = async () => {
     if (trackingCacheBusy) return;
     setTrackingCacheBusy(true);
     try {
       if (authState.connected) anilist.clearCache();
       if (comickState.connected) await refreshComickCovers({ refresh: true });
+      if (kanpaiState.connected) await refreshKanpaiCovers();
       toast({ title: t('Caché actualizada'), variant: 'success' });
     } catch (error) {
       toast({
@@ -1081,6 +1108,24 @@ export default function Settings({
       void refreshComickCovers().catch((error) =>
         toast({
           title: t('No se pudieron actualizar las portadas de Comick'),
+          description: error?.message || t('Inténtalo de nuevo.'),
+          variant: 'error',
+        }),
+      );
+    }
+  };
+
+  const toggleKanpaiCover = (enabled) => {
+    if (!kanpaiState.connected) {
+      setConnectHintFor('kanpai-cover');
+      return;
+    }
+    setConnectHintFor(null);
+    set({ kanpaiCover: enabled });
+    if (enabled) {
+      void refreshKanpaiCovers().catch((error) =>
+        toast({
+          title: t('No se pudieron actualizar las portadas de KanpaiWiki'),
           description: error?.message || t('Inténtalo de nuevo.'),
           variant: 'error',
         }),
@@ -2469,7 +2514,10 @@ export default function Settings({
         embedded
         provider={trackingListProvider}
         onProviderChange={setTrackingListProvider}
-        onBack={() => setTrackingListProvider(null)}
+        onBack={() => {
+          setTrackingListProvider(null);
+          void syncTrackingAuthState();
+        }}
       />
     ) : (
       <div>
@@ -2481,7 +2529,10 @@ export default function Settings({
           right={
             <Button
               size="sm"
-              onClick={() => setTrackingProvidersOpen(true)}
+              onClick={() => {
+                void syncTrackingAuthState();
+                setTrackingProvidersOpen(true);
+              }}
               style={{
                 height: px(36, scale, 30),
                 fontSize: fontPx(14, scale, 12),
@@ -2494,6 +2545,19 @@ export default function Settings({
             </Button>
           }
         />
+
+        {(authState.connected || comickState.connected || kanpaiState.connected) && (
+          <Row
+            scale={scale}
+            title="Listas de seguimiento"
+            desc="Abre las listas de tus servicios vinculados."
+            right={(
+              <Button variant="secondary" size="sm" onClick={() => setTrackingListPickerOpen(true)}>
+                <List className="mr-2 h-4 w-4" />{t('Ver listas')}
+              </Button>
+            )}
+          />
+        )}
 
         <Dialog
           open={trackingProvidersOpen}
@@ -2523,19 +2587,6 @@ export default function Settings({
                 </div>
               </div>
               <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
-                {authState.connected && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="max-sm:px-2 max-sm:text-xs"
-                    onClick={() => {
-                      setTrackingProvidersOpen(false);
-                      setTrackingListProvider('anilist');
-                    }}
-                  >
-                    {t('Ver mi lista')}
-                  </Button>
-                )}
                 {authState.connected ? (
                   <Button
                     variant="destructive"
@@ -2578,19 +2629,6 @@ export default function Settings({
                 </div>
               </div>
               <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
-                {comickState.connected && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="max-sm:px-2 max-sm:text-xs"
-                    onClick={() => {
-                      setTrackingProvidersOpen(false);
-                      setTrackingListProvider('comick');
-                    }}
-                  >
-                    {t('Ver mi lista')}
-                  </Button>
-                )}
                 {comickState.connected ? (
                   <Button
                     variant="destructive"
@@ -2641,19 +2679,6 @@ export default function Settings({
                 </div>
               </div>
               <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
-                {kanpaiState.connected && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="max-sm:px-2 max-sm:text-xs"
-                    onClick={() => {
-                      setTrackingProvidersOpen(false);
-                      setTrackingListProvider('kanpaiwiki');
-                    }}
-                  >
-                    {t('Ver mi lista')}
-                  </Button>
-                )}
                 {kanpaiState.connected ? (
                   <Button
                     variant="destructive"
@@ -2693,10 +2718,30 @@ export default function Settings({
           </div>
         </Dialog>
 
+        <Dialog
+          open={trackingListPickerOpen}
+          onClose={() => setTrackingListPickerOpen(false)}
+          title="Ver listas"
+          description="Elige qué lista quieres abrir."
+          scale={scale}
+          className="max-w-sm"
+          hideDivider
+          headerPaddingTop={16}
+          headerPaddingBottom={8}
+          bodyPaddingTop={8}
+          bodyPaddingBottom={16}
+        >
+          <div className="grid gap-2">
+            {authState.connected && <Button variant="secondary" className="justify-start" onClick={() => { setTrackingListPickerOpen(false); setTrackingListProvider('anilist'); }}><TrackingProviderLogo provider="anilist" className="mr-2 h-4 w-4" />AniList</Button>}
+            {comickState.connected && <Button variant="secondary" className="justify-start" onClick={() => { setTrackingListPickerOpen(false); setTrackingListProvider('comick'); }}><TrackingProviderLogo provider="comick" className="mr-2 h-4 w-4" />Comick</Button>}
+            {kanpaiState.connected && <Button variant="secondary" className="justify-start" onClick={() => { setTrackingListPickerOpen(false); setTrackingListProvider('kanpaiwiki'); }}><TrackingProviderLogo provider="kanpaiwiki" className="mr-2 h-4 w-4" />KanpaiWiki</Button>}
+          </div>
+        </Dialog>
+
         <Row
           scale={scale}
           title="Mostrar portada de AniList"
-          desc="Cambia las portadas de tus mangas guardados por las de AniList (solo mangas vinculados)"
+          desc="Cambia las portadas de tus mangas guardados por las de AniList (solo mangas vinculados a AniList)"
           right={
             <div className="relative flex items-center">
               <Switch
@@ -2735,6 +2780,24 @@ export default function Settings({
                 scale={scale}
                 reduceMotion={reduceMotion}
                 message="¡Conecta tu cuenta de Comick primero!"
+                className="mt-2"
+              />
+            </div>
+          }
+        />
+        <Row
+          scale={scale}
+          title="Mostrar portada de KanpaiWiki"
+          desc="Cambia las portadas de tus mangas guardados por las de KanpaiWiki (solo mangas vinculados a KanpaiWiki)"
+          right={
+            <div className="relative flex items-center">
+              <Switch scale={scale} on={s.kanpaiCover} onChange={toggleKanpaiCover} label="Mostrar portada de KanpaiWiki" />
+              <ConnectHint
+                open={connectHintFor === 'kanpai-cover'}
+                hintRef={connectHintRef}
+                scale={scale}
+                reduceMotion={reduceMotion}
+                message="¡Conecta tu cuenta de KanpaiWiki primero!"
                 className="mt-2"
               />
             </div>

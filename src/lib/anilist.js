@@ -411,14 +411,16 @@ export const anilistList = {
     if (patch.progress != null) variables.progress = Math.round(Number(patch.progress));
     if (patch.progressVolumes != null) variables.progressVolumes = Math.round(Number(patch.progressVolumes));
     if (patch.score != null) variables.score = Number(patch.score);
+    if (patch.repeat != null) variables.repeat = Math.round(Number(patch.repeat));
+    if (patch.notes !== undefined) variables.notes = String(patch.notes);
     if (patch.startedAt !== undefined) variables.startedAt = fuzzyDate(patch.startedAt);
     if (patch.completedAt !== undefined) variables.completedAt = fuzzyDate(patch.completedAt);
 
     const data = await session.gql(
-      `mutation ($id: Int, $mediaId: Int, $status: MediaListStatus, $progress: Int, $progressVolumes: Int, $score: Float, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) {
+      `mutation ($id: Int, $mediaId: Int, $status: MediaListStatus, $progress: Int, $progressVolumes: Int, $score: Float, $repeat: Int, $notes: String, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) {
         SaveMediaListEntry(
           id: $id, mediaId: $mediaId, status: $status, progress: $progress,
-          progressVolumes: $progressVolumes, score: $score,
+          progressVolumes: $progressVolumes, score: $score, repeat: $repeat, notes: $notes,
           startedAt: $startedAt, completedAt: $completedAt
         ) { ${ENTRY_FIELDS} }
       }`,
@@ -428,6 +430,17 @@ export const anilistList = {
     cache.delete(`entry|${patch.mediaId}`);
     if (viewer) cache.delete(`mylist|${viewer.id}`);
     return normalizeEntry(data?.SaveMediaListEntry);
+  },
+
+  async removeEntry(entryId, mediaId) {
+    if (!entryId) throw new Error('Falta el identificador de la entrada de AniList.');
+    await session.gql(
+      `mutation ($id: Int!) { DeleteMediaListEntry(id: $id) { deleted } }`,
+      { id: entryId }
+    );
+    const viewer = await session.viewer();
+    if (mediaId) cache.delete(`entry|${mediaId}`);
+    if (viewer) cache.delete(`mylist|${viewer.id}`);
   },
 
   invalidateEntry(mediaId) {

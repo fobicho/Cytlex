@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
-import { Unlink, ExternalLink, Search, Loader2, AlertTriangle, Save, Minus, Plus, Users, Heart } from 'lucide-react';
+import { Unlink, ExternalLink, Search, Loader2, AlertTriangle, Save, Minus, Plus, Users, Heart, Trash2 } from 'lucide-react';
 import { anilist, anilistList, setScoreScale } from '../lib/anilist.js';
 import { session } from '../lib/session.js';
 import { tracking } from '../lib/tracking.js';
@@ -16,6 +16,7 @@ import { cn } from '../lib/utils.js';
 import { px, useScale, fontPx } from '../lib/useScale.js';
 import { ReaderLoadingAnimation } from './ReaderLoadingAnimation.jsx';
 import { TrackingDateField } from './TrackingDateField.jsx';
+import { waitForCoverImages } from '../lib/trackingSearch.js';
 
 const STATUS_ES = {
   FINISHED: 'Finalizado',
@@ -118,7 +119,7 @@ function Stepper({ value, onChange, min = 0, max, step = 1, placeholder = '—' 
         }}
         placeholder={placeholder}
         aria-label={t('Valor')}
-        className="flex-1 min-w-0 bg-transparent text-sm text-center outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="tracking-field-input min-w-0 flex-1 bg-transparent text-center text-sm text-foreground outline-none [appearance:textfield] disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       <Button
         type="button"
@@ -141,6 +142,7 @@ function SearchDialog({ open, onClose, mangaTitle, onPick, coverScale = 1 }) {
   const scale = useScale();
   const listRef = useRef(null);
   const scrollTimerRef = useRef(null);
+  const searchSequence = useRef(0);
   const [term, setTerm] = useState(mangaTitle || '');
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -164,32 +166,50 @@ function SearchDialog({ open, onClose, mangaTitle, onPick, coverScale = 1 }) {
     if (listRef.current) listRef.current.scrollTop = 0;
 
     const q = String(mangaTitle || '').trim();
-    if (!q) return undefined;
+    if (!q) {
+      setBusy(false);
+      return undefined;
+    }
     let alive = true;
+    const sequence = ++searchSequence.current;
     setBusy(true);
     anilist
       .search(q)
-      .then((r) => { if (alive) { setResults(r); if (listRef.current) listRef.current.scrollTop = 0; } })
-      .catch((e) => { if (alive) { setErr(String(e?.message || e)); setResults([]); } })
-      .finally(() => { if (alive) setBusy(false); });
-    return () => { alive = false; };
+      .then((r) => waitForCoverImages(r, (media) => media.cover))
+      .then((r) => { if (alive && searchSequence.current === sequence) { setResults(r); if (listRef.current) listRef.current.scrollTop = 0; } })
+      .catch((e) => { if (alive && searchSequence.current === sequence) { setErr(String(e?.message || e)); setResults([]); } })
+      .finally(() => { if (alive && searchSequence.current === sequence) setBusy(false); });
+    return () => {
+      alive = false;
+      if (searchSequence.current === sequence) searchSequence.current += 1;
+    };
   }, [open, mangaTitle]);
 
   const run = async (value) => {
     const q = String(value || '').trim();
     if (!q) {
+      searchSequence.current += 1;
+      setBusy(false);
+      setErr('');
       setResults([]);
       return;
     }
+    const sequence = ++searchSequence.current;
     setBusy(true);
     setErr('');
+    setResults(null);
     try {
-      setResults(await anilist.search(q));
+      const results = await anilist.search(q);
+      const completeResults = await waitForCoverImages(results, (media) => media.cover);
+      if (searchSequence.current === sequence) setResults(completeResults);
     } catch (e) {
-      setErr(String(e?.message || e));
-      setResults([]);
+      if (searchSequence.current === sequence) {
+        setErr(String(e?.message || e));
+        setResults([]);
+      }
+    } finally {
+      if (searchSequence.current === sequence) setBusy(false);
     }
-    setBusy(false);
   };
 
   return (
@@ -311,12 +331,14 @@ function SearchDialog({ open, onClose, mangaTitle, onPick, coverScale = 1 }) {
   );
 }
 
-const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10', totalChapters, sourceReadChapterCount = 0, onSubmit, saving, err }, ref) {
+export const AniListEntryForm = forwardRef(function AniListEntryForm({ entry, scoreFormat = 'POINT_10', totalChapters, sourceReadChapterCount = 0, onSubmit, onDelete, saving, err }, ref) {
   const { t } = useI18n();
   const [form, setForm] = useState({
     status: entry?.status || 'CURRENT',
     progress: entry?.progress ?? sourceReadChapterCount,
     score: entry?.score ?? '',
+    repeat: entry?.repeat ?? 0,
+    notes: entry?.notes || '',
     startedAt: parseDate(entry?.startedAt),
     completedAt: parseDate(entry?.completedAt)
   });
@@ -325,6 +347,8 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
     status: entry?.status || 'CURRENT',
     progress: entry?.progress ?? sourceReadChapterCount,
     score: entry?.score ?? '',
+    repeat: entry?.repeat ?? 0,
+    notes: entry?.notes || '',
     startedAt: parseDate(entry?.startedAt),
     completedAt: parseDate(entry?.completedAt)
   };
@@ -333,6 +357,8 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
     form.status !== initial.status ||
     Number(form.progress) !== Number(initial.progress) ||
     String(form.score) !== String(initial.score) ||
+    Number(form.repeat) !== Number(initial.repeat) ||
+    form.notes !== initial.notes ||
     form.startedAt !== initial.startedAt ||
     form.completedAt !== initial.completedAt;
 
@@ -343,7 +369,7 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}>
-      <div className="grid gap-3 grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <label className="block">
           <span className="text-xs text-muted-foreground">{t('Estado')}</span>
           <div className="mt-1">
@@ -381,10 +407,8 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
             onChange={(v) => setForm({ ...form, score: v })}
           />
         </label>
-      </div>
 
-      <div className="grid gap-3 grid-cols-2 mt-3">
-        <label className="block">
+        <label className="order-5 block sm:order-4">
           <span className="text-xs text-muted-foreground">{t('Inicio')}</span>
           <DateField
             value={form.startedAt}
@@ -392,7 +416,7 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
           />
         </label>
 
-        <label className="block">
+        <label className="order-6 block sm:order-5">
           <span className="text-xs text-muted-foreground">{t('Fin')}</span>
           <DateField
             value={form.completedAt}
@@ -400,13 +424,38 @@ const EntryForm = forwardRef(function EntryForm({ entry, scoreFormat = 'POINT_10
             align="end"
           />
         </label>
+        <label className="order-4 block sm:order-6">
+          <span className="text-xs text-muted-foreground">{t('Relecturas')}</span>
+          <Stepper
+            value={form.repeat}
+            min={0}
+            max={1000}
+            onChange={(v) => setForm({ ...form, repeat: v })}
+          />
+        </label>
       </div>
+
+      <label className="mt-3 block">
+        <span className="text-xs text-muted-foreground">{t('Notas')}</span>
+        <textarea
+          value={form.notes}
+          onChange={(event) => setForm({ ...form, notes: event.target.value })}
+          maxLength={6000}
+          rows={5}
+          className="tracking-field-input mt-1 w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      </label>
 
       {err && <p className="mt-3 text-sm text-destructive">{err}</p>}
 
-      <div className="mt-4 flex items-center justify-between gap-3">
-        {!entry && <span className="text-xs text-muted-foreground">{t('Se añadirá a tu lista de AniList.')}</span>}
-        <Button type="submit" size="sm" disabled={saving || !isDirty} className="ml-auto">
+      <div className="mt-4 flex items-center justify-end gap-2">
+        {onDelete ? (
+          <Button type="button" variant="destructive" size="sm" onClick={onDelete} disabled={saving}>
+            <Trash2 className="mr-2 h-4 w-4" />
+            {t('Eliminar')}
+          </Button>
+        ) : !entry && <span className="mr-auto text-xs text-muted-foreground">{t('Se añadirá a tu lista de AniList.')}</span>}
+        <Button type="submit" size="sm" disabled={saving || !isDirty}>
           {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
           Guardar
         </Button>
@@ -712,6 +761,8 @@ export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose,
         entryId: entry?.entryId,
         status: form.status,
         progress: Number(normalizeStepperValue(form.progress, 0, data?.chapters ?? undefined)),
+        repeat: Number(normalizeStepperValue(form.repeat, 0, 1000)),
+        notes: form.notes,
         startedAt: form.startedAt,
         completedAt: form.completedAt
       };
@@ -859,7 +910,7 @@ export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose,
 
             {connected && (
               <div className="mt-4">
-                <EntryForm
+                <AniListEntryForm
                   ref={formRef}
                   entry={entry}
                   scoreFormat={scoreFormat}

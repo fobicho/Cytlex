@@ -1089,6 +1089,10 @@ button.recommendation-sort-trigger {
   border-radius: 0 !important;
 }
 
+button.tracking-list-sort {
+  border-radius: 0 !important;
+}
+
 button.detail-square-control,
 button.current-chapter-jump {
   border-radius: 0 !important;
@@ -1217,6 +1221,10 @@ img.manga-cover-corners {
   border-radius: 0 !important;
 }
 
+input.tracking-list-search {
+  border-radius: 0 !important;
+}
+
 .browser-mobile-nav {
   --nav-padding-x: 8px;
   position: fixed;
@@ -1342,6 +1350,10 @@ img.manga-cover-corners {
   }
 
   .app-shell--web .tracking-field-input {
+    font-size: 0.875rem;
+  }
+
+  .app-shell--web input.tracking-list-search {
     font-size: 0.875rem;
   }
 

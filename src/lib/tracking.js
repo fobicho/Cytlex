@@ -129,6 +129,21 @@ export const tracking = {
     notify();
   },
 
+  updateKanpaiCovers(coversById) {
+    if (!(coversById instanceof Map) || !coversById.size) return;
+    const data = read();
+    let changed = false;
+    for (const entry of Object.values(data)) {
+      const cover = coversById.get(String(entry?.kanpaiId || ''));
+      if (!entry?.kanpaiId || !cover || entry.kanpaiCover === cover) continue;
+      entry.kanpaiCover = cover;
+      changed = true;
+    }
+    if (!changed) return;
+    write(data);
+    notify();
+  },
+
   unlink(mangaUrl, sourceId, provider) {
     if (!mangaUrl) return;
     const data = read();

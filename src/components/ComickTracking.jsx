@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, ExternalLink, Loader2, LogOut, RefreshCw, Settings2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, ExternalLink, Loader2, Pencil, RefreshCw, Save, Settings2, Trash2 } from 'lucide-react';
 import { Badge } from './ui/badge.jsx';
 import { Button } from './ui/button.jsx';
+import { Dialog } from './ui/dialog.jsx';
+import { Dropdown } from './ui/dropdown.jsx';
 import { EmptyState } from './ui/empty-state.jsx';
 import { comickList, COMICK_STATUS } from '../lib/comick.js';
 import { comickSession } from '../lib/comickSession.js';
@@ -15,6 +17,7 @@ import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
 import { useI18n } from '../lib/i18n.js';
 import { attachHorizontalScrollFade, revealHorizontalScrollItem } from '../lib/horizontalScrollFade.js';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
+import { TrackingStepper } from './TrackingStepper.jsx';
 
 function titleOf(entry) {
   return entry?.title || entry?.titles?.find((item) => item.is_default)?.title || entry?.titles?.[0]?.title || 'Título sin nombre';
@@ -35,6 +38,14 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
   const statusTabsRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [editingEntry, setEditingEntry] = useState(null);
+  const [editStatus, setEditStatus] = useState('1');
+  const [editProgress, setEditProgress] = useState('');
+  const [editRating, setEditRating] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [coverSize, setCoverSize] = useState(() => settings.get().coverSize);
   const scale = useScale();
   const reduceMotion = usePerformanceMode();
@@ -81,6 +92,57 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
     items: (entries || []).filter((entry) => Number(entry.status) === Number(id))
   })).filter((group) => group.items.length);
   const selectedGroup = groups.find((group) => group.id === selectedStatus) || groups[0];
+
+  const openEditor = (entry) => {
+    setEditingEntry(entry);
+    setEditStatus(String(entry.status ?? 1));
+    setEditProgress(entry.progress?.number == null ? '' : String(entry.progress.number));
+    setEditRating(entry.rating == null ? '' : String(entry.rating));
+    setEditError('');
+  };
+
+  const saveEditedEntry = async () => {
+    if (!editingEntry || !auth.canWrite) return;
+    setEditSaving(true);
+    setEditError('');
+    try {
+      const chapterNumber = Number(editProgress);
+      const progress = editProgress.trim()
+        ? { number: String(Math.max(0, chapterNumber)) }
+        : (editingEntry.progress ? null : undefined);
+      const rating = editRating.trim() ? Number(editRating) : (editingEntry.rating != null ? null : undefined);
+      const updated = await comickList.saveEntry({
+        hid: editingEntry.hid,
+        status: Number(editStatus),
+        progress,
+        rating
+      });
+      setEntries((current) => current?.map((entry) => String(entry.hid) === String(editingEntry.hid)
+        ? { ...entry, ...(updated || {}), status: Number(editStatus), progress: progress === undefined ? entry.progress : progress, rating: rating === undefined ? entry.rating : rating }
+        : entry));
+      setEditingEntry(null);
+    } catch (error) {
+      setEditError(String(error?.message || error));
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const deleteEditedEntry = async () => {
+    if (!editingEntry || !auth.canWrite) return;
+    setEditSaving(true);
+    setDeleteError('');
+    try {
+      await comickList.removeEntry(editingEntry.hid);
+      setEntries((current) => current?.filter((entry) => String(entry.hid) !== String(editingEntry.hid)) || []);
+      setEditingEntry(null);
+      setConfirmDelete(false);
+    } catch (error) {
+      setDeleteError(String(error?.message || error));
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   useEffect(() => attachHorizontalScrollFade(statusTabsRef.current), [groups.length]);
   useLayoutEffect(() => revealHorizontalScrollItem(
@@ -135,7 +197,6 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
             {t(embedded ? 'Volver' : 'Ajustes')}
           </Button>
           <Button variant="secondary" size="sm" onClick={load} disabled={busy}><RefreshCw className={cn('mr-2 h-4 w-4', busy && 'animate-spin')} />{t('Actualizar')}</Button>
-          <Button variant="outline" size="sm" className="border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={async () => { await comickSession.logout(); setAuth(comickSession.status()); setProfile(null); setEntries(null); }}><LogOut className="mr-2 h-4 w-4" />{t('Desconectar')}</Button>
         </div>
       </div>
       {!auth.canWrite && <p className="mb-4 text-sm text-muted-foreground">{t('Permiso de escritura no concedido. Comick no recibirá cambios de progreso.')}</p>}
@@ -205,21 +266,66 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
                   )}
                 </>
               );
-              const className = 'group flex min-w-0 items-center gap-4 rounded-xl border border-border bg-card/70 px-3 py-3 transition-colors sm:px-4 hover:border-primary/40 hover:bg-accent/40';
+              const containerClassName = 'group flex min-w-0 items-center gap-4 rounded-xl border border-border bg-card/70 px-3 py-3 transition-colors sm:px-4 hover:border-primary/40 hover:bg-accent/40';
+              const rowClassName = 'flex min-w-0 flex-1 items-center gap-4';
+              const editButton = auth.canWrite && (
+                <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={t('Editar seguimiento')} title={t('Editar seguimiento')} onClick={() => openEditor(entry)}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              );
               return local ? (
-                <Link
-                  key={entry.hid}
-                  to={`/manga?u=${encodeURIComponent(local.url)}&s=${encodeURIComponent(local.sourceId || 'leercapitulo')}&from=seguimiento`}
-                  className={cn(className, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2')}
-                >
-                  {row}
-                </Link>
+                <div key={entry.hid} className={containerClassName}>
+                  <Link to={`/manga?u=${encodeURIComponent(local.url)}&s=${encodeURIComponent(local.sourceId || 'leercapitulo')}&from=seguimiento`} className={cn(rowClassName, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2')}>
+                    {row}
+                  </Link>
+                  {editButton}
+                </div>
               ) : (
-                <div key={entry.hid} className={className}>{row}</div>
+                <div key={entry.hid} className={containerClassName}>
+                  <div className={rowClassName}>{row}</div>
+                  {editButton}
+                </div>
               );
             })}
           </div>
         </section>
+      )}
+      {editingEntry && (
+        <Dialog open onClose={() => !editSaving && setEditingEntry(null)} scale={scale} ariaLabel={t('Editar seguimiento')} className="max-w-2xl max-h-[calc(100vh-3rem)] flex flex-col" bodyClassName="p-5 overflow-y-auto" bodyPaddingTop={24}>
+          <div className="flex gap-5">
+            <div className="w-24 shrink-0 sm:w-36">
+              {editingEntry.cover_url ? <img src={editingEntry.cover_url} alt="" referrerPolicy="no-referrer" className="manga-cover-corners aspect-[5/7] w-full rounded-sm bg-black object-cover" /> : <div className="manga-cover-corners aspect-[5/7] w-full rounded-sm bg-secondary" />}
+              {editingEntry.url && <a href={editingEntry.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs text-primary hover:underline"><ExternalLink className="h-3.5 w-3.5" />{t('Ver en Comick')}</a>}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-bold leading-snug">{titleOf(editingEntry)}</div>
+              {editingEntry.author && <div className="mt-0.5 text-sm text-muted-foreground">{editingEntry.author}</div>}
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <label className="block text-xs text-muted-foreground"><span>{t('Estado')}</span><Dropdown value={editStatus} onChange={setEditStatus} ariaLabel={t('Estado')} className="mt-1 h-8" portal options={Object.entries(COMICK_STATUS).map(([value, label]) => ({ value, label: t(label) }))} /></label>
+                <label className="block text-xs text-muted-foreground"><span>{t('Capítulos leídos')}</span><TrackingStepper value={editProgress} onChange={setEditProgress} min={0} step={1} placeholder="–" /></label>
+                <label className="block text-xs text-muted-foreground"><span>{t('Puntuación')} (1-10)</span><TrackingStepper value={editRating} onChange={setEditRating} min={1} max={10} placeholder="–" /></label>
+              </div>
+              {editError && <p role="alert" className="mt-3 text-sm text-destructive">{editError}</p>}
+              <div className="mt-4 flex justify-end gap-2">
+                <Button variant="destructive" size="sm" onClick={() => { setDeleteError(''); setConfirmDelete(true); }} disabled={editSaving}><Trash2 className="mr-2 h-4 w-4" />{t('Eliminar')}</Button>
+                <Button size="sm" onClick={saveEditedEntry} disabled={editSaving}>{editSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}{t('Guardar')}</Button>
+              </div>
+            </div>
+          </div>
+        </Dialog>
+      )}
+      {confirmDelete && editingEntry && (
+        <Dialog open onClose={() => !editSaving && setConfirmDelete(false)} scale={scale} title={t('Eliminar')} hideDivider bodyClassName="p-5">
+          <p className="text-sm text-muted-foreground">{t('¿Eliminar este manga del seguimiento?')}</p>
+          {deleteError && <p role="alert" className="mt-3 text-sm text-destructive">{deleteError}</p>}
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="secondary" disabled={editSaving} onClick={() => setConfirmDelete(false)}>{t('Cancelar')}</Button>
+            <Button variant="destructive" disabled={editSaving} onClick={deleteEditedEntry}>
+              {editSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {t('Eliminar')}
+            </Button>
+          </div>
+        </Dialog>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink, Loader2, Save, Search, Unlink } from 'lucide-react';
 import { Button } from './ui/button.jsx';
@@ -15,6 +15,7 @@ import { settings } from '../lib/settings.js';
 import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
 import { TrackingStepper } from './TrackingStepper.jsx';
 import { ReaderLoadingAnimation } from './ReaderLoadingAnimation.jsx';
+import { waitForCoverImages } from '../lib/trackingSearch.js';
 
 function titleOf(entry) {
   return entry?.title || entry?.titles?.find((item) => item.is_default)?.title || entry?.titles?.[0]?.title || 'Título sin nombre';
@@ -65,6 +66,7 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
   const [status, setStatus] = useState('1');
   const [chapter, setChapter] = useState('');
   const [rating, setRating] = useState('');
+  const searchSequence = useRef(0);
   const latestChapter = Number(selected?.last_released_number);
   const chapterLimit = selected?.last_released_number != null
     && String(selected.last_released_number).trim() !== ''
@@ -87,6 +89,7 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
   useEffect(() => {
     if (!open) return undefined;
     let alive = true;
+    const sequence = ++searchSequence.current;
     const current = comickSession.status();
     setConnected(current.connected);
     setCanWrite(current.canWrite);
@@ -109,16 +112,24 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
           readComickEntry(linkedId),
           comickList.title(linkedId)
         ]);
-        if (!alive) return;
+        if (!alive || searchSequence.current !== sequence) return;
         setSelected(existing || linkedTitle);
         setIsFollowing(!!existing);
         return;
       }
-      if (term.length >= 2) setResults(await comickList.searchTitles(term));
+      if (term.length >= 2) {
+        const entries = await comickList.searchTitles(term);
+        const completeEntries = await waitForCoverImages(entries, coverOf);
+        if (!alive || searchSequence.current !== sequence) return;
+        setResults(completeEntries);
+      }
     })()
-      .catch((requestError) => { if (alive) setError(String(requestError?.message || requestError)); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+      .catch((requestError) => { if (alive && searchSequence.current === sequence) setError(String(requestError?.message || requestError)); })
+      .finally(() => { if (alive && searchSequence.current === sequence) setLoading(false); });
+    return () => {
+      alive = false;
+      if (searchSequence.current === sequence) searchSequence.current += 1;
+    };
   }, [open, mangaUrl, sourceId, title]);
 
   useEffect(() => {
@@ -131,22 +142,31 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
     event?.preventDefault();
     const term = query.trim();
     if (term.length < 2) {
+      searchSequence.current += 1;
+      setLoading(false);
       setResults([]);
       return;
     }
+    const sequence = ++searchSequence.current;
     setLoading(true);
     setError('');
+    setResults([]);
     try {
-      setResults(await comickList.searchTitles(term));
+      const entries = await comickList.searchTitles(term);
+      const completeEntries = await waitForCoverImages(entries, coverOf);
+      if (searchSequence.current === sequence) setResults(completeEntries);
     } catch (requestError) {
-      setError(String(requestError?.message || requestError));
-      setResults([]);
+      if (searchSequence.current === sequence) {
+        setError(String(requestError?.message || requestError));
+        setResults([]);
+      }
     } finally {
-      setLoading(false);
+      if (searchSequence.current === sequence) setLoading(false);
     }
   };
 
   const selectTitle = async (entry) => {
+    searchSequence.current += 1;
     tracking.linkComick(mangaUrl, sourceId, entry.hid, coverOf(entry));
     setSelected(entry);
     setIsFollowing(false);
@@ -202,6 +222,7 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
       const next = updated || { ...selected, status: Number(status), progress: chapter.trim() ? { number: chapter.trim() } : selected.progress, rating: rating.trim() ? Number(rating) : null };
       setSelected(next);
       setIsFollowing(true);
+      onClose();
     } catch (requestError) {
       setError(String(requestError?.message || requestError));
     } finally {
