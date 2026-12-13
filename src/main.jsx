@@ -12,6 +12,7 @@ import { resolveMode, settings } from './lib/settings.js';
 import { applyPerformanceMode } from './lib/performanceMode.js';
 import { consumeBrowserOAuthCallback } from './lib/session.js';
 import { consumeComickOAuthCallback } from './lib/comickSession.js';
+import { consumeKanpaiOAuthCallback } from './lib/kanpaiSession.js';
 import { I18nProvider } from './lib/i18n.js';
 import './index.css';
 
@@ -42,6 +43,7 @@ try {
   }
 } catch {}
 const comickOAuthCallback = consumeComickOAuthCallback();
+const kanpaiOAuthCallback = consumeKanpaiOAuthCallback();
 migrateLegacyStorage();
 
 if ('serviceWorker' in navigator && !window.cytlex) {
@@ -129,6 +131,5 @@ function Root() {
   );
 }
 
-Promise.resolve(comickOAuthCallback)
-  .catch(() => {})
+Promise.allSettled([comickOAuthCallback, kanpaiOAuthCallback])
   .finally(() => createRoot(document.getElementById('root')).render(<Root />));

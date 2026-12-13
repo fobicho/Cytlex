@@ -93,6 +93,7 @@ export default function ComickTracking({ embedded = false, onProviderChange, onB
     <div className="flex gap-2 mb-5" role="tablist" aria-label={t('Apps de seguimiento')}>
       <Button variant="secondary" size="sm" role="tab" aria-selected="false" onClick={() => onProviderChange?.('anilist')}>AniList</Button>
       <Button size="sm" role="tab" aria-selected="true" onClick={() => onProviderChange?.('comick')}>Comick</Button>
+      <Button variant="secondary" size="sm" role="tab" aria-selected="false" onClick={() => onProviderChange?.('kanpaiwiki')}>KanpaiWiki</Button>
     </div>
   );
 

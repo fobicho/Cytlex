@@ -36,6 +36,7 @@ import { api } from '../lib/api.js';
 import { anilist } from '../lib/anilist.js';
 import { consumeBrowserAuthError, consumeBrowserSettingsSection, session } from '../lib/session.js';
 import { consumeComickAuthError, comickSession } from '../lib/comickSession.js';
+import { consumeKanpaiAuthError, kanpaiSession } from '../lib/kanpaiSession.js';
 import { comickList } from '../lib/comick.js';
 import { tracking } from '../lib/tracking.js';
 import { progress } from '../lib/progress.js';
@@ -711,6 +712,7 @@ export default function Settings({
   const [linkedCounts, setLinkedCounts] = useState(() => ({
     anilist: tracking.linkedCount('anilist'),
     comick: tracking.linkedCount('comick'),
+    kanpaiwiki: tracking.linkedCount('kanpaiwiki'),
   }));
   const [authState, setAuthState] = useState({ connected: false });
   const [authViewer, setAuthViewer] = useState(null);
@@ -720,6 +722,10 @@ export default function Settings({
   const [comickProfile, setComickProfile] = useState(null);
   const [comickBusy, setComickBusy] = useState(false);
   const [comickErr, setComickErr] = useState(() => consumeComickAuthError());
+  const [kanpaiState, setKanpaiState] = useState(() => kanpaiSession.status());
+  const [kanpaiProfile, setKanpaiProfile] = useState(null);
+  const [kanpaiBusy, setKanpaiBusy] = useState(false);
+  const [kanpaiErr, setKanpaiErr] = useState(() => consumeKanpaiAuthError());
   const [trackingProvidersOpen, setTrackingProvidersOpen] = useState(false);
   const [trackingListProvider, setTrackingListProvider] = useState(null);
   const [connectHintFor, setConnectHintFor] = useState(null);
@@ -901,7 +907,11 @@ export default function Settings({
   useEffect(
     () =>
       tracking.subscribe(() =>
-        setLinkedCounts({ anilist: tracking.linkedCount('anilist'), comick: tracking.linkedCount('comick') }),
+        setLinkedCounts({
+          anilist: tracking.linkedCount('anilist'),
+          comick: tracking.linkedCount('comick'),
+          kanpaiwiki: tracking.linkedCount('kanpaiwiki'),
+        }),
       ),
     [],
   );
@@ -960,8 +970,33 @@ export default function Settings({
   }, []);
 
   useEffect(() => {
-    if (authErr || comickErr) setTrackingProvidersOpen(true);
-  }, [authErr, comickErr]);
+    let alive = true;
+    const refreshKanpaiState = async () => {
+      const st = kanpaiSession.status();
+      if (!alive) return;
+      setKanpaiState(st);
+      if (!st.connected) {
+        setKanpaiProfile(null);
+        return;
+      }
+      try {
+        const profile = await kanpaiSession.profile();
+        if (alive) setKanpaiProfile(profile?.data || null);
+      } catch (error) {
+        if (alive) setKanpaiErr(String(error?.message || error));
+      }
+    };
+    const unsubscribe = kanpaiSession.subscribe(refreshKanpaiState);
+    void refreshKanpaiState();
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (authErr || comickErr || kanpaiErr) setTrackingProvidersOpen(true);
+  }, [authErr, comickErr, kanpaiErr]);
 
   const connect = async () => {
     setAuthBusy(true);
@@ -992,6 +1027,18 @@ export default function Settings({
       setComickErr(String(error?.message || error));
     } finally {
       setComickBusy(false);
+    }
+  };
+
+  const connectKanpai = async () => {
+    setKanpaiBusy(true);
+    setKanpaiErr('');
+    try {
+      await kanpaiSession.login('/ajustes?section=seguimiento');
+    } catch (error) {
+      setKanpaiErr(String(error?.message || error));
+    } finally {
+      setKanpaiBusy(false);
     }
   };
 
@@ -2430,7 +2477,7 @@ export default function Settings({
           scale={scale}
           first
           title="Apps de seguimiento"
-          desc={`${t('Servicios vinculados')}: ${Number(authState.connected) + Number(comickState.connected)}`}
+          desc={`${t('Servicios vinculados')}: ${Number(authState.connected) + Number(comickState.connected) + Number(kanpaiState.connected)}`}
           right={
             <Button
               size="sm"
@@ -2443,7 +2490,7 @@ export default function Settings({
               }}
             >
               <Link2 className="mr-2" style={{ width: px(16, scale, 13), height: px(16, scale, 13) }} />
-              {t(authState.connected || comickState.connected ? 'Administrar servicios' : 'Conectar servicio')}
+              {t(authState.connected || comickState.connected || kanpaiState.connected ? 'Administrar servicios' : 'Conectar servicio')}
             </Button>
           }
         />
@@ -2580,6 +2627,69 @@ export default function Settings({
                 </p>
               )}
             </section>
+
+            <section className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
+              <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-3">
+                <TrackingProviderLogo provider="kanpaiwiki" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold">KanpaiWiki</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {kanpaiState.connected
+                      ? `${t('Conectado')}${kanpaiProfile?.username ? ` · ${kanpaiProfile.username}` : ''} · ${t(kanpaiState.canWrite ? 'Lectura y escritura permitidas' : 'Solo lectura; el progreso no se sincronizará')}`
+                      : t('Sin conectar')}
+                  </p>
+                </div>
+              </div>
+              <div className="ml-auto flex flex-none flex-nowrap justify-end gap-2 max-sm:gap-1">
+                {kanpaiState.connected && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
+                    onClick={() => {
+                      setTrackingProvidersOpen(false);
+                      setTrackingListProvider('kanpaiwiki');
+                    }}
+                  >
+                    {t('Ver mi lista')}
+                  </Button>
+                )}
+                {kanpaiState.connected ? (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
+                    onClick={async () => {
+                      await kanpaiSession.logout();
+                      setKanpaiState(kanpaiSession.status());
+                      setKanpaiProfile(null);
+                    }}
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    {t('Desconectar')}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="max-sm:px-2 max-sm:text-xs"
+                    onClick={connectKanpai}
+                    disabled={kanpaiBusy}
+                  >
+                    {kanpaiBusy ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Link2 className="mr-2 h-4 w-4" />
+                    )}
+                    {t('Conectar')}
+                  </Button>
+                )}
+              </div>
+              {kanpaiErr && (
+                <p role="alert" className="basis-full text-sm text-destructive">
+                  {kanpaiErr}
+                </p>
+              )}
+            </section>
           </div>
         </Dialog>
 
@@ -2636,8 +2746,8 @@ export default function Settings({
           stackOnMobile
           title="Mangas vinculados con servicios"
           desc={
-            linkedCounts.anilist || linkedCounts.comick
-              ? `${t('AniList')}: ${linkedCounts.anilist} · Comick: ${linkedCounts.comick}`
+            linkedCounts.anilist || linkedCounts.comick || linkedCounts.kanpaiwiki
+              ? `${t('AniList')}: ${linkedCounts.anilist} · Comick: ${linkedCounts.comick} · KanpaiWiki: ${linkedCounts.kanpaiwiki}`
               : 'Sin vínculos'
           }
           right={

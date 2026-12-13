@@ -75,6 +75,22 @@ export const tracking = {
     notify();
   },
 
+  linkKanpai(mangaUrl, sourceId, kanpaiId, cover) {
+    if (!mangaUrl || !kanpaiId) return;
+    const data = read();
+    const key = cap(mangaUrl, sourceId);
+    const previous = data[key];
+    data[key] = {
+      ...(previous || {}),
+      kanpaiId: String(kanpaiId),
+      kanpaiLinkedAt: Date.now(),
+      ...(cover ? { kanpaiCover: cover } : {})
+    };
+    if (!cover && previous?.kanpaiId && previous.kanpaiId !== String(kanpaiId)) delete data[key].kanpaiCover;
+    write(data);
+    notify();
+  },
+
   move(mangaUrl, nextUrl, sourceId, nextSourceId = sourceId) {
     if (!mangaUrl || !nextUrl || (mangaUrl === nextUrl && sourceId === nextSourceId)) return;
     const data = read();
@@ -123,13 +139,17 @@ export const tracking = {
       delete current.comickId;
       delete current.comickLinkedAt;
       delete current.comickCover;
+    } else if (provider === 'kanpaiwiki') {
+      delete current.kanpaiId;
+      delete current.kanpaiLinkedAt;
+      delete current.kanpaiCover;
     } else if (provider === 'anilist') {
       delete current.id;
       delete current.linkedAt;
       delete current.cover;
       delete current.coverLocal;
     } else delete data[key];
-    if (!current.id && !current.comickId) delete data[key];
+    if (!current.id && !current.comickId && !current.kanpaiId) delete data[key];
     write(data);
     notify();
   },
@@ -153,6 +173,10 @@ export const tracking = {
   },
 
   linkedCount(provider = 'anilist') {
-    return Object.values(read()).filter((entry) => provider === 'comick' ? !!entry?.comickId : !!entry?.id).length;
+    return Object.values(read()).filter((entry) => provider === 'comick'
+      ? !!entry?.comickId
+      : provider === 'kanpaiwiki'
+        ? !!entry?.kanpaiId
+        : !!entry?.id).length;
   }
 };

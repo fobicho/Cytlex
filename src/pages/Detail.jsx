@@ -25,10 +25,12 @@ import { Dropdown } from '../components/ui/dropdown.jsx';
 import { useToast } from '../components/Toast.jsx';
 import AniListPanel from '../components/AniListPanel.jsx';
 import ComickPanel from '../components/ComickPanel.jsx';
+import KanpaiPanel from '../components/KanpaiPanel.jsx';
 import { TrackingProviderLogo } from '../components/TrackingProviderLogo.jsx';
 import { settings } from '../lib/settings.js';
 import { consumeBrowserAuthError, session } from '../lib/session.js';
 import { comickSession, consumeComickAuthError } from '../lib/comickSession.js';
+import { consumeKanpaiAuthError, kanpaiSession } from '../lib/kanpaiSession.js';
 import { tracking } from '../lib/tracking.js';
 import { browserImageUrl, sourceErrorMessage } from '../lib/browserHttp.js';
 import Catalog from './Catalog.jsx';
@@ -83,11 +85,12 @@ function localizeDetailLabel(value, translations, language, t) {
 }
 
 async function readTrackingServices() {
-  const [aniListStatus, comickStatus] = await Promise.all([
+  const [aniListStatus, comickStatus, kanpaiStatus] = await Promise.all([
     session.status().catch(() => ({ connected: false })),
-    Promise.resolve(comickSession.status())
+    Promise.resolve(comickSession.status()),
+    Promise.resolve(kanpaiSession.status())
   ]);
-  return { anilist: !!aniListStatus.connected, comick: !!comickStatus.connected };
+  return { anilist: !!aniListStatus.connected, comick: !!comickStatus.connected, kanpaiwiki: !!kanpaiStatus.connected };
 }
 
 const activeDetailStorageKey = (key) => `${ACTIVE_DETAIL_CACHE_PREFIX}${encodeURIComponent(key)}`;
@@ -552,6 +555,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
   const [trackingConnectError, setTrackingConnectError] = useState('');
   const [aniListOpen, setAniListOpen] = useState(false);
   const [comickOpen, setComickOpen] = useState(false);
+  const [kanpaiOpen, setKanpaiOpen] = useState(false);
   const [anilistCover, setAnilistCover] = useState(() => !!settings.get().anilistCover);
   const [comickCover, setComickCover] = useState(() => !!settings.get().comickCover);
 
@@ -563,10 +567,12 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
       setTrackingPickerOpen(false);
       setAniListOpen(connected[0] === 'anilist');
       setComickOpen(connected[0] === 'comick');
+      setKanpaiOpen(connected[0] === 'kanpaiwiki');
       return;
     }
     setAniListOpen(false);
     setComickOpen(false);
+    setKanpaiOpen(false);
     setTrackingPickerOpen(true);
   }, []);
 
@@ -576,7 +582,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     try {
       applyTrackingServices(await readTrackingServices());
     } catch (error) {
-      applyTrackingServices({ anilist: false, comick: false });
+      applyTrackingServices({ anilist: false, comick: false, kanpaiwiki: false });
       setTrackingConnectError(String(error?.message || error));
     } finally {
       setTrackingFlowBusy(false);
@@ -594,13 +600,17 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
     const currentPath = `${window.location.pathname}${window.location.search}`;
     const pendingAge = Date.now() - Number(pending?.createdAt);
     if (!pending || pending.path !== currentPath || !Number.isFinite(pendingAge) || pendingAge < 0 || pendingAge > 30 * 60_000) return;
-    setTrackingConnectError(pending.provider === 'anilist' ? consumeBrowserAuthError() : consumeComickAuthError());
+    setTrackingConnectError(pending.provider === 'anilist'
+      ? consumeBrowserAuthError()
+      : pending.provider === 'kanpaiwiki'
+        ? consumeKanpaiAuthError()
+        : consumeComickAuthError());
     let alive = true;
     readTrackingServices()
       .then((services) => { if (alive) applyTrackingServices(services); })
       .catch((error) => {
         if (!alive) return;
-        applyTrackingServices({ anilist: false, comick: false });
+        applyTrackingServices({ anilist: false, comick: false, kanpaiwiki: false });
         setTrackingConnectError(String(error?.message || error));
       });
     return () => { alive = false; };
@@ -617,7 +627,9 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
       } catch {}
       const result = provider === 'anilist'
         ? await session.login('seguimiento')
-        : await comickSession.login(returnPath);
+        : provider === 'kanpaiwiki'
+          ? await kanpaiSession.login(returnPath)
+          : await comickSession.login(returnPath);
       redirecting = !!result?.redirecting;
       if (redirecting) return;
       try { window.sessionStorage.removeItem(TRACKING_PICKER_RETURN_KEY); } catch {}
@@ -1937,10 +1949,10 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
           </div>
         ) : (
           <>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="secondary"
-                className="min-w-0 flex-1 justify-start gap-2 px-3 text-left"
+                className="min-w-0 flex-[1_1_8rem] justify-start gap-2 px-3 text-left"
                 title={t(trackingServices.anilist ? 'Buscar en AniList' : 'Conectar AniList')}
                 aria-label={t(trackingServices.anilist ? 'Buscar en AniList' : 'Conectar AniList')}
                 disabled={!!trackingConnectBusy}
@@ -1964,7 +1976,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
               </Button>
               <Button
                 variant="secondary"
-                className="min-w-0 flex-1 justify-start gap-2 px-3 text-left"
+                className="min-w-0 flex-[1_1_8rem] justify-start gap-2 px-3 text-left"
                 title={t(trackingServices.comick ? 'Buscar en Comick' : 'Conectar Comick')}
                 aria-label={t(trackingServices.comick ? 'Buscar en Comick' : 'Conectar Comick')}
                 disabled={!!trackingConnectBusy}
@@ -1984,6 +1996,30 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
                 <span className="flex min-w-0 flex-col items-start leading-tight">
                   <span>Comick</span>
                   <span className="text-xs text-muted-foreground">{trackingServices.comick ? t('Buscar') : t('Conectar')}</span>
+                </span>
+              </Button>
+              <Button
+                variant="secondary"
+                className="min-w-0 flex-[1_1_8rem] justify-start gap-2 px-3 text-left"
+                title={t(trackingServices.kanpaiwiki ? 'Buscar en KanpaiWiki' : 'Conectar KanpaiWiki')}
+                aria-label={t(trackingServices.kanpaiwiki ? 'Buscar en KanpaiWiki' : 'Conectar KanpaiWiki')}
+                disabled={!!trackingConnectBusy}
+                onClick={() => {
+                  if (trackingServices.kanpaiwiki) {
+                    setTrackingPickerOpen(false);
+                    setKanpaiOpen(true);
+                  } else {
+                    void connectTrackingService('kanpaiwiki');
+                  }
+                }}
+                style={{ height: px(52, scale, 44), fontSize: fontPx(14, scale, 12) }}
+              >
+                {trackingConnectBusy === 'kanpaiwiki'
+                  ? <RefreshCw className="h-4 w-4 animate-spin" />
+                  : <TrackingProviderLogo provider="kanpaiwiki" className="h-5 w-5" />}
+                <span className="flex min-w-0 flex-col items-start leading-tight">
+                  <span>KanpaiWiki</span>
+                  <span className="text-xs text-muted-foreground">{trackingServices.kanpaiwiki ? t('Buscar') : t('Conectar')}</span>
                 </span>
               </Button>
             </div>
@@ -2007,6 +2043,13 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
         title={d.title}
         open={comickOpen}
         onClose={() => setComickOpen(false)}
+      />
+      <KanpaiPanel
+        mangaUrl={mangaUrl}
+        sourceId={sourceId}
+        title={d.title}
+        open={kanpaiOpen}
+        onClose={() => setKanpaiOpen(false)}
       />
 
       {err && (

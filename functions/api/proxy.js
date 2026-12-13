@@ -2,6 +2,7 @@ const ALLOWED_HOSTS = new Set([
   'api.anilist.co',
   'api.mangadex.org',
   'achymanga.online',
+  'anzmanga25.com',
   'b78sk.komiwa.net',
   'blogger.googleusercontent.com',
   'cdn.achymanga.online',
@@ -28,6 +29,7 @@ const ALLOWED_HOSTS = new Set([
   's.imgfi.com',
   'uploads.mangadex.org',
   'www.leercapitulo.co',
+  'www.anzmanga25.com',
   'www.komiwa.net',
   'zonatmo.org'
 ]);
@@ -210,6 +212,17 @@ function onfReferer(request) {
   return 'https://onfmangas.com/';
 }
 
+function anzMangaReferer(request) {
+  const value = new URL(request.url).searchParams.get('referer');
+  if (value) {
+    try {
+      const referer = new URL(value);
+      if (referer.origin === 'https://www.anzmanga25.com' && referer.pathname.startsWith('/manga/')) return referer.href;
+    } catch {}
+  }
+  return 'https://www.anzmanga25.com/';
+}
+
 function komiwaChapterReferer(request) {
   const value = new URL(request.url).searchParams.get('referer');
   if (!value) return '';
@@ -272,6 +285,9 @@ function forwardedHeaders(request, target) {
 
   if (target.hostname === 'achymanga.online') {
     headers.set('referer', 'https://achymanga.online/');
+  }
+  if (target.hostname === 'anzmanga25.com' || target.hostname === 'www.anzmanga25.com') {
+    headers.set('referer', anzMangaReferer(request));
   }
 
   if (isMangaDexApi) {

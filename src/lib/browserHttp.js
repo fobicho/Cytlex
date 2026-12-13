@@ -94,7 +94,8 @@ export function browserImageUrl(url, referer = '') {
       || hostname === 'olympusxyz.com' || hostname.endsWith('.olympusxyz.com')
       || hostname === 'ntr-files.online' || hostname.endsWith('.ntr-files.online')
       || hostname === 'www.leercapitulo.co' || hostname === 'leercapitulo.co' || hostname.endsWith('.t34798ndc.com')
-      || hostname === 'zonatmo.org' || hostname.endsWith('.zonatmo.org');
+      || hostname === 'zonatmo.org' || hostname.endsWith('.zonatmo.org')
+      || hostname === 'anzmanga25.com' || hostname === 'www.anzmanga25.com';
     if (hostname === 'intomanga.com' || hostname.endsWith('.intomanga.com') || onfCdn || mangaDexImage || sourceImage || (hostname === 'onfmangas.com' && referer)) {
       const proxy = new URL(proxyUrl(url));
       const imageReferer = referer || (onfCdn ? 'https://onfmangas.com/' : mangaOniImage ? 'https://manga-oni.com/' : '');

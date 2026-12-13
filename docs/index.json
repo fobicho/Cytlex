@@ -155,5 +155,17 @@
     "baseUrl": "https://achymanga.online",
     "icon": "https://achymanga.online/favicon.png",
     "desc": "Manga, manhwa, manhua y webtoon en español."
+  },
+  {
+    "id": "anzmanga",
+    "name": "AnzManga",
+    "lang": "es",
+    "version": "1.0.0",
+    "type": "module",
+    "contentWarning": "MIXED",
+    "main": "ext/anzmanga.js",
+    "baseUrl": "https://www.anzmanga25.com",
+    "icon": "https://www.anzmanga25.com/favicon.ico",
+    "desc": "Manga en español."
   }
 ]

@@ -20,11 +20,15 @@ Se publica con GitHub Pages desde la carpeta `docs/`, así que cualquier commit 
 | `zonatmo` | ZonaTMO | module |
 | `mangaoni` | MangaOni | module |
 | `inmanga` | InManga | module |
+| `anzmanga` | AnzManga | module |
 
 MangaLect, ONF y Olympus se escribieron a partir del catálogo de
 [Keiyoushi](https://github.com/keiyoushi/extensions), que publica en Kotlin para
 Mihon. Como Cytlex es Electron, el código no sirve tal cual y hubo que reescribir
 cada fuente. ZonaTMO, MangaOni e InManga van directas contra sus webs.
+
+AnzManga adapta la fuente de Keiyoushi para Cytlex y conserva su licencia
+Apache 2.0 y atribución en [`licenses/licencia-apache-2.0.txt`](./licenses/licencia-apache-2.0.txt).
 
 ## Añadir una fuente
 

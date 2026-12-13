@@ -4,6 +4,7 @@ import { tracking } from './tracking.js';
 import { session } from './session.js';
 import { comickList } from './comick.js';
 import { comickSession } from './comickSession.js';
+import { kanpaiSession } from './kanpaiSession.js';
 
 const DEBOUNCE_MS = 2000;
 const GONE = 30 * 24 * 60 * 60 * 1000;
@@ -78,10 +79,25 @@ function comickProgressNumber(entry) {
   return Number.isFinite(number) ? number : null;
 }
 
+async function pushKanpaiChapter(kanpaiId, best) {
+  const st = kanpaiSession.status();
+  if (!st.connected || !st.canWrite) return;
+  const target = Math.max(0, Math.floor(best.n));
+  let entry = null;
+  try {
+    entry = (await kanpaiSession.request(`/me/list/${encodeURIComponent(kanpaiId)}`)).data || null;
+  } catch {}
+  if (entry && Number(entry.progress) >= target) return;
+  await kanpaiSession.request(`/me/list/${encodeURIComponent(kanpaiId)}`, {
+    method: 'PATCH',
+    body: { ...(entry ? {} : { status: 'WATCHING' }), progress: target }
+  });
+}
+
 export const sync = {
   pushChapter({ mangaUrl, sourceId, chapters }) {
     const linked = tracking.get(mangaUrl, sourceId);
-    if (!linked?.id && !linked?.comickId) return;
+    if (!linked?.id && !linked?.comickId && !linked?.kanpaiId) return;
 
     const best = bestChapter(chapters, sourceId);
     if (!best) return;
@@ -105,11 +121,13 @@ export const sync = {
         progress: { number: String(best.n) }
       });
     });
+
+    if (linked.kanpaiId) schedule(`kanpaiwiki:${linked.kanpaiId}`, () => pushKanpaiChapter(linked.kanpaiId, best));
   },
 
   async pushNow({ mangaUrl, sourceId, chapters }) {
     const linked = tracking.get(mangaUrl, sourceId);
-    if (!linked?.id && !linked?.comickId) return;
+    if (!linked?.id && !linked?.comickId && !linked?.kanpaiId) return;
     const best = bestChapter(chapters, sourceId);
     if (!best) return;
     const tasks = [];
@@ -128,6 +146,7 @@ export const sync = {
       if (current != null && current >= best.n) return;
       await comickList.saveEntry({ hid: linked.comickId, progress: { number: String(best.n) } });
     })());
+    if (linked.kanpaiId) tasks.push(pushKanpaiChapter(linked.kanpaiId, best));
     await Promise.all(tasks);
   }
 };

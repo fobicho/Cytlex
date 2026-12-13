@@ -14,6 +14,7 @@ import { settings } from '../lib/settings.js';
 import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
 import { useI18n } from '../lib/i18n.js';
 import ComickTracking from '../components/ComickTracking.jsx';
+import KanpaiTracking from '../components/KanpaiTracking.jsx';
 import { attachHorizontalScrollFade, revealHorizontalScrollItem } from '../lib/horizontalScrollFade.js';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 
@@ -41,11 +42,13 @@ export default function Tracking({ embedded = false, provider: embeddedProvider,
   const provider = embedded ? embeddedProvider : new URLSearchParams(location.search).get('provider');
   const changeProvider = (nextProvider) => {
     if (embedded) onProviderChange?.(nextProvider);
-    else navigate(nextProvider === 'comick' ? '/seguimiento?provider=comick' : '/seguimiento');
+    else navigate(nextProvider && nextProvider !== 'anilist' ? `/seguimiento?provider=${nextProvider}` : '/seguimiento');
   };
   return provider === 'comick'
     ? <ComickTracking embedded={embedded} onProviderChange={changeProvider} onBack={onBack} />
-    : <AniListTracking embedded={embedded} onProviderChange={changeProvider} onBack={onBack} />;
+    : provider === 'kanpaiwiki'
+      ? <KanpaiTracking embedded={embedded} onProviderChange={changeProvider} onBack={onBack} />
+      : <AniListTracking embedded={embedded} onProviderChange={changeProvider} onBack={onBack} />;
 }
 
 function AniListTracking({ embedded = false, onProviderChange, onBack }) {
@@ -68,6 +71,7 @@ function AniListTracking({ embedded = false, onProviderChange, onBack }) {
     <div className="flex gap-2 mb-5" role="tablist" aria-label={t('Apps de seguimiento')}>
       <Button size="sm" role="tab" aria-selected="true" onClick={() => onProviderChange?.('anilist')}>AniList</Button>
       <Button variant="secondary" size="sm" role="tab" aria-selected="false" onClick={() => onProviderChange?.('comick')}>Comick</Button>
+      <Button variant="secondary" size="sm" role="tab" aria-selected="false" onClick={() => onProviderChange?.('kanpaiwiki')}>KanpaiWiki</Button>
     </div>
   );
 
