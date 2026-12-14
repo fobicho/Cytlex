@@ -8,8 +8,10 @@ import { kanpaiSession } from './kanpaiSession.js';
 const DEBOUNCE_MS = 2000;
 const GONE = 30 * 24 * 60 * 60 * 1000;
 
-const chapterNumber = (title) => {
-  const m = String(title || '').match(/(\d+(?:[.,]\d+)?)/);
+const chapterNumber = (chapter) => {
+  const explicit = chapter?.number ?? chapter?.chapterNumber;
+  if (explicit != null && String(explicit).trim() && Number.isFinite(Number(explicit))) return Number(explicit);
+  const m = String(chapter?.title || '').match(/(-?\d+(?:[.,]\d+)?)/);
   if (!m) return null;
   const n = Number(m[1].replace(',', '.'));
   return Number.isFinite(n) ? n : null;
@@ -60,7 +62,7 @@ const schedule = (key, task) => {
 };
 
 function completedChapter(chapter) {
-  const n = chapterNumber(chapter?.title);
+  const n = chapterNumber(chapter);
   return n == null ? null : { n, url: chapter.url, title: chapter.title };
 }
 

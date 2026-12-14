@@ -1,3 +1,5 @@
+import { notifyCloudSyncLocalChange } from './cloudSyncEvents.js';
+
 const KEY = 'cytlex:tracking:v1';
 
 let cachedRaw;
@@ -13,12 +15,15 @@ const read = () => {
   } catch { return {}; }
 };
 const write = (v) => {
+  let saved = false;
   try {
     const raw = JSON.stringify(v);
     localStorage.setItem(KEY, raw);
     cachedRaw = raw;
     cachedData = v;
+    saved = true;
   } catch { cachedRaw = undefined; cachedData = undefined; }
+  if (saved) notifyCloudSyncLocalChange({ type: 'tracking' });
 };
 
 const cap = (url, sourceId = 'leercapitulo') => `${sourceId}|${url}`;
@@ -41,17 +46,19 @@ export const tracking = {
 
   get(mangaUrl, sourceId) {
     if (!mangaUrl) return null;
-    return read()[cap(mangaUrl, sourceId)] || null;
+    const entry = read()[cap(mangaUrl, sourceId)];
+    return entry?.id || entry?.comickId || entry?.kanpaiId ? entry : null;
   },
 
   link(mangaUrl, sourceId, anilistId, cover, coverLocal) {
     if (!mangaUrl || !anilistId) return;
     const data = read();
     const key = cap(mangaUrl, sourceId);
+    const previous = data[key];
     data[key] = {
-      ...(data[key] || {}),
+      ...(previous || {}),
       id: anilistId,
-      linkedAt: Date.now(),
+      linkedAt: Math.max(Date.now(), (Number(previous?.unlinkedAt?.anilist) || 0) + 1),
       ...(cover ? { cover } : {}),
       ...(coverLocal ? { coverLocal } : {})
     };
@@ -67,7 +74,7 @@ export const tracking = {
     data[key] = {
       ...(previous || {}),
       comickId: String(comickId),
-      comickLinkedAt: Date.now(),
+      comickLinkedAt: Math.max(Date.now(), (Number(previous?.unlinkedAt?.comick) || 0) + 1),
       ...(cover ? { comickCover: cover } : {})
     };
     if (!cover && previous?.comickId && previous.comickId !== String(comickId)) delete data[key].comickCover;
@@ -83,7 +90,7 @@ export const tracking = {
     data[key] = {
       ...(previous || {}),
       kanpaiId: String(kanpaiId),
-      kanpaiLinkedAt: Date.now(),
+      kanpaiLinkedAt: Math.max(Date.now(), (Number(previous?.unlinkedAt?.kanpaiwiki) || 0) + 1),
       ...(cover ? { kanpaiCover: cover } : {})
     };
     if (!cover && previous?.kanpaiId && previous.kanpaiId !== String(kanpaiId)) delete data[key].kanpaiCover;
@@ -97,8 +104,14 @@ export const tracking = {
     const currentKey = cap(mangaUrl, sourceId);
     const nextKey = cap(nextUrl, nextSourceId);
     if (!data[currentKey]) return;
-    if (!data[nextKey]) data[nextKey] = data[currentKey];
-    delete data[currentKey];
+    const current = data[currentKey];
+    if (!current.id && !current.comickId && !current.kanpaiId) return;
+    if (!data[nextKey]) data[nextKey] = current;
+    const unlinkedAt = { ...(current.unlinkedAt || {}) };
+    if (current.id) unlinkedAt.anilist = Date.now();
+    if (current.comickId) unlinkedAt.comick = Date.now();
+    if (current.kanpaiId) unlinkedAt.kanpaiwiki = Date.now();
+    data[currentKey] = { unlinkedAt };
     write(data);
     notify();
   },
@@ -110,6 +123,7 @@ export const tracking = {
     if (!data[k]) return;
     if (cover) data[k].cover = cover;
     if (coverLocal) data[k].coverLocal = coverLocal;
+    if (cover || coverLocal) data[k].linkedAt = Date.now();
     write(data);
     notify();
   },
@@ -122,6 +136,7 @@ export const tracking = {
       const cover = coversById.get(String(entry?.comickId || ''));
       if (!entry?.comickId || !cover || entry.comickCover === cover) continue;
       entry.comickCover = cover;
+      entry.comickLinkedAt = Date.now();
       changed = true;
     }
     if (!changed) return;
@@ -137,6 +152,7 @@ export const tracking = {
       const cover = coversById.get(String(entry?.kanpaiId || ''));
       if (!entry?.kanpaiId || !cover || entry.kanpaiCover === cover) continue;
       entry.kanpaiCover = cover;
+      entry.kanpaiLinkedAt = Date.now();
       changed = true;
     }
     if (!changed) return;
@@ -150,21 +166,40 @@ export const tracking = {
     const key = cap(mangaUrl, sourceId);
     const current = data[key];
     if (!current) return;
+    const unlinkedAt = { ...(current.unlinkedAt || {}) };
     if (provider === 'comick') {
+      if (current.comickId) unlinkedAt.comick = Date.now();
       delete current.comickId;
       delete current.comickLinkedAt;
       delete current.comickCover;
     } else if (provider === 'kanpaiwiki') {
+      if (current.kanpaiId) unlinkedAt.kanpaiwiki = Date.now();
       delete current.kanpaiId;
       delete current.kanpaiLinkedAt;
       delete current.kanpaiCover;
     } else if (provider === 'anilist') {
+      if (current.id) unlinkedAt.anilist = Date.now();
       delete current.id;
       delete current.linkedAt;
       delete current.cover;
       delete current.coverLocal;
-    } else delete data[key];
-    if (!current.id && !current.comickId && !current.kanpaiId) delete data[key];
+    } else {
+      if (current.id) unlinkedAt.anilist = Date.now();
+      if (current.comickId) unlinkedAt.comick = Date.now();
+      if (current.kanpaiId) unlinkedAt.kanpaiwiki = Date.now();
+      delete current.id;
+      delete current.linkedAt;
+      delete current.cover;
+      delete current.coverLocal;
+      delete current.comickId;
+      delete current.comickLinkedAt;
+      delete current.comickCover;
+      delete current.kanpaiId;
+      delete current.kanpaiLinkedAt;
+      delete current.kanpaiCover;
+    }
+    if (Object.keys(unlinkedAt).length) current.unlinkedAt = unlinkedAt;
+    if (!current.id && !current.comickId && !current.kanpaiId && !Object.keys(unlinkedAt).length) delete data[key];
     write(data);
     notify();
   },
@@ -178,7 +213,13 @@ export const tracking = {
       if (!key.startsWith(prefix)) continue;
       const nextKey = `${newId}|${key.slice(prefix.length)}`;
       if (!data[nextKey]) data[nextKey] = value;
-      delete data[key];
+      if (value.id || value.comickId || value.kanpaiId) {
+        const unlinkedAt = { ...(value.unlinkedAt || {}) };
+        if (value.id) unlinkedAt.anilist = Date.now();
+        if (value.comickId) unlinkedAt.comick = Date.now();
+        if (value.kanpaiId) unlinkedAt.kanpaiwiki = Date.now();
+        data[key] = { unlinkedAt };
+      } else if (!data[nextKey]) data[nextKey] = value;
       changed = true;
     }
     if (changed) {

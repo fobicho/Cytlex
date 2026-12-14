@@ -195,6 +195,10 @@ function formatChapterDate(value) {
 
 const norm = (value) => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const chapterNum = (chapter) => {
+  const explicitNumber = chapter?.number ?? chapter?.chapterNumber;
+  if (explicitNumber != null && String(explicitNumber).trim() !== '' && Number.isFinite(Number(explicitNumber))) {
+    return Number(explicitNumber);
+  }
   const match = String(chapter?.title || '').match(/-?\d+(?:[.,]\d+)?/);
   return match ? Number(match[0].replace(',', '.')) : NaN;
 };

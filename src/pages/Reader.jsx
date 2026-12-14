@@ -44,6 +44,22 @@ const chapterNumberFrom = (value) => {
   return match ? Number(match[0].replace(',', '.')) : NaN;
 };
 
+const chapterOptionNumber = (option) => {
+  const explicit = option?.number ?? option?.chapterNumber;
+  if (explicit != null && String(explicit).trim() && Number.isFinite(Number(explicit))) return Number(explicit);
+  return chapterNumberFrom(option?.title);
+};
+
+const chapterOptionLabel = (option) => {
+  const title = String(option?.title || '').trim();
+  const explicit = option?.number ?? option?.chapterNumber;
+  if (explicit == null || !String(explicit).trim() || !Number.isFinite(Number(explicit))) return title || 'Capítulo';
+  const number = Number(explicit);
+  const titleNumber = chapterNumberFrom(title);
+  if (!title || Number.isFinite(titleNumber) && titleNumber !== number) return `Capítulo ${number}`;
+  return title;
+};
+
 const chapterLabelKey = (value) => String(value || '')
   .normalize('NFKC')
   .normalize('NFD')
@@ -1256,7 +1272,7 @@ export default function Reader() {
   const chapterOptions = useMemo(() => chapterList?.length ? chapterList : [{ title: ch?.label || 'Capítulo', url: chapterUrl }], [chapterList, ch?.label, chapterUrl]);
   const oldestFirst = useMemo(() => chapterOrder.get(mangaUrl), [mangaUrl]);
   const ascendingChapterOptions = useMemo(() => chapterOptions
-    .map((option, index) => ({ option, index, number: Number.parseFloat(String(option.title || '').match(/[\d.]+/)?.[0]) }))
+    .map((option, index) => ({ option, index, number: chapterOptionNumber(option) }))
     .sort((a, b) => {
       const aMissing = Number.isNaN(a.number);
       const bMissing = Number.isNaN(b.number);
@@ -1267,11 +1283,11 @@ export default function Reader() {
     .map(({ option }) => option), [chapterOptions]);
   const chapterDropdownOptions = useMemo(() => ascendingChapterOptions.map((option) => ({
     value: option.url,
-    label: option.title,
-    buttonLabel: option.title?.replace(/^Capítulo\s+/i, 'Cap. ')
+    label: chapterOptionLabel(option),
+    buttonLabel: chapterOptionLabel(option).replace(/^Capítulo\s+/i, 'Cap. ')
   })), [ascendingChapterOptions]);
   const orderedChapterOptions = useMemo(() => chapterOptions
-    .map((option, index) => ({ option, index, number: Number.parseFloat(String(option.title || '').match(/[\d.]+/)?.[0]) }))
+    .map((option, index) => ({ option, index, number: chapterOptionNumber(option) }))
     .sort((a, b) => {
       const aMissing = Number.isNaN(a.number);
       const bMissing = Number.isNaN(b.number);
@@ -1284,7 +1300,7 @@ export default function Reader() {
   const routeChapterNumber = chapterNumberFrom(routeChapterText);
   const exactChapterIndex = useMemo(() => orderedChapterOptions.findIndex((option) => chapterUrlKey(option.url) === chapterUrlKey(chapterUrl)), [orderedChapterOptions, chapterUrl]);
   const routeNumberIndex = useMemo(() => Number.isFinite(routeChapterNumber)
-    ? orderedChapterOptions.findIndex((option) => chapterNumberFrom(option.title) === routeChapterNumber)
+    ? orderedChapterOptions.findIndex((option) => chapterOptionNumber(option) === routeChapterNumber)
     : -1, [orderedChapterOptions, routeChapterNumber]);
   const currentChapterNumbers = useMemo(() => [
     routeChapterNumber,
@@ -1292,13 +1308,13 @@ export default function Reader() {
     chapterNumberFrom(ch?.number),
   ].filter(Number.isFinite), [routeChapterNumber, ch?.label, ch?.number]);
   const currentChapterLabel = chapterLabelKey(ch?.label);
-  const chapterIndex = useMemo(() => routeNumberIndex >= 0
-    ? routeNumberIndex
-    : exactChapterIndex >= 0
-      ? exactChapterIndex
+  const chapterIndex = useMemo(() => exactChapterIndex >= 0
+    ? exactChapterIndex
+    : routeNumberIndex >= 0
+      ? routeNumberIndex
     : orderedChapterOptions.findIndex((option) => {
       if (currentChapterLabel && chapterLabelKey(option.title) === currentChapterLabel) return true;
-      const optionNumber = chapterNumberFrom(option.title);
+      const optionNumber = chapterOptionNumber(option);
       return currentChapterNumbers.includes(optionNumber);
     }), [routeNumberIndex, exactChapterIndex, orderedChapterOptions, currentChapterLabel, currentChapterNumbers]);
   const selectedChapterUrl = chapterIndex >= 0 ? orderedChapterOptions[chapterIndex].url : chapterUrl;
@@ -1314,8 +1330,8 @@ export default function Reader() {
   const nextChapter = chapterPositionUnknown || nextOption ? (ch?.next?.url ? ch.next : nextOption) : null;
   const navigateToChapter = (url, forward) => {
     const target = orderedChapterOptions.find((option) => chapterUrlKey(option.url) === chapterUrlKey(url));
-    const currentLabel = (chapterIndex >= 0 ? orderedChapterOptions[chapterIndex]?.title : '') || ch?.label || t('Capítulo actual');
-    const targetLabel = target?.title || t('Capítulo');
+    const currentLabel = (chapterIndex >= 0 ? chapterOptionLabel(orderedChapterOptions[chapterIndex]) : '') || ch?.label || t('Capítulo actual');
+    const targetLabel = target ? chapterOptionLabel(target) : t('Capítulo');
     const axis = mode === 'vertical' ? 'y' : 'x';
     const direction = axis === 'y' ? (forward ? 1 : -1) : (forward ? (rtl ? -1 : 1) : (rtl ? 1 : -1));
     const transition = { from: currentLabel, to: targetLabel, axis, direction, enabled: false };
@@ -1342,8 +1358,8 @@ export default function Reader() {
     const axis = mode === 'vertical' ? 'y' : 'x';
     const direction = axis === 'y' ? (forward ? 1 : -1) : (forward ? (rtl ? -1 : 1) : (rtl ? 1 : -1));
     const transition = {
-      from: orderedChapterOptions[fromIndex]?.title || ch?.label || t('Capítulo actual'),
-      to: orderedChapterOptions[toIndex]?.title || t('Capítulo'),
+      from: chapterOptionLabel(orderedChapterOptions[fromIndex]) || ch?.label || t('Capítulo actual'),
+      to: chapterOptionLabel(orderedChapterOptions[toIndex]) || t('Capítulo'),
       axis,
       direction,
       enabled: false,

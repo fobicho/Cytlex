@@ -3,6 +3,7 @@ import { libraryKey, lib } from './library.js';
 import { progress } from './progress.js';
 import { extensions, isExtensionAllowed, EXTENSION_INSTALLED_EVENT, isAdultExtension } from './extensions.js';
 import { settings } from './settings.js';
+import { tracking } from './tracking.js';
 import {
   CLOUD_SYNC_DETAILS_BACKFILL_EVENT,
   CLOUD_SYNC_DETAILS_BACKFILL_PENDING_KEY,
@@ -16,6 +17,7 @@ const TABLE = 'cytlex_sync_state';
 const ACCOUNT_KEY = 'cytlex:cloud-sync-account:v1';
 const BACKUP_PENDING_KEY = 'cytlex:cloud-sync-backup-pending:v1';
 const TOMBSTONES_KEY = 'cytlex:cloud-sync-tombstones:v1';
+const TRACKING_STORAGE_KEY = 'cytlex:tracking:v1';
 const ACTIVE_USERS_TOPIC = 'cytlex:active-users';
 const DEFAULT_REPOSITORY = 'https://fobicho.github.io/Cytlex/index.json';
 const SYNCED_SETTINGS = ['theme', 'mode', 'language', 'readerMode', 'readerZoom', 'readerDoublePage', 'libraryView', 'coverSize', 'libraryShowUnread', 'hideSavedManga', 'chaptersPerRow', 'sidebarCollapsed', 'extIndexUrl', 'anilistSynopsisLang', 'anilistCover', 'comickCover', 'kanpaiCover', 'performanceMode'];
@@ -27,6 +29,61 @@ const FAVORITE_METADATA_FIELDS = [
 const syncedSettings = (value) => value && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(SYNCED_SETTINGS.filter((key) => Object.hasOwn(value, key)).map((key) => [key, value[key]]))
   : null;
+const TRACKING_PROVIDERS = [
+  { key: 'anilist', id: 'id', timestamp: 'linkedAt', cover: 'cover' },
+  { key: 'comick', id: 'comickId', timestamp: 'comickLinkedAt', cover: 'comickCover' },
+  { key: 'kanpaiwiki', id: 'kanpaiId', timestamp: 'kanpaiLinkedAt', cover: 'kanpaiCover' }
+];
+function normalizeTracking(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).flatMap(([key, raw]) => {
+    if (!key.includes('|') || !raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const entry = {};
+    TRACKING_PROVIDERS.forEach(({ id, timestamp, cover }) => {
+      const value = raw[id];
+      if (value == null || !String(value).trim()) return;
+      entry[id] = typeof value === 'number' ? value : String(value);
+      const linkedAt = Number(raw[timestamp]);
+      if (Number.isFinite(linkedAt) && linkedAt > 0) entry[timestamp] = linkedAt;
+      if (/^https?:\/\//i.test(raw[cover] || '')) entry[cover] = raw[cover];
+    });
+    const unlinkedAt = Object.fromEntries(TRACKING_PROVIDERS.flatMap(({ key: provider }) => {
+      const value = Number(raw.unlinkedAt?.[provider]);
+      return Number.isFinite(value) && value > 0 ? [[provider, value]] : [];
+    }));
+    if (Object.keys(unlinkedAt).length) entry.unlinkedAt = unlinkedAt;
+    return Object.keys(entry).length ? [[key, entry]] : [];
+  }));
+}
+
+function mergeTracking(localValue, cloudValue) {
+  const local = normalizeTracking(localValue);
+  const cloud = normalizeTracking(cloudValue);
+  const merged = {};
+  const keys = new Set([...Object.keys(local), ...Object.keys(cloud)]);
+  keys.forEach((key) => {
+    const localEntry = local[key] || {};
+    const cloudEntry = cloud[key] || {};
+    const entry = {};
+    const unlinkedAt = {};
+    TRACKING_PROVIDERS.forEach(({ key: provider, id, timestamp, cover }) => {
+      const deletedAt = Math.max(Number(localEntry.unlinkedAt?.[provider]) || 0, Number(cloudEntry.unlinkedAt?.[provider]) || 0);
+      const candidates = [localEntry, cloudEntry].filter((item) => item[id]);
+      const linked = candidates.reduce((latest, item) => (
+        !latest || (Number(item[timestamp]) || 0) > (Number(latest[timestamp]) || 0) ? item : latest
+      ), null);
+      if (linked && (!deletedAt || (Number(linked[timestamp]) || 0) > deletedAt)) {
+        entry[id] = linked[id];
+        if (Number(linked[timestamp]) > 0) entry[timestamp] = Number(linked[timestamp]);
+        if (linked[cover]) entry[cover] = linked[cover];
+      }
+      if (deletedAt) unlinkedAt[provider] = deletedAt;
+    });
+    if (Object.keys(unlinkedAt).length) entry.unlinkedAt = unlinkedAt;
+    if (Object.keys(entry).length) merged[key] = entry;
+  });
+  return merged;
+}
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
 const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
 const client = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
@@ -134,6 +191,7 @@ function localSnapshot() {
     favorites,
     categories: lib.cats(),
     progress: readJson('cytlex:progress:v1', {}),
+    tracking: readJson(TRACKING_STORAGE_KEY, {}),
     settings: syncedSettings(settings.get()),
     extensions: (Array.isArray(installed) ? installed : []).map((record) => ({
       id: record?.manifest?.id,
@@ -151,6 +209,7 @@ function normalizeSnapshot(value) {
     favorites: Array.isArray(snapshot.favorites) ? snapshot.favorites : [],
     categories: Array.isArray(snapshot.categories) ? snapshot.categories : [{ id: 'todos', name: 'Todos' }],
     progress: snapshot.progress && typeof snapshot.progress === 'object' ? snapshot.progress : {},
+    tracking: normalizeTracking(snapshot.tracking),
     settings: syncedSettings(snapshot.settings),
     extensions: Array.isArray(snapshot.extensions) ? snapshot.extensions.filter((item) => item?.id) : [],
     tombstones: snapshot.tombstones && typeof snapshot.tombstones === 'object'
@@ -269,6 +328,49 @@ function summarizeSnapshotChanges(beforeValue, afterValue, { compareAccount = fa
       more: 0
     });
   }
+  const trackingKeys = new Set([...Object.keys(before.tracking), ...Object.keys(after.tracking)]);
+  const trackingMangaNames = new Map();
+  [...before.favorites, ...after.favorites].forEach((manga) => {
+    const name = manga.title?.trim();
+    if (!name || !manga.url) return;
+    trackingMangaNames.set(`${manga.sourceId || 'leercapitulo'}|${manga.url}`, name);
+    trackingMangaNames.set(mangaKey(manga), name);
+  });
+  const trackingName = (key) => {
+    const knownName = trackingMangaNames.get(key);
+    if (knownName) return knownName;
+    const url = key.slice(key.indexOf('|') + 1);
+    try {
+      const parsed = new URL(url);
+      const slug = parsed.pathname.split('/').filter(Boolean).map((part) => {
+        try { return decodeURIComponent(part); } catch { return part; }
+      }).reverse().find((part) => part && !/^\d+$/.test(part) && !/^[\da-f]{8}-[\da-f-]{27,}$/i.test(part)
+        && !['manga', 'series', 'title', 'ver', 'read'].includes(part.toLowerCase()));
+      if (slug) return slug.replace(/[-_]+/g, ' ').split(' ')
+        .map((part) => part ? part[0].toLocaleUpperCase() + part.slice(1) : part).join(' ');
+      return extensions.manifest(key.slice(0, key.indexOf('|'))).name || parsed.hostname;
+    } catch {
+      return url.split(/[?#]/, 1)[0].split('/').filter(Boolean).pop() || url;
+    }
+  };
+  const trackingChanges = [];
+  trackingKeys.forEach((key) => {
+    const previous = before.tracking[key] || null;
+    const current = after.tracking[key] || null;
+    if (stableJson(previous) === stableJson(current)) return;
+    const previousProviders = TRACKING_PROVIDERS.filter(({ id }) => previous?.[id]).map(({ key: provider }) => provider);
+    const currentProviders = TRACKING_PROVIDERS.filter(({ id }) => current?.[id]).map(({ key: provider }) => provider);
+    const changedProviders = TRACKING_PROVIDERS.filter(({ key: provider, id, timestamp, cover }) => (
+      stableJson([previous?.[id], previous?.[timestamp], previous?.[cover], previous?.unlinkedAt?.[provider]])
+      !== stableJson([current?.[id], current?.[timestamp], current?.[cover], current?.unlinkedAt?.[provider]])
+    )).map(({ key: provider }) => ({ anilist: 'AniList', comick: 'Comick', kanpaiwiki: 'KanpaiWiki' })[provider]);
+    trackingChanges.push({
+      action: !previousProviders.length && currentProviders.length ? 'Agregado' : previousProviders.length && !currentProviders.length ? 'Eliminado' : 'Modificado',
+      name: trackingName(key),
+      fields: changedProviders
+    });
+  });
+  if (trackingChanges.length) groups.push({ label: 'Seguimiento', count: trackingChanges.length, items: trackingChanges.slice(0, 6), more: Math.max(0, trackingChanges.length - 6) });
   return groups;
 }
 
@@ -341,6 +443,7 @@ function mergeSnapshots(localValue, cloudValue) {
     favorites: favoriteRows.map(([, manga]) => manga),
     categories: categoryRows.map(([, category]) => category),
     progress: Object.fromEntries(progressRows),
+    tracking: mergeTracking(local.tracking, cloud.tracking),
     settings: cloud.settings || local.settings,
     extensions: extensionRows.map(([, extension]) => extension),
     tombstones
@@ -400,6 +503,7 @@ function scheduleLocalResync(delay = 800) {
 
 const hasLocalData = (snapshot) => snapshot.favorites.length > 0
   || Object.keys(snapshot.progress).length > 0
+  || Object.values(snapshot.tracking).some((entry) => entry.id || entry.comickId || entry.kanpaiId)
   || snapshot.extensions.length > 0
   || snapshot.categories.some((category) => category.id !== 'todos');
 
@@ -412,7 +516,7 @@ async function fetchRemote(userId, signal) {
     .abortSignal(requestSignal)
     .maybeSingle();
   if (error) throw error;
-  return data ? { payload: normalizeSnapshot(data.payload), revision: data.revision } : null;
+  return data ? { payload: normalizeSnapshot(data.payload), revision: data.revision, hasTracking: Object.hasOwn(data.payload || {}, 'tracking') } : null;
 }
 
 async function fetchRemoteRevision(userId) {
@@ -516,6 +620,13 @@ async function applySnapshot(value, { syncExtensions = true, expectedRevision = 
   const snapshot = normalizeSnapshot(value);
   if (progress.hasPendingWrites()) throw new Error('Guarda primero el progreso pendiente en este dispositivo.');
   const previousLocal = localSnapshot();
+  const localTracking = readJson(TRACKING_STORAGE_KEY, {});
+  const trackingForDevice = Object.fromEntries(Object.entries(snapshot.tracking).map(([key, entry]) => {
+    const localEntry = localTracking[key];
+    return [key, entry.id && localEntry?.id === entry.id && localEntry.coverLocal
+      ? { ...entry, coverLocal: localEntry.coverLocal }
+      : entry];
+  }));
   const before = serializeSnapshot(previousLocal);
   const existingFavoriteKeys = new Set(previousLocal.favorites.filter((manga) => manga?.url).map(pendingLibraryDetailKey));
   const previousDetailJob = readPendingLibraryDetails();
@@ -540,6 +651,7 @@ async function applySnapshot(value, { syncExtensions = true, expectedRevision = 
     ['cytlex:cats:v1', JSON.stringify(snapshot.categories)],
     ['cytlex:favs', JSON.stringify(snapshot.favorites)],
     ['cytlex:progress:v1', JSON.stringify(snapshot.progress)],
+    [TRACKING_STORAGE_KEY, JSON.stringify(trackingForDevice)],
     ...(snapshot.settings ? [['cytlex:settings:v1', JSON.stringify({ ...settings.get(), ...snapshot.settings })]] : []),
     [tombstonesStorageKey(), JSON.stringify(snapshot.tombstones)],
     [ACCOUNT_KEY, expectedUser],
@@ -568,6 +680,7 @@ async function applySnapshot(value, { syncExtensions = true, expectedRevision = 
     if (prepared) extensions.applySyncRecords(prepared.records, prepared.previous);
     if (snapshot.settings) settings.reload();
     progress.reload();
+    tracking.reload();
     window.dispatchEvent(new Event('cytlex:library-updated'));
     window.dispatchEvent(new Event('cytlex:source-config-changed'));
     lastLocalSnapshot = JSON.stringify(localSnapshot());
@@ -722,7 +835,7 @@ function onLocalChange(event) {
 }
 
 function onStorageChange(event) {
-  if (event.key === null || ['cytlex:cats:v1', 'cytlex:favs', 'cytlex:extensions:v1', 'cytlex:settings:v1'].includes(event.key)) {
+  if (event.key === null || ['cytlex:cats:v1', 'cytlex:favs', 'cytlex:extensions:v1', 'cytlex:settings:v1', TRACKING_STORAGE_KEY].includes(event.key)) {
     onLocalChange({ detail: { type: 'storage' } });
   }
 }
@@ -860,7 +973,7 @@ export const cloudSync = {
           updateState({ status: 'local-pending', pendingChoice: null });
           return;
         }
-        const accountState = remote || { payload: normalizeSnapshot(null), revision: 0 };
+        const accountState = remote || { payload: normalizeSnapshot(null), revision: 0, hasTracking: false };
         const localChanges = summarizeSnapshotChanges(accountState.payload, local, { compareAccount: true });
         if (remote && !localChanges.length && serializeMeaningfulSnapshot(accountState.payload) === serializeMeaningfulSnapshot(local)) {
           if (serializeSnapshot(accountState.payload) !== serializeSnapshot(local)) {
@@ -917,8 +1030,13 @@ export const cloudSync = {
       }
       let warning = '';
       if (choice === 'cloud') {
-        warning = await applySnapshot(pending.remote.payload);
-        revision = pending.remote.revision;
+        const cloudSnapshot = pending.remote.hasTracking
+          ? pending.remote.payload
+          : { ...pending.remote.payload, tracking: mergeTracking(pending.local.tracking, pending.remote.payload.tracking) };
+        revision = pending.remote.hasTracking
+          ? pending.remote.revision
+          : await writeRemote(cloudSnapshot, pending.remote.revision);
+        warning = await applySnapshot(cloudSnapshot);
       } else if (choice === 'backup') {
         revision = await writeRemote(pending.local, pending.remote.revision);
         lastLocalSnapshot = JSON.stringify(pending.local);
