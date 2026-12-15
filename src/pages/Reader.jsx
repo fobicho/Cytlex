@@ -1493,8 +1493,8 @@ export default function Reader() {
     return <EmptyState face="¯\\_(ツ)_/¯" title="Sin capítulo seleccionado." />;
   const chapterReady = !!ch && chUrl === chapterUrl && !err;
   const lastDisplayedPage = ch ? (useDouble ? Math.min(page + 1, ch.pages.length - 1) : page) : 0;
-  const showPreviousChapterArrow = paginated && chapterReady && !chapterTransition && page <= 0 && !!previousChapter?.url;
-  const showNextChapterArrow = paginated && chapterReady && !chapterTransition && !!ch && lastDisplayedPage >= ch.pages.length - 1 && !!nextChapter?.url;
+  const showPreviousChapterArrow = paginated && chapterReady && !chapterTransition && !chapterInterstitial && page <= 0 && !!previousChapter?.url;
+  const showNextChapterArrow = paginated && chapterReady && !chapterTransition && !chapterInterstitial && !!ch && lastDisplayedPage >= ch.pages.length - 1 && !!nextChapter?.url;
   const verticalZoom = 1 + wheelZoom / 100;
   const detailInset = Math.max(12, Math.round(16 * scale));
   const readerBackOffsetY = Math.round((Number.parseFloat(px(38, scale, 34)) - Number.parseFloat(px(36, scale, 30))) / 2 - 4);
@@ -1524,7 +1524,7 @@ export default function Reader() {
           <Button
             variant="ghost"
             size="sm"
-            className="-ml-3 min-w-0 max-w-full flex-1 justify-start hover:bg-transparent hover:text-foreground"
+            className="-ml-3 min-w-0 w-fit max-w-full justify-start hover:bg-transparent hover:text-foreground"
             title={t('Volver al detalle')}
             aria-label={`Volver al detalle de ${mangaTitle}`}
             onClick={goBack}
