@@ -2994,7 +2994,12 @@ async function handleAnzMangaChapter(request, target) {
         .map((name) => attribute(tag, name)).find(Boolean);
       if (!raw) continue;
       try {
-        const page = new URL(decodeHtmlAttribute(raw), target);
+        let page = new URL(decodeHtmlAttribute(raw), target);
+        if (page.hostname === 'drive.google.com' && page.pathname === '/uc' && page.searchParams.has('id')) {
+          const directPage = new URL('https://drive.usercontent.google.com/download');
+          directPage.searchParams.set('id', page.searchParams.get('id'));
+          page = directPage;
+        }
         if (page.protocol === 'https:' && validateTarget(page.href)) pages.push(page.href);
       } catch {}
     }
@@ -3028,7 +3033,7 @@ async function handleAnzMangaChapter(request, target) {
           if (bytes.length) controller.enqueue(bytes);
         };
         try {
-          write({ pages: uniquePages, label, mangaUrl, imageReferer: target.href });
+          write({ pages: uniquePages, combinedImageCount: initial.length, label, mangaUrl, imageReferer: target.href });
           await Promise.all(Array.from({ length: Math.min(PROXY_IMAGE_BATCH_CONCURRENCY, initial.length) }, async () => {
             while (!stopped && next < initial.length) {
               await pressure.wait(controller);

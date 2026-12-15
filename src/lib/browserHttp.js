@@ -784,9 +784,14 @@ async function fetchCombinedChapter(url, signal, chapterType, referer = url) {
   const chapter = await metadata();
   if (!Array.isArray(chapter.pages) || !chapter.pages.length || chapter.pages.length > 1000) throw new Error('Lista de páginas no válida.');
   if (chapter.imageCookie) onfCookieJar = mergeCookiePairs(onfCookieJar, chapter.imageCookie);
-  const combinedImageLimit = ['olympus', 'anzmanga'].includes(chapterType)
+  const combinedImageFallback = ['olympus', 'anzmanga'].includes(chapterType)
     ? PROXY_CHAPTER_IMAGE_BATCH_MAX - 1
     : PROXY_CHAPTER_IMAGE_BATCH_MAX;
+  const combinedImageLimit = Number.isInteger(chapter.combinedImageCount)
+    && chapter.combinedImageCount >= 0
+    && chapter.combinedImageCount <= chapter.pages.length
+    ? chapter.combinedImageCount
+    : combinedImageFallback;
   const entries = chapter.pages.slice(0, combinedImageLimit).map(() => {
     let resolve;
     const promise = new Promise((done) => { resolve = done; });
