@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { extensions, isExtensionAllowed } from '../lib/extensions.js';
 import { settings } from '../lib/settings.js';
@@ -458,8 +458,10 @@ export default function Reader() {
   const [ch, setCh] = useState(null);
   const [chUrl, setChUrl] = useState('');
   const [chapterImageReady, setChapterImageReady] = useState(false);
+  const [chapterNavigationTarget, setChapterNavigationTarget] = useState('');
   const [chapterTransition, setChapterTransition] = useState(null);
   const [chapterNotice, setChapterNotice] = useState(null);
+  const [chapterInterstitial, setChapterInterstitial] = useState(null);
   const chapterTransitionRef = useRef(null);
   const chapterNoticeTimerRef = useRef(null);
   const hasLoadedChapterRef = useRef(false);
@@ -647,6 +649,7 @@ export default function Reader() {
         if (!r?.pages?.length) r = await api.chapter(chapterUrl, sourceId, { fresh: true });
         if (!active) return;
         if (!r?.pages?.length) {
+          setChapterNavigationTarget('');
           setErr('La extensión no encontró páginas para este capítulo.');
           return;
         }
@@ -685,7 +688,10 @@ export default function Reader() {
           toast({ title: `Continuando desde la página ${sp + 1}`, variant: 'info', duration: 2600 });
         }
       } catch (e) {
-        if (active) setErr(sourceErrorMessage(e, sourceName, 'No se pudo obtener la lista de páginas.'));
+        if (active) {
+          setChapterNavigationTarget('');
+          setErr(sourceErrorMessage(e, sourceName, 'No se pudo obtener la lista de páginas.'));
+        }
       }
     })();
     return () => { active = false; combinedController.abort(); };
@@ -1126,6 +1132,9 @@ export default function Reader() {
     if (chapterUrlKey(chUrl) !== chapterUrlKey(activeChapterUrlRef.current)) return;
     if (index === pageRef.current.page || (useDouble && index === pageRef.current.page + 1)) {
       setChapterImageReady(true);
+      setChapterNavigationTarget((target) => (
+        target && chapterUrlKey(target) === chapterUrlKey(activeChapterUrlRef.current) ? '' : target
+      ));
     }
     const lastDisplayed = pageRef.current.page + (pageRef.current.useDouble && pageRef.current.page + 1 < pageSources.length ? 1 : 0);
     if (paginated && index === lastDisplayed) {
@@ -1328,7 +1337,7 @@ export default function Reader() {
   const chapterPositionUnknown = chapterIndex < 0 || !chapterList?.length;
   const previousChapter = chapterPositionUnknown || previousOption ? (ch?.prev?.url ? ch.prev : previousOption) : null;
   const nextChapter = chapterPositionUnknown || nextOption ? (ch?.next?.url ? ch.next : nextOption) : null;
-  const navigateToChapter = (url, forward) => {
+  const navigateToChapter = (url, forward, showNotice = true) => {
     const target = orderedChapterOptions.find((option) => chapterUrlKey(option.url) === chapterUrlKey(url));
     const currentLabel = (chapterIndex >= 0 ? chapterOptionLabel(orderedChapterOptions[chapterIndex]) : '') || ch?.label || t('Capítulo actual');
     const targetLabel = target ? chapterOptionLabel(target) : t('Capítulo');
@@ -1336,15 +1345,49 @@ export default function Reader() {
     const direction = axis === 'y' ? (forward ? 1 : -1) : (forward ? (rtl ? -1 : 1) : (rtl ? 1 : -1));
     const transition = { from: currentLabel, to: targetLabel, axis, direction, enabled: false };
     if (chapterNoticeTimerRef.current) clearTimeout(chapterNoticeTimerRef.current);
-    setChapterNotice(transition);
+    setChapterNavigationTarget(url);
+    setChapterInterstitial(null);
+    setChapterNotice(showNotice ? transition : null);
     chapterTransitionRef.current = { ...transition, url };
     setChapterTransition(transition);
     navigate(go(url));
   };
 
+  const requestChapterChange = (url, forward, target) => {
+    if (!url) return;
+    if (chapterInterstitial) {
+      if (forward === chapterInterstitial.forward) continueChapterInterstitial();
+      else cancelChapterInterstitial();
+      return;
+    }
+    const lastPageIndex = (ch?.pages?.length || 1) - 1;
+    const displayedPage = useDouble ? Math.min(page + 1, lastPageIndex) : page;
+    const atBoundary = !!ch && chUrl === chapterUrl && !err && (paginated
+      ? forward
+        ? displayedPage >= lastPageIndex
+        : page <= 0
+      : forward
+        ? verticalAtEnd
+        : (verticalScrollerRef.current?.scrollTop || 0) <= 1);
+    if (!atBoundary) {
+      navigateToChapter(url, forward);
+      return;
+    }
+    const from = (chapterIndex >= 0 ? chapterOptionLabel(orderedChapterOptions[chapterIndex]) : '') || ch?.label || t('Capítulo actual');
+    const option = orderedChapterOptions.find((item) => chapterUrlKey(item.url) === chapterUrlKey(url));
+    setChapterInterstitial({ from, to: option ? chapterOptionLabel(option) : chapterOptionLabel(target) || t('Capítulo'), url, forward });
+  };
+
+  const continueChapterInterstitial = () => {
+    if (!chapterInterstitial) return;
+    navigateToChapter(chapterInterstitial.url, chapterInterstitial.forward, false);
+  };
+
+  const cancelChapterInterstitial = () => setChapterInterstitial(null);
+
   const handleChapterArrow = (forward) => {
     const chapter = forward ? nextChapter : previousChapter;
-    if (chapter?.url) navigateToChapter(chapter.url, forward);
+    if (chapter?.url) requestChapterChange(chapter.url, forward, chapter);
   };
 
   useEffect(() => {
@@ -1372,25 +1415,29 @@ export default function Reader() {
 
   const chapterMotionVariants = {
     initial: ({ axis, direction, enabled }) => !enabled
-      ? { x: 0, y: 0, opacity: 1 }
+      ? { transform: 'translate3d(0, 0, 0)', opacity: 1 }
       : reduceMotion
-      ? { x: 0, y: 0, opacity: 0.55 }
-      : { x: axis === 'x' ? `${direction * 100}%` : 0, y: axis === 'y' ? `${direction * 100}%` : 0, opacity: 0.86 },
-    animate: {
-      x: 0,
-      y: 0,
+      ? { transform: 'translate3d(0, 0, 0)', opacity: 0.55 }
+      : { transform: axis === 'x' ? `translate3d(${direction * 100}%, 0, 0)` : `translate3d(0, ${direction * 100}%, 0)`, opacity: 0.86 },
+    animate: ({ enabled }) => ({
+      transform: 'translate3d(0, 0, 0)',
       opacity: 1,
-      transition: { duration: reduceMotion ? 0.12 : 0.26, ease: [0.77, 0, 0.175, 1] },
-    },
+      transition: { duration: enabled ? (reduceMotion ? 0.12 : 0.26) : 0, ease: [0.77, 0, 0.175, 1] },
+    }),
     exit: ({ axis, direction, enabled }) => !enabled
-      ? { x: 0, y: 0, opacity: 1, transition: { duration: 0 } }
+      ? { transform: 'translate3d(0, 0, 0)', opacity: 1, transition: { duration: 0 } }
       : reduceMotion
-      ? { x: 0, y: 0, opacity: 0 }
-      : { x: axis === 'x' ? `${-direction * 100}%` : 0, y: axis === 'y' ? `${-direction * 100}%` : 0, opacity: 0.86, transition: { duration: 0.26, ease: [0.77, 0, 0.175, 1] } },
+      ? { transform: 'translate3d(0, 0, 0)', opacity: 0 }
+      : { transform: axis === 'x' ? `translate3d(${-direction * 100}%, 0, 0)` : `translate3d(0, ${-direction * 100}%, 0)`, opacity: 0.86, transition: { duration: 0.26, ease: [0.77, 0, 0.175, 1] } },
   };
 
   const navigateReading = (direction, allowChapterChange) => {
     const forward = rtl ? direction < 0 : direction > 0;
+    if (chapterInterstitial) {
+      if (forward === chapterInterstitial.forward) continueChapterInterstitial();
+      else cancelChapterInterstitial();
+      return;
+    }
     const chapter = forward ? nextChapter : previousChapter;
     if (paginated) {
       const nextPage = page + (forward ? 1 : -1) * (useDouble ? 2 : 1);
@@ -1405,7 +1452,7 @@ export default function Reader() {
         return;
       }
     }
-    if (allowChapterChange && chapter?.url) navigateToChapter(chapter.url, forward);
+    if (allowChapterChange && chapter?.url) requestChapterChange(chapter.url, forward, chapter);
   };
 
   useEffect(() => {
@@ -1413,6 +1460,10 @@ export default function Reader() {
       if (e.defaultPrevented || menu || document.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]')) return;
       if (e.key === 'Escape' && chapterUrl) {
         e.preventDefault();
+        if (chapterInterstitial) {
+          cancelChapterInterstitial();
+          return;
+        }
         goBack();
         return;
       }
@@ -1535,7 +1586,7 @@ export default function Reader() {
               title={t('Capítulo anterior')}
               aria-label={t('Capítulo anterior')}
               disabled={!previousChapter?.url}
-              onClick={() => { if (previousChapter?.url) navigateToChapter(previousChapter.url, false); }}
+              onClick={() => { if (previousChapter?.url) requestChapterChange(previousChapter.url, false, previousChapter); }}
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
@@ -1565,7 +1616,7 @@ export default function Reader() {
               title={t('Capítulo siguiente')}
               aria-label={t('Capítulo siguiente')}
               disabled={!nextChapter?.url}
-              onClick={() => { if (nextChapter?.url) navigateToChapter(nextChapter.url, true); }}
+              onClick={() => { if (nextChapter?.url) requestChapterChange(nextChapter.url, true, nextChapter); }}
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -1790,8 +1841,75 @@ export default function Reader() {
       )}
       </motion.div>
       </AnimatePresence>
-      {(!ch || chUrl !== chapterUrl || !chapterImageReady) && !err && (
-        <div role="status" aria-label={t('Cargando capítulo')} className="absolute inset-0 z-10 grid place-items-center bg-background/35 backdrop-blur-[1px]">
+      <AnimatePresence initial={false}>
+        {chapterInterstitial && (
+          <motion.div
+            key="chapter-interstitial-page"
+            initial={{
+              opacity: 0,
+              transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(0, 12px, 0)'
+            }}
+            animate={{
+              opacity: 1,
+              transform: 'translate3d(0, 0, 0)',
+              transition: { duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }
+            }}
+            exit={{
+              opacity: 0,
+              transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(0, 12px, 0)',
+              transition: { duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }
+            }}
+            className="absolute inset-0 z-40 grid place-items-center bg-background px-5"
+            aria-live="polite"
+          >
+            <button
+              type="button"
+              aria-label={t('Volver al panel actual')}
+              onClick={cancelChapterInterstitial}
+              className={cn(
+                'absolute inset-y-0 z-0 w-1/2 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                chapterInterstitial.forward ? 'left-0' : 'right-0'
+              )}
+            />
+            <button
+              type="button"
+              aria-label={t(chapterInterstitial.forward ? 'Capítulo siguiente' : 'Capítulo anterior')}
+              onClick={continueChapterInterstitial}
+              className={cn(
+                'absolute inset-y-0 z-0 w-1/2 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                chapterInterstitial.forward ? 'right-0' : 'left-0'
+              )}
+            />
+            <div className="pointer-events-none relative z-10 flex w-full max-w-2xl flex-col items-center gap-5 px-2 text-center md:gap-7">
+              <p className="text-sm font-medium text-muted-foreground">
+                {t(chapterInterstitial.forward ? 'Capítulo siguiente' : 'Capítulo anterior')}
+              </p>
+              <motion.p
+                initial={{ opacity: 0, transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(0, -8px, 0)' }}
+                animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.18, delay: reduceMotion ? 0 : 0.04, ease: [0.23, 1, 0.32, 1] } }}
+                className="max-w-full break-words text-lg font-semibold text-muted-foreground md:text-2xl"
+              >
+                {chapterInterstitial.from}
+              </motion.p>
+              <motion.div
+                initial={{ opacity: 0, transform: 'translate3d(0, -4px, 0)' }}
+                animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.16, delay: reduceMotion ? 0 : 0.08, ease: [0.23, 1, 0.32, 1] } }}
+              >
+                <ChevronDown className="h-5 w-5 shrink-0 text-muted-foreground/60" />
+              </motion.div>
+              <motion.p
+                initial={{ opacity: 0, transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(0, 10px, 0)' }}
+                animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.2, delay: reduceMotion ? 0 : 0.12, ease: [0.23, 1, 0.32, 1] } }}
+                className="max-w-full break-words text-xl font-bold md:text-3xl"
+              >
+                {chapterInterstitial.to}
+              </motion.p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {(!ch || chUrl !== chapterUrl || !chapterImageReady || chapterNavigationTarget) && !err && (
+        <div role="status" aria-label={t('Cargando capítulo')} className="absolute inset-0 z-10 grid place-items-center bg-background">
           <ReaderLoadingAnimation />
         </div>
       )}

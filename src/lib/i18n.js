@@ -182,6 +182,7 @@ const messages = {
     'Cuenta de AniList': 'AniList account', 'Cargar más': 'Load more', 'Se añadirá a tu lista de AniList.': 'This will be added to your AniList list.',
     'No se pudo descargar': 'Could not download', 'No se pudo cargar el capítulo': 'Could not load chapter',
     'Controles de lectura': 'Reader controls', 'Capítulo anterior': 'Previous chapter', 'Capítulo siguiente': 'Next chapter',
+    'Volver al panel actual': 'Return to the current page',
     'Continuando desde la página {page}': 'Continuing from page {page}', 'Buscar en': 'Search in',
     'Desplazar resultados a la izquierda': 'Scroll results left', 'Desplazar resultados a la derecha': 'Scroll results right',
     'Muestra las portadas en Biblioteca, Explorar, Fuentes y fichas de manga': 'Adjust cover size in Library, Explore, Sources, and manga details',
