@@ -1859,7 +1859,7 @@ export default function Reader() {
               transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(0, 12px, 0)',
               transition: { duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }
             }}
-            className="absolute inset-0 z-40 grid place-items-center bg-background px-5"
+            className="absolute inset-0 z-10 grid place-items-center bg-background px-5"
             aria-live="polite"
           >
             <button
@@ -1867,7 +1867,7 @@ export default function Reader() {
               aria-label={t('Volver al panel actual')}
               onClick={cancelChapterInterstitial}
               className={cn(
-                'absolute inset-y-0 z-0 w-1/2 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                'absolute inset-y-0 z-0 w-1/2 cursor-default bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                 chapterInterstitial.forward ? 'left-0' : 'right-0'
               )}
             />
@@ -1876,34 +1876,45 @@ export default function Reader() {
               aria-label={t(chapterInterstitial.forward ? 'Capítulo siguiente' : 'Capítulo anterior')}
               onClick={continueChapterInterstitial}
               className={cn(
-                'absolute inset-y-0 z-0 w-1/2 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                'absolute inset-y-0 z-0 w-1/2 cursor-default bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                 chapterInterstitial.forward ? 'right-0' : 'left-0'
               )}
             />
             <div className="pointer-events-none relative z-10 flex w-full max-w-2xl flex-col items-center gap-5 px-2 text-center md:gap-7">
               <p className="text-sm font-medium text-muted-foreground">
-                {t(chapterInterstitial.forward ? 'Capítulo siguiente' : 'Capítulo anterior')}
+                {t(chapterInterstitial.forward ? 'Avanzando al siguiente capítulo' : 'Volviendo al capítulo anterior')}
               </p>
-              <motion.p
-                initial={{ opacity: 0, transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(0, -8px, 0)' }}
-                animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.18, delay: reduceMotion ? 0 : 0.04, ease: [0.23, 1, 0.32, 1] } }}
-                className="max-w-full break-words text-lg font-semibold text-muted-foreground md:text-2xl"
-              >
-                {chapterInterstitial.from}
-              </motion.p>
-              <motion.div
-                initial={{ opacity: 0, transform: 'translate3d(0, -4px, 0)' }}
-                animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.16, delay: reduceMotion ? 0 : 0.08, ease: [0.23, 1, 0.32, 1] } }}
-              >
-                <ChevronDown className="h-5 w-5 shrink-0 text-muted-foreground/60" />
-              </motion.div>
-              <motion.p
-                initial={{ opacity: 0, transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(0, 10px, 0)' }}
-                animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.2, delay: reduceMotion ? 0 : 0.12, ease: [0.23, 1, 0.32, 1] } }}
-                className="max-w-full break-words text-xl font-bold md:text-3xl"
-              >
-                {chapterInterstitial.to}
-              </motion.p>
+              <div className="flex w-full items-center justify-center gap-2 md:gap-4">
+                <motion.p
+                  initial={{ opacity: 0, transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(-8px, 0, 0)' }}
+                  animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.2, delay: reduceMotion ? 0 : 0.04, ease: [0.23, 1, 0.32, 1] } }}
+                  className={cn(
+                    'min-w-0 flex-1 break-words text-right text-xl font-semibold md:text-3xl',
+                    chapterInterstitial.forward ? 'text-muted-foreground' : 'text-foreground'
+                  )}
+                >
+                  {chapterInterstitial.forward ? chapterInterstitial.from : chapterInterstitial.to}
+                </motion.p>
+                <motion.div
+                  initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.85 }}
+                  animate={{ opacity: 1, scale: 1, transition: { duration: 0.16, delay: reduceMotion ? 0 : 0.08, ease: [0.23, 1, 0.32, 1] } }}
+                  className="shrink-0 text-muted-foreground/70"
+                >
+                  {chapterInterstitial.forward
+                    ? <ChevronRight aria-hidden="true" className="h-5 w-5 md:h-6 md:w-6" />
+                    : <ChevronLeft aria-hidden="true" className="h-5 w-5 md:h-6 md:w-6" />}
+                </motion.div>
+                <motion.p
+                  initial={{ opacity: 0, transform: reduceMotion ? 'translate3d(0, 0, 0)' : 'translate3d(8px, 0, 0)' }}
+                  animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)', transition: { duration: 0.2, delay: reduceMotion ? 0 : 0.12, ease: [0.23, 1, 0.32, 1] } }}
+                  className={cn(
+                    'min-w-0 flex-1 break-words text-left text-xl font-bold md:text-3xl',
+                    chapterInterstitial.forward ? 'text-foreground' : 'text-muted-foreground'
+                  )}
+                >
+                  {chapterInterstitial.forward ? chapterInterstitial.to : chapterInterstitial.from}
+                </motion.p>
+              </div>
             </div>
           </motion.div>
         )}
@@ -1931,36 +1942,48 @@ export default function Reader() {
           </div>
         )}
       </AnimatePresence>
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-30 flex items-center">
-        <div className="m-3 flex items-center gap-2">
-          {showPreviousChapterArrow && (
+      {showPreviousChapterArrow && (
+        <div className="pointer-events-none absolute inset-y-0 left-2 z-30 flex items-center md:left-0">
+          <div className="relative z-10 flex items-center">
             <button
               type="button"
               onClick={() => handleChapterArrow(false)}
               aria-label={t('Capítulo anterior')}
               title={t('Capítulo anterior')}
-              className="pointer-events-auto grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-border/70 bg-card/90 text-foreground shadow-lg backdrop-blur-sm md:h-10 md:w-9 md:rounded-none md:border-0 md:bg-transparent md:shadow-none md:backdrop-blur-none md:drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+              className="reader-chapter-arrow pointer-events-auto grid h-11 w-11 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-white shadow-none transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 [touch-action:manipulation] md:h-10 md:w-9 md:rounded-none"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft
+                aria-hidden="true"
+                stroke="white"
+                strokeWidth={2.5}
+                className="reader-chapter-arrow-icon h-5 w-5"
+                style={{ '--reader-arrow-shift': '-2.5px', filter: 'drop-shadow(0 0 1.25px rgba(0,0,0,1)) drop-shadow(0 1px 1.5px rgba(0,0,0,.9))' }}
+              />
             </button>
-          )}
+          </div>
         </div>
-      </div>
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-30 flex items-center">
-        <div className="m-3 flex items-center gap-2">
-          {showNextChapterArrow && (
+      )}
+      {showNextChapterArrow && (
+        <div className="pointer-events-none absolute inset-y-0 right-2 z-30 flex items-center md:right-0">
+          <div className="relative z-10 flex items-center">
             <button
               type="button"
               onClick={() => handleChapterArrow(true)}
               aria-label={t('Capítulo siguiente')}
               title={t('Capítulo siguiente')}
-              className="pointer-events-auto grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-border/70 bg-card/90 text-foreground shadow-lg backdrop-blur-sm md:h-10 md:w-9 md:rounded-none md:border-0 md:bg-transparent md:shadow-none md:backdrop-blur-none md:drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+              className="reader-chapter-arrow pointer-events-auto grid h-11 w-11 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-white shadow-none transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 [touch-action:manipulation] md:h-10 md:w-9 md:rounded-none"
             >
-              <ChevronRight className="h-5 w-5" />
+              <ChevronRight
+                aria-hidden="true"
+                stroke="white"
+                strokeWidth={2.5}
+                className="reader-chapter-arrow-icon reader-chapter-arrow-icon--next h-5 w-5"
+                style={{ '--reader-arrow-shift': '2.5px', filter: 'drop-shadow(0 0 1.25px rgba(0,0,0,1)) drop-shadow(0 1px 1.5px rgba(0,0,0,.9))' }}
+              />
             </button>
-          )}
+          </div>
         </div>
-      </div>
+      )}
       </div>
 
        {menu && (

@@ -311,7 +311,7 @@ function backToFor(loc) {
 
 const ChapterRow = memo(function ChapterRow({
   chapter, sourceId, mangaUrl, mangaTitle, fromParam, readerBackParam,
-  chapterIndex, highlighted, scale, language, t, chapterRefs, setMarkBefore, onProgressChange
+  chapterIndex, highlighted, chapterJumping, scale, language, t, chapterRefs, setMarkBefore, onProgressChange
 }) {
   const [cap, setCap] = useState(() => progress.get(chapter.url, sourceId));
   useEffect(() => progress.subscribeEntry(chapter.url, sourceId, () => {
@@ -340,7 +340,7 @@ const ChapterRow = memo(function ChapterRow({
         highlighted && 'cx-chapter-pulse',
         read && 'opacity-45 hover:opacity-70'
       )}
-      style={{ contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${Math.round(64 * scale)}px`, minHeight: `${Math.round(52 * scale)}px` }}
+      style={{ contentVisibility: chapterJumping ? 'visible' : 'auto', containIntrinsicBlockSize: `auto ${Math.round(64 * scale)}px`, minHeight: `${Math.round(52 * scale)}px` }}
       onClick={(e) => { e.currentTarget.blur(); saveDetailScroll(mangaUrl); }}
       to={`/leer?u=${encodeURIComponent(chapter.url)}&m=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}&t=${encodeURIComponent(mangaTitle)}&from=${fromParam}${readerBackParam}`}
     >
@@ -414,7 +414,7 @@ const ChapterRow = memo(function ChapterRow({
 const ChapterList = memo(function ChapterList({
   chapters, renderedChapterCount, chaptersPerRow, highlightedChapter, scale,
   sourceId, mangaUrl, mangaTitle, fromParam, readerBackParam, language, t,
-  chapterOrderIndex, chapterRefs, setMarkBefore, onProgressChange
+  chapterOrderIndex, chapterRefs, chapterJumping, setMarkBefore, onProgressChange
 }) {
   return (
     <div
@@ -426,6 +426,7 @@ const ChapterList = memo(function ChapterList({
           key={chapter.url}
           chapter={chapter}
           chapterIndex={chapterOrderIndex.get(chapter.url) ?? -1}
+          chapterJumping={chapterJumping}
           sourceId={sourceId}
           mangaUrl={mangaUrl}
           mangaTitle={mangaTitle}
@@ -1455,6 +1456,7 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
       t={t}
       chapterOrderIndex={chapterOrderIndex}
       chapterRefs={chapterRefs}
+      chapterJumping={!!pendingChapterJump}
       setMarkBefore={setMarkBefore}
       onProgressChange={onChapterProgressChange}
     />

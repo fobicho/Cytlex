@@ -1008,6 +1008,28 @@
   }
 }
 
+.reader-chapter-arrow-icon {
+  animation: reader-chapter-arrow-flow 1.3s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: translate;
+}
+
+@keyframes reader-chapter-arrow-flow {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: var(--reader-arrow-shift, 0) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-chapter-arrow-icon {
+    animation: none;
+    will-change: auto;
+  }
+}
+
 .page-content-scroll::-webkit-scrollbar {
   width: 4px;
 }
@@ -1062,7 +1084,7 @@
 }
 
 :where(
-  button:not([role='switch']):not(.current-chapter-jump):not(.chapter-per-row):not(.catalog-scroll-button):not(.recommendation-page-button),
+  button:not([role='switch']):not(.current-chapter-jump):not(.chapter-per-row):not(.catalog-scroll-button):not(.recommendation-page-button):not(.reader-chapter-arrow),
   input:not([type='radio']),
   select,
   textarea
