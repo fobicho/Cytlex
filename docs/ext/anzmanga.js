@@ -105,7 +105,7 @@ export default function createSource({ fetchText, parse }) {
   async function detail(mangaUrl) {
     const url = abs(mangaUrl);
     const doc = parse(await fetchText(url));
-    const title = text(doc.querySelector('.listmanga-header, .widget-title, h1'));
+    const title = text(doc.querySelector('.listmanga-header') || doc.querySelector('.row h1') || doc.querySelector('h1'));
     const facts = {};
 
     for (const label of doc.querySelectorAll('.row .dl-horizontal dt')) {
@@ -124,7 +124,9 @@ export default function createSource({ fetchText, parse }) {
       const anchor = wrapper.querySelector('a');
       const chapterUrl = abs(anchor?.getAttribute('href'), url);
       if (!chapterUrl) return null;
-      let name = (text(wrapper) || text(anchor)).replace(title, '').replace(/^\s*[:\-–]?\s*/, '').trim();
+      let name = text(wrapper) || text(anchor);
+      if (title && name.toLocaleLowerCase().startsWith(title.toLocaleLowerCase())) name = name.slice(title.length);
+      name = name.replace(/^\s*[:\-–]?\s*/, '').replace(/\s*[:\-–]\s*$/, '').trim();
       if (name && !/^cap[ií]tulo/i.test(name)) name = `Capítulo ${name}`;
       return {
         url: chapterUrl,

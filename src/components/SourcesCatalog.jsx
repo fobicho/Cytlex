@@ -8,7 +8,7 @@ import MangaCard from './MangaCard.jsx';
 import VirtualMangaGrid from './VirtualMangaGrid.jsx';
 import { SourceBadge } from './SourceBadge.jsx';
 import { api } from '../lib/api.js';
-import { clearCatalogRequest, setCatalogRequestCoverUrls, sourceErrorMessage } from '../lib/browserHttp.js';
+import { browserImageUrl, clearCatalogRequest, setCatalogRequestCoverUrls, sourceErrorMessage } from '../lib/browserHttp.js';
 import { getLibraryCover, preloadLibraryCover, preloadLibraryCoversBatch, requiresImageProxy } from '../lib/covers.js';
 import { isLibraryManga } from '../lib/library.js';
 import { extensions, isSourceConfigured } from '../lib/extensions.js';
@@ -24,9 +24,16 @@ import { useResponsiveCoverSize } from '../lib/useResponsiveCoverSize.js';
 import { useI18n } from '../lib/i18n.js';
 
 const CATALOG_BATCH_SIZE = 40;
+const ANZMANGA_CATALOG_PAGE_SIZE = 24;
 const OLYMPUS_CATALOG_PAGE_SIZE = 15;
 const isMangaDex = (id) => id === 'mangadex' || id === 'mangadex-en';
-const FIXED_PAGE_SOURCES = new Set(['leercapitulo', 'mangaoni', 'olympusscanlation', 'onfmangas', 'zonatmo']);
+const FIXED_PAGE_SOURCES = new Set(['anzmanga', 'leercapitulo', 'mangaoni', 'olympusscanlation', 'onfmangas', 'zonatmo']);
+
+function sourceBadgeManifest(manifest) {
+  if (manifest?.id !== 'anzmanga') return manifest;
+  const icon = manifest.icon || `${manifest.baseUrl || 'https://www.anzmanga25.com'}/favicon.ico`;
+  return { ...manifest, icon: browserImageUrl(icon) };
+}
 
 const GENRE_TRANSLATIONS = new Map([
   ['+15', 'Clasificación +15'], ['+18', 'Clasificación +18'], ['+19', 'Clasificación +19'],
@@ -143,12 +150,14 @@ async function fetchCatalogBatch({ id, params, page, queuedItems = [], existingI
     && pagesFetched < (id === 'komiwa' ? 1 : CATALOG_BATCH_SIZE)) {
     const startPage = currentPage + 1;
     const remainingItems = CATALOG_BATCH_SIZE - batch.length;
-    const batchPages = id === 'leercapitulo' ? 4
+    const batchPages = id === 'anzmanga' ? Math.ceil(remainingItems / ANZMANGA_CATALOG_PAGE_SIZE)
+      : id === 'leercapitulo' ? 4
       : id === 'onfmangas' ? Math.min(4, Math.ceil(remainingItems / 12))
       : id === 'mangaoni' ? (batch.length ? 4 : 3)
         : id === 'olympusscanlation' ? Math.ceil(remainingItems / OLYMPUS_CATALOG_PAGE_SIZE) : 2;
     const group = !window.cytlex?.httpGet && FIXED_PAGE_SOURCES.has(id)
-      && (id === 'onfmangas' || id === 'mangaoni'
+      && (id === 'anzmanga' ? remainingItems > ANZMANGA_CATALOG_PAGE_SIZE
+        : id === 'onfmangas' || id === 'mangaoni'
         || (id === 'olympusscanlation' ? remainingItems > OLYMPUS_CATALOG_PAGE_SIZE
           : remainingItems >= 20))
       && pagesFetched + batchPages <= CATALOG_BATCH_SIZE;
@@ -655,6 +664,8 @@ export default function SourcesCatalog({ sources, initialSourceId = '', active =
 
   const renderFilter = (filter) => {
     const multiple = filter.type === 'multiselect';
+    const squareAnzSort = sourceId === 'anzmanga'
+      && (filter.id === 'sort' || filter.label?.trim().toLocaleLowerCase('es') === 'ordenar por');
     const value = filterValues[filter.id] ?? filter.defaultValue;
     const selectedValues = Array.isArray(value) ? value : value ? String(value).split(',').map((item) => item.trim()).filter(Boolean) : [];
     const options = (filter.options || []).map((option) => {
@@ -687,8 +698,13 @@ export default function SourcesCatalog({ sources, initialSourceId = '', active =
             menuWidth
             menuClassName="source-filter-menu"
             menuMaxHeight={multiple ? 288 : 256}
-            buttonClassName={useCompactFilterFields ? 'rounded-md border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80' : undefined}
-            buttonStyle={useCompactFilterFields ? { height: px(36, scale, 30) } : undefined}
+            buttonClassName={useCompactFilterFields
+              ? 'rounded-md border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80'
+              : undefined}
+            buttonStyle={{
+              ...(useCompactFilterFields ? { height: px(36, scale, 30) } : {}),
+              ...(squareAnzSort ? { borderRadius: 0 } : {})
+            }}
             options={options}
           />
         )}
@@ -770,7 +786,7 @@ export default function SourcesCatalog({ sources, initialSourceId = '', active =
                 style={{ minHeight: px(68, scale, 56), padding: px(14, scale, 11), gap: px(12, scale, 9) }}
                 aria-label={t('Abrir catálogo de {name}', { name: manifest.name })}
               >
-                <SourceBadge m={manifest} style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }} />
+                <SourceBadge m={sourceBadgeManifest(manifest)} style={{ width: px(40, scale, 32), height: px(40, scale, 32), borderRadius: px(12, scale, 9) }} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-foreground" style={{ fontSize: fontPx(15, scale, 13) }}>{manifest.name}</span>
                   {manifest.version && <span className="mt-0.5 block text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>v{manifest.version}</span>}
@@ -791,7 +807,7 @@ export default function SourcesCatalog({ sources, initialSourceId = '', active =
             <Button type="button" variant="ghost" size="icon" className="hover:bg-transparent hover:text-foreground" onClick={showSourceList} title={t('Volver a Fuentes')} aria-label={t('Volver a Fuentes')} style={{ width: px(34, scale, 28), height: px(34, scale, 28) }}>
               <ArrowLeft style={{ width: px(18, scale, 15), height: px(18, scale, 15) }} />
             </Button>
-            <SourceBadge m={selected.manifest} style={{ width: px(30, scale, 24), height: px(30, scale, 24) }} />
+            <SourceBadge m={sourceBadgeManifest(selected.manifest)} style={{ width: px(30, scale, 24), height: px(30, scale, 24) }} />
             <h2 className="min-w-0 flex-1 truncate font-semibold" style={{ fontSize: fontPx(16, scale, 13) }}>{selected.manifest.name}</h2>
             {sourceId === 'leercapitulo' && (
               <div className="ml-auto flex shrink-0 items-center" style={{ gap: px(8, scale, 6) }}>
