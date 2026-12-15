@@ -1137,6 +1137,10 @@ button.library-updates-trigger {
   border-radius: 0 !important;
 }
 
+.anzmanga-sort-filter > button {
+  border-radius: 0 !important;
+}
+
 .chapter-grid-three .chapter-date {
   overflow: hidden;
   text-overflow: ellipsis;

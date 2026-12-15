@@ -8,7 +8,7 @@ import MangaCard from './MangaCard.jsx';
 import VirtualMangaGrid from './VirtualMangaGrid.jsx';
 import { SourceBadge } from './SourceBadge.jsx';
 import { api } from '../lib/api.js';
-import { browserImageUrl, clearCatalogRequest, setCatalogRequestCoverUrls, sourceErrorMessage } from '../lib/browserHttp.js';
+import { clearCatalogRequest, setCatalogRequestCoverUrls, sourceErrorMessage } from '../lib/browserHttp.js';
 import { getLibraryCover, preloadLibraryCover, preloadLibraryCoversBatch, requiresImageProxy } from '../lib/covers.js';
 import { isLibraryManga } from '../lib/library.js';
 import { extensions, isSourceConfigured } from '../lib/extensions.js';
@@ -32,7 +32,7 @@ const FIXED_PAGE_SOURCES = new Set(['anzmanga', 'leercapitulo', 'mangaoni', 'oly
 function sourceBadgeManifest(manifest) {
   if (manifest?.id !== 'anzmanga') return manifest;
   const icon = manifest.icon || `${manifest.baseUrl || 'https://www.anzmanga25.com'}/favicon.ico`;
-  return { ...manifest, icon: browserImageUrl(icon) };
+  return { ...manifest, icon };
 }
 
 const GENRE_TRANSLATIONS = new Map([
@@ -665,7 +665,7 @@ export default function SourcesCatalog({ sources, initialSourceId = '', active =
   const renderFilter = (filter) => {
     const multiple = filter.type === 'multiselect';
     const squareAnzSort = sourceId === 'anzmanga'
-      && (filter.id === 'sort' || filter.label?.trim().toLocaleLowerCase('es') === 'ordenar por');
+      && (displayFilters[1] === filter || filter.label?.trim().toLocaleLowerCase('es') === 'ordenar por');
     const value = filterValues[filter.id] ?? filter.defaultValue;
     const selectedValues = Array.isArray(value) ? value : value ? String(value).split(',').map((item) => item.trim()).filter(Boolean) : [];
     const options = (filter.options || []).map((option) => {
@@ -698,12 +698,12 @@ export default function SourcesCatalog({ sources, initialSourceId = '', active =
             menuWidth
             menuClassName="source-filter-menu"
             menuMaxHeight={multiple ? 288 : 256}
+            className={squareAnzSort ? 'anzmanga-sort-filter' : undefined}
             buttonClassName={useCompactFilterFields
               ? 'rounded-md border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80'
               : undefined}
             buttonStyle={{
-              ...(useCompactFilterFields ? { height: px(36, scale, 30) } : {}),
-              ...(squareAnzSort ? { borderRadius: 0 } : {})
+              ...(useCompactFilterFields ? { height: px(36, scale, 30) } : {})
             }}
             options={options}
           />

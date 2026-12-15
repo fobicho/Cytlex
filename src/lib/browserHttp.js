@@ -89,6 +89,7 @@ export function browserImageUrl(url, referer = '') {
       || hostname === 'inmanga.com'
       || hostname === 'cdn.achymanga.online'
       || hostname === 'komiwa.net' || hostname.endsWith('.komiwa.net') || hostname === 'blogger.googleusercontent.com' || hostname === 's.imgfi.com' || hostname === 'media.mangavault.lat'
+      || hostname === 'drive.google.com' || hostname === 'drive.usercontent.google.com'
       || hostname === 'cdnlxd.xyz' || hostname.endsWith('.cdnlxd.xyz')
       || hostname === 'imagesolymp.xyz' || hostname === 'media.imagesolymp.xyz'
       || hostname === 'olympusxyz.com' || hostname.endsWith('.olympusxyz.com')
@@ -783,7 +784,7 @@ async function fetchCombinedChapter(url, signal, chapterType, referer = url) {
   const chapter = await metadata();
   if (!Array.isArray(chapter.pages) || !chapter.pages.length || chapter.pages.length > 1000) throw new Error('Lista de páginas no válida.');
   if (chapter.imageCookie) onfCookieJar = mergeCookiePairs(onfCookieJar, chapter.imageCookie);
-  const combinedImageLimit = chapterType === 'olympus'
+  const combinedImageLimit = ['olympus', 'anzmanga'].includes(chapterType)
     ? PROXY_CHAPTER_IMAGE_BATCH_MAX - 1
     : PROXY_CHAPTER_IMAGE_BATCH_MAX;
   const entries = chapter.pages.slice(0, combinedImageLimit).map(() => {
@@ -856,6 +857,10 @@ export function fetchMangaDexChapter(url, signal) {
 
 export function fetchLeerCapituloChapter(url, signal) {
   return fetchCombinedChapter(url, signal, 'leercapitulo', url);
+}
+
+export function fetchAnzMangaChapter(url, signal) {
+  return fetchCombinedChapter(url, signal, 'anzmanga', url);
 }
 
 export async function fetchMangaLectChapter(url, signal) {

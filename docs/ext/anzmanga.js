@@ -105,7 +105,7 @@ export default function createSource({ fetchText, parse }) {
   async function detail(mangaUrl) {
     const url = abs(mangaUrl);
     const doc = parse(await fetchText(url));
-    const title = text(doc.querySelector('.listmanga-header') || doc.querySelector('.row h1') || doc.querySelector('h1'));
+    const title = text(doc.querySelector('.listmanga-header') || doc.querySelector('.row h1') || doc.querySelector('h2.widget-title') || doc.querySelector('h1:not(.navbar-brand-logo)'));
     const facts = {};
 
     for (const label of doc.querySelectorAll('.row .dl-horizontal dt')) {
@@ -154,7 +154,7 @@ export default function createSource({ fetchText, parse }) {
     const mangaUrl = segments.length >= 3 ? `${BASE}/${segments.slice(0, 2).join('/')}` : '';
 
     return {
-      label: text(doc.querySelector('h1, .chapter-title')),
+      label: text(doc.querySelector('h2.widget-title, .chapter-title') || doc.querySelector('h1:not(.navbar-brand-logo)')),
       mangaUrl,
       pages,
       options: [],

@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { extensions } from './extensions.js';
-import { fetchAchyChapter, fetchInmangaChapter, fetchKomiwaChapter, fetchLeerCapituloChapter, fetchMangaDexChapter, fetchMangaLectChapter, fetchMangaOniChapter, fetchOlympusChapter, fetchOnfChapter, fetchZonaTmoChapter } from './browserHttp.js';
+import { fetchAchyChapter, fetchAnzMangaChapter, fetchInmangaChapter, fetchKomiwaChapter, fetchLeerCapituloChapter, fetchMangaDexChapter, fetchMangaLectChapter, fetchMangaOniChapter, fetchOlympusChapter, fetchOnfChapter, fetchZonaTmoChapter } from './browserHttp.js';
 
 export async function fetchChapterPages(chapterUrl, sourceId, signal, { retryFresh = true } = {}) {
   let chapter = null;
@@ -12,6 +12,9 @@ export async function fetchChapterPages(chapterUrl, sourceId, signal, { retryFre
   }
   if (canUseOptimizedLoader && sourceId === 'achymanga') {
     try { chapter = await fetchAchyChapter(chapterUrl, signal); } catch (error) { if (signal?.aborted) throw error; optimizedError = error; }
+  }
+  if (canUseOptimizedLoader && sourceId === 'anzmanga') {
+    try { chapter = await fetchAnzMangaChapter(chapterUrl, signal); } catch (error) { if (signal?.aborted) throw error; optimizedError = error; }
   }
   if (canUseOptimizedLoader && sourceId === 'olympusscanlation') {
     try { chapter = await fetchOlympusChapter(chapterUrl, signal); } catch (error) { if (signal?.aborted) throw error; optimizedError = error; }

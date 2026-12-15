@@ -8,6 +8,8 @@ const ALLOWED_HOSTS = new Set([
   'cdn.achymanga.online',
   'cdn1.intomanga.com',
   'd33y4i2dmzjqjh.cloudfront.net',
+  'drive.google.com',
+  'drive.usercontent.google.com',
   'fobicho.github.io',
   'h9s2.komiwa.net',
   'images.mangalect.org',
@@ -2949,6 +2951,108 @@ async function handleMangaLectChapter(request, target) {
   } finally { clearTimeout(timeout); }
 }
 
+async function handleAnzMangaChapter(request, target) {
+  if (!['https://www.anzmanga25.com', 'https://anzmanga25.com'].includes(target.origin)
+    || !/^\/manga\/[^/]+\/[^/]+\/?$/.test(target.pathname)) {
+    return errorResponse('Invalid AnzManga chapter', 400);
+  }
+
+  const deadline = new AbortController();
+  const timeout = setTimeout(() => deadline.abort(), 12000);
+  const signal = AbortSignal.any([request.signal, deadline.signal]);
+  try {
+    const result = await fetchTarget(request, target, 'GET', forwardedHeaders(request, target), undefined, signal, { retries: 0 });
+    if (result.proxyError) return result.proxyError;
+    if (!result.upstream.ok) return new Response(null, { status: result.upstream.status, headers: { 'x-cytlex-proxy': '1', 'x-cytlex-error-origin': 'source' } });
+
+    const html = await new Response(limitResponseBody(result.upstream.body, PROXY_BATCH_RESPONSE_MAX_BYTES, () => {}, () => deadline.abort())).text();
+    const attribute = (tag, name) => {
+      const match = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
+      return match?.[1] ?? match?.[2] ?? match?.[3] ?? '';
+    };
+    const container = [...html.matchAll(/<[a-z][^>]*>/gi)].find(([tag]) => attribute(tag, 'id') === 'all');
+    const containerTag = container?.[0].match(/^<([a-z]+)/i)?.[1]?.toLowerCase();
+    if (!containerTag) return errorResponse('AnzManga chapter has no page container', 422);
+
+    const pages = [];
+    const tokens = new RegExp(`<\\/?${containerTag}\\b[^>]*>|<img\\b[^>]*>`, 'gi');
+    let depth = 0;
+    let inPages = false;
+    for (const match of html.slice(container.index).matchAll(tokens)) {
+      const tag = match[0];
+      if (new RegExp(`^<${containerTag}\\b`, 'i').test(tag)) {
+        inPages = true;
+        depth++;
+        continue;
+      }
+      if (new RegExp(`^<\\/${containerTag}\\b`, 'i').test(tag)) {
+        if (inPages && --depth <= 0) break;
+        continue;
+      }
+      if (!inPages || !/(?:^|\s)img-responsive(?:\s|$)/i.test(attribute(tag, 'class'))) continue;
+      const raw = ['data-cfsrc', 'data-src', 'data-lazy-src', 'data-original', 'src']
+        .map((name) => attribute(tag, name)).find(Boolean);
+      if (!raw) continue;
+      try {
+        const page = new URL(decodeHtmlAttribute(raw), target);
+        if (page.protocol === 'https:' && validateTarget(page.href)) pages.push(page.href);
+      } catch {}
+    }
+
+    const uniquePages = [...new Set(pages)];
+    if (!uniquePages.length || uniquePages.length > 1000) return errorResponse('AnzManga chapter has no valid pages', 422);
+    const titleMarkup = html.match(/<h2\b[^>]*class\s*=\s*(["'])[^"']*\bwidget-title\b[^"']*\1[^>]*>([\s\S]*?)<\/h2\s*>/i)?.[2]
+      || [...html.matchAll(/<h1\b([^>]*)>([\s\S]*?)<\/h1\s*>/gi)]
+        .find(([, attributes]) => !/\bclass\s*=\s*(["'])[^"']*\bnavbar-brand-logo\b[^"']*\1/i.test(attributes))?.[2]
+      || html.match(/<[^>]*class\s*=\s*(["'])[^"']*\bchapter-title\b[^"']*\1[^>]*>([\s\S]*?)<\//i)?.[2]
+      || '';
+    const label = decodeHtmlAttribute(titleMarkup.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ')).trim();
+    const mangaPath = target.pathname.split('/').filter(Boolean).slice(0, 2).join('/');
+    const mangaUrl = `${target.origin}/${mangaPath}`;
+    const initial = uniquePages.slice(0, PROXY_CHAPTER_IMAGE_MAX_WITH_ONE_METADATA);
+    const subrequestBudget = createImageSubrequestBudget(initial.length, PROXY_IMAGE_BATCH_MAX_SUBREQUESTS - 1);
+    const byteBudget = createImageByteBudget();
+    let stopped = false;
+    let next = 0;
+    const encoder = new TextEncoder();
+    const pressure = createStreamPressure();
+    const body = new ReadableStream({
+      pull() { pressure.release(); },
+      start(controller) { void (async () => {
+        const write = (metadata, bytes = new Uint8Array()) => {
+          const data = encoder.encode(JSON.stringify(metadata));
+          const prefix = new Uint8Array(4);
+          new DataView(prefix.buffer).setUint32(0, data.length);
+          controller.enqueue(prefix);
+          controller.enqueue(data);
+          if (bytes.length) controller.enqueue(bytes);
+        };
+        try {
+          write({ pages: uniquePages, label, mangaUrl, imageReferer: target.href });
+          await Promise.all(Array.from({ length: Math.min(PROXY_IMAGE_BATCH_CONCURRENCY, initial.length) }, async () => {
+            while (!stopped && next < initial.length) {
+              await pressure.wait(controller);
+              if (stopped) return;
+              const index = next++;
+              const image = await fetchImageBatchItem({ url: initial[index], referer: target.href }, request, subrequestBudget, byteBudget);
+              if (stopped) return;
+              const bytes = image.body ? new Uint8Array(await image.body.arrayBuffer()) : new Uint8Array();
+              write({ index, length: bytes.length, status: image.status, contentType: image.contentType || '' }, bytes);
+            }
+          }));
+          if (!stopped) controller.close();
+        } catch (error) {
+          if (!stopped) { stopped = true; controller.error(error); pressure.release(); }
+        }
+      })(); },
+      cancel() { stopped = true; pressure.release(); }
+    });
+    return new Response(body, { headers: { 'cache-control': 'no-store', 'content-type': 'application/vnd.cytlex.chapter-stream', 'x-cytlex-proxy': '1' } });
+  } catch (error) {
+    return errorResponse('AnzManga chapter unavailable', deadline.signal.aborted ? 504 : 422);
+  } finally { clearTimeout(timeout); }
+}
+
 async function handleMangaOniChapter(request, target) {
   if (target.origin !== 'https://manga-oni.com' || !target.pathname.startsWith('/lector/')) {
     return errorResponse('Invalid MangaOni chapter', 400);
@@ -3119,6 +3223,10 @@ export async function onRequest(context) {
   if (requestUrl.searchParams.get('chapter') === 'achymanga') {
     if (method !== 'GET') return errorResponse('Method not allowed', 405);
     return handleAchyChapter(request, target);
+  }
+  if (requestUrl.searchParams.get('chapter') === 'anzmanga') {
+    if (method !== 'GET') return errorResponse('Method not allowed', 405);
+    return handleAnzMangaChapter(request, target);
   }
   if (requestUrl.searchParams.get('chapter') === 'olympus') {
     if (method !== 'GET') return errorResponse('Method not allowed', 405);
