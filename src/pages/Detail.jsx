@@ -251,9 +251,12 @@ function SourceLine({ sourceId, manifest, scale, iconFailed = false }) {
   );
 }
 
-function DuplicateRow({ cover, mangaUrl, title, author, sourceId, scale, coverScale = 1, selected, selectable, onSelect }) {
+function DuplicateRow({ cover, fallbackCover = '', mangaUrl, title, author, sourceId, scale, coverScale = 1, selected, selectable, onSelect }) {
   const validCover = isMangaCover(cover, mangaUrl) ? cover : '';
-  const coverImage = useLibraryCover(validCover);
+  const validFallbackCover = isMangaCover(fallbackCover, mangaUrl) ? fallbackCover : '';
+  const [coverFailed, setCoverFailed] = useState(false);
+  const displayedCover = coverFailed ? validFallbackCover : validCover || validFallbackCover;
+  const coverImage = useLibraryCover(displayedCover, { eager: true });
   return (
     <div className={cn('flex items-start', selected && selectable && 'rounded-lg bg-accent/50')} style={{ gap: px(12, scale, 9) }}>
       {selectable && (
@@ -276,7 +279,10 @@ function DuplicateRow({ cover, mangaUrl, title, author, sourceId, scale, coverSc
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"
             onLoad={coverImage.onLoad}
-            onError={coverImage.onError}
+            onError={() => {
+              if (!coverFailed && validCover && validFallbackCover && validCover !== validFallbackCover) setCoverFailed(true);
+              else coverImage.onError();
+            }}
           />
         )}
       </div>
@@ -2296,7 +2302,8 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
               {dup.list.map((f, i) => (
                 <DuplicateRow
                   key={`${f.sourceId || 'leercapitulo'}|${f.url}`}
-                  cover={f.cover}
+                  cover={storedCoverThumbnail(f) || f.cover}
+                  fallbackCover={dup.pending.cover}
                   mangaUrl={f.url}
                   title={f.title}
                   author={f.author}

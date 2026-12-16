@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { browserImageUrl } from './browserHttp.js';
 import { discardLibraryCover, getLibraryCover, getSearchCover, markLibraryCoverLoaded, preloadLibraryCover, restoreLibraryCover } from './covers.js';
 
-export function useLibraryCover(cover, { enabled = true, cachedOnly = false, cachedCover = '', allowRemoteFallback = false, bundledOnly = false } = {}) {
+export function useLibraryCover(cover, { enabled = true, cachedOnly = false, cachedCover = '', allowRemoteFallback = false, bundledOnly = false, eager = false } = {}) {
   const ref = useRef(null);
   const [loaded, setLoaded] = useState(null);
   const [failed, setFailed] = useState(null);
@@ -36,7 +36,7 @@ export function useLibraryCover(cover, { enabled = true, cachedOnly = false, cac
       if (alive) setLoaded({ cover, cachedOnly, src: url === rejected ? '' : url });
     };
     const target = ref.current;
-    if (!target || !('IntersectionObserver' in window)) {
+    if (eager || !target || !('IntersectionObserver' in window)) {
       load();
       return () => { alive = false; };
     }
@@ -48,7 +48,7 @@ export function useLibraryCover(cover, { enabled = true, cachedOnly = false, cac
     }, { root: document.querySelector('main'), rootMargin: '220px 0px' });
     observer.observe(target);
     return () => { alive = false; observer.disconnect(); };
-  }, [allowRemoteFallback, bundledOnly, cachedOnly, cover, enabled, local, rejected, remote]);
+  }, [allowRemoteFallback, bundledOnly, cachedOnly, cover, eager, enabled, local, rejected, remote]);
 
   const onError = async () => {
     if (src && src === getLibraryCover(cover)) discardLibraryCover(cover, src);
