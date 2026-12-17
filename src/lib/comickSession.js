@@ -29,9 +29,24 @@ function browserStorage() {
   }
 }
 
+function tokenStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    throw new Error('El navegador no permite guardar la sesión de Comick.');
+  }
+}
+
 function storedTokens() {
   try {
-    const value = JSON.parse(browserStorage().getItem(TOKEN_KEY) || 'null');
+    const persistent = tokenStorage();
+    let raw = persistent.getItem(TOKEN_KEY);
+    if (!raw) {
+      raw = browserStorage().getItem(TOKEN_KEY);
+      if (raw) persistent.setItem(TOKEN_KEY, raw);
+      browserStorage().removeItem(TOKEN_KEY);
+    }
+    const value = JSON.parse(raw || 'null');
     return value?.accessToken ? value : null;
   } catch {
     return null;
@@ -39,9 +54,10 @@ function storedTokens() {
 }
 
 function storeTokens(value) {
-  const storage = browserStorage();
+  const storage = tokenStorage();
   if (value) storage.setItem(TOKEN_KEY, JSON.stringify(value));
   else storage.removeItem(TOKEN_KEY);
+  browserStorage().removeItem(TOKEN_KEY);
   return value;
 }
 

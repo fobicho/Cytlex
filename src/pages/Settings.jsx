@@ -2646,7 +2646,6 @@ export default function Settings({
                 ) : (
                   <Button
                     size="sm"
-                    className="max-sm:px-2 max-sm:text-xs"
                     onClick={connectComick}
                     disabled={comickBusy}
                   >
@@ -2696,7 +2695,6 @@ export default function Settings({
                 ) : (
                   <Button
                     size="sm"
-                    className="max-sm:px-2 max-sm:text-xs"
                     onClick={connectKanpai}
                     disabled={kanpaiBusy}
                   >

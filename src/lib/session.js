@@ -19,18 +19,35 @@ function browserStorage() {
   }
 }
 
-function readBrowserSession() {
-  const storage = browserStorage();
+function tokenStorage() {
+  if (typeof window === 'undefined') throw new Error('El navegador no está disponible.');
   try {
-    const value = JSON.parse(storage.getItem(TOKEN_KEY) || 'null');
+    return window.localStorage;
+  } catch {
+    throw new Error('El navegador no permite guardar la sesión de AniList.');
+  }
+}
+
+function readBrowserSession() {
+  const storage = tokenStorage();
+  try {
+    let raw = storage.getItem(TOKEN_KEY);
+    if (!raw) {
+      raw = browserStorage().getItem(TOKEN_KEY);
+      if (raw) storage.setItem(TOKEN_KEY, raw);
+      browserStorage().removeItem(TOKEN_KEY);
+    }
+    const value = JSON.parse(raw || 'null');
     if (!value?.accessToken) return { session: null, expired: false };
     if (Date.now() >= value.expiresAt) {
       storage.removeItem(TOKEN_KEY);
+      browserStorage().removeItem(TOKEN_KEY);
       return { session: null, expired: true };
     }
     return { session: value, expired: false };
   } catch {
     storage.removeItem(TOKEN_KEY);
+    try { browserStorage().removeItem(TOKEN_KEY); } catch {}
     return { session: null, expired: false };
   }
 }
@@ -101,7 +118,7 @@ export function consumeBrowserOAuthCallback() {
       const expiresAt = Date.now() + (Number.isFinite(expiresIn) && expiresIn > 0
         ? expiresIn * 1000
         : DEFAULT_TOKEN_TTL_MS);
-      storage.setItem(TOKEN_KEY, JSON.stringify({ accessToken, expiresAt }));
+      tokenStorage().setItem(TOKEN_KEY, JSON.stringify({ accessToken, expiresAt }));
     }
   }
 
@@ -186,6 +203,7 @@ export const session = {
     const b = bridge();
     viewerPromise = null;
     if (b?.authLogout) return await b.authLogout();
+    tokenStorage().removeItem(TOKEN_KEY);
     browserStorage().removeItem(TOKEN_KEY);
     return { connected: false };
   },
