@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
-import { Unlink, ExternalLink, Search, Loader2, AlertTriangle, Save, Minus, Plus, Users, Heart, Trash2 } from 'lucide-react';
+import { Unlink, ExternalLink, Search, Loader2, AlertTriangle, Save, Minus, Plus, Users, Heart, Trash2, ChevronLeft, UserRound, Building2, X } from 'lucide-react';
 import { anilist, anilistList, setScoreScale } from '../lib/anilist.js';
 import { session } from '../lib/session.js';
 import { tracking } from '../lib/tracking.js';
@@ -476,6 +476,9 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const [staff, setStaff] = useState([]);
+  const [studios, setStudios] = useState([]);
+  const [category, setCategory] = useState('characters');
   const [busy, setBusy] = useState(false);
   const [moreBusy, setMoreBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -517,6 +520,9 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
     if (!open || !mediaId) return undefined;
     let alive = true;
     setList([]);
+    setStaff([]);
+    setStudios([]);
+    setCategory('characters');
     setPage(1);
     setTotal(0);
     setHasMore(false);
@@ -525,12 +531,14 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
     setDetail(null);
     setBusy(true);
     anilist
-      .characters(mediaId, 1)
+      .relations(mediaId)
       .then((r) => {
         if (!alive) return;
-        setList(r.items);
-        setTotal(r.total);
-        setHasMore(r.hasMore);
+        setList(r.characters.items);
+        setTotal(r.characters.total);
+        setHasMore(r.characters.hasMore);
+        setStaff(r.staff);
+        setStudios(r.studios);
       })
       .catch((e) => { if (alive) setErr(String(e?.message || e)); })
       .finally(() => { if (alive) setBusy(false); });
@@ -549,31 +557,66 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
   }, [open, picked]);
 
   const pickedChar = picked ? list.find((c) => c.id === picked) || null : null;
+  const alternativeNames = Array.isArray(detail?.alternative)
+    ? detail.alternative.filter(Boolean).join(' · ')
+    : detail?.alternative || '';
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
       scale={scale}
-      className="max-w-2xl max-h-[min(38rem,calc(100dvh-3rem))] flex flex-col"
-      bodyClassName="p-5 min-h-0 overflow-y-auto"
-      bodyPaddingTop={24}
+      className="max-w-2xl h-[min(52rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex flex-col"
+      bodyClassName="p-5 min-h-0 flex flex-1 flex-col overflow-y-auto"
+      bodyPaddingTop={12}
     >
+      {err && !busy && <p className="text-sm text-destructive">{err}</p>}
+
+      <div className="mb-4 flex shrink-0 items-center border-b border-border/70">
+        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label={t('Relaciones de la obra')}>
+          {[
+            { id: 'characters', label: 'Personajes', icon: UserRound },
+            { id: 'staff', label: 'Personas', icon: Users },
+            { id: 'studios', label: 'Compañías', icon: Building2 }
+          ].map(({ id, label, icon: Icon }) => (
+            <Button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={category === id}
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setCategory(id);
+                if (id === 'characters') setPicked(null);
+              }}
+              className={`h-auto shrink-0 rounded-none border-b-2 px-3 py-2 hover:bg-transparent ${category === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'}`}
+            >
+              <Icon className="mr-1.5 h-4 w-4" />{t(label)}
+            </Button>
+          ))}
+        </div>
+        <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t('Cerrar')} className="h-10 w-10 shrink-0 rounded-md text-muted-foreground">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+
       {busy && (
-        <div className="flex items-center justify-center py-10 text-muted-foreground">
-          <Loader2 className="w-6 h-6 animate-spin" />
+        <div role="status" aria-label={t('Cargando capítulo')} className="grid min-h-0 flex-1 place-items-center">
+          <ReaderLoadingAnimation />
         </div>
       )}
 
-      {err && !busy && <p className="text-sm text-destructive">{err}</p>}
-
-      {!busy && !err && list.length === 0 && (
+      {!busy && !err && category === 'characters' && list.length === 0 && (
         <p className="py-8 text-center text-sm text-muted-foreground">
           {t('No hay personajes registrados en AniList.')}
         </p>
       )}
 
-      {!busy && !err && picked && pickedChar && (
+      {!busy && !err && category === 'staff' && staff.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t('No hay personas registradas en AniList.')}</p>}
+      {!busy && !err && category === 'studios' && studios.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t('No hay compañías registradas en AniList.')}</p>}
+
+      {!busy && !err && category === 'characters' && picked && pickedChar && (
         <div className="relative flex flex-col gap-4">
           <Button
             type="button"
@@ -607,8 +650,8 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
                   <Badge variant="outline">{CHAR_ROLE_ES[pickedChar.role] || pickedChar.role}</Badge>
                 </div>
               )}
-              {detail?.alternative && (
-                <p className="text-xs text-muted-foreground mt-1.5">{detail.alternative}</p>
+              {alternativeNames && (
+                <p className="text-xs leading-relaxed text-muted-foreground mt-1.5 break-words">{alternativeNames}</p>
               )}
               {detail?.native && detail.native !== pickedChar.name && (
                 <p className="text-xs text-muted-foreground mt-0.5">{detail.native}</p>
@@ -620,13 +663,10 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
             {detail?.description || ''}
           </p>
 
-          <Button variant="secondary" size="sm" className="self-start" onClick={() => setPicked(null)}>
-            Volver a la lista
-          </Button>
         </div>
       )}
 
-      {!busy && !err && !picked && list.length > 0 && (
+      {!busy && !err && category === 'characters' && !picked && list.length > 0 && (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
             {list.map((c) => (
@@ -673,6 +713,43 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
               </span>
             </Button>
           )}
+        </div>
+      )}
+
+      {!busy && !err && category === 'staff' && staff.length > 0 && (
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4" role="tabpanel" aria-label={t('Personas')}>
+          {staff.map((person) => {
+            const content = <>
+              {person.image
+                ? <img src={person.image} alt="" referrerPolicy="no-referrer" className="w-full aspect-[2/3] rounded-sm bg-black object-cover" />
+                : <span className="grid w-full aspect-[2/3] place-items-center rounded-sm bg-secondary text-muted-foreground"><Users className="h-6 w-6" /></span>}
+              <span className="truncate text-xs font-medium">{person.name}</span>
+              {person.role && <span className="truncate text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>{person.role}</span>}
+              {!!person.occupations.length && <span className="truncate text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>{person.occupations.join(' · ')}</span>}
+            </>;
+            return person.siteUrl ? (
+              <a key={person.id} href={person.siteUrl} target="_blank" rel="noreferrer" className="group flex min-w-0 flex-col gap-1.5 text-left hover:text-primary">{content}</a>
+            ) : (
+              <div key={person.id} className="flex min-w-0 flex-col gap-1.5 text-left">{content}</div>
+            );
+          })}
+        </div>
+      )}
+
+      {!busy && !err && category === 'studios' && studios.length > 0 && (
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4" role="tabpanel" aria-label={t('Compañías')}>
+          {studios.map((studio) => {
+            const content = <>
+              <span className="grid w-full aspect-[2/3] place-items-center rounded-sm bg-secondary text-muted-foreground"><Building2 className="h-6 w-6" /></span>
+              <span className="truncate text-xs font-medium">{studio.name}</span>
+              <span className="truncate text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>{t(studio.isAnimationStudio ? 'Estudio de animación' : 'Compañía de producción')}</span>
+            </>;
+            return studio.siteUrl ? (
+              <a key={studio.id} href={studio.siteUrl} target="_blank" rel="noreferrer" className="group flex min-w-0 flex-col gap-1.5 text-left hover:text-primary">{content}</a>
+            ) : (
+              <div key={studio.id} className="flex min-w-0 flex-col gap-1.5 text-left">{content}</div>
+            );
+          })}
         </div>
       )}
     </Dialog>
@@ -860,7 +937,7 @@ export default function AniListPanel({ mangaUrl, sourceId, title, open, onClose,
               onClick={() => setShowChars(true)}
               className="inline-flex items-center gap-1.5 text-xs text-muted-foreground mt-2 hover:text-foreground transition-colors"
             >
-              <Users className="w-3.5 h-3.5" /> {t('Ver personajes')}
+              <Users className="w-3.5 h-3.5" /> {t('Ver relaciones')}
             </button>
           </div>
 

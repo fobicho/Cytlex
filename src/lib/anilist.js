@@ -111,6 +111,25 @@ function mainAuthor(staff) {
   return credited?.node?.name?.full || '';
 }
 
+function normalizeCharacters(connection) {
+  return {
+    items: (connection?.edges || [])
+      .filter((edge) => edge?.node)
+      .map((edge) => ({
+        id: edge.node.id,
+        role: edge.role || '',
+        name: edge.node.name?.full || '',
+        native: edge.node.name?.native || '',
+        alternative: edge.node.name?.alternative || '',
+        image: edge.node.image?.large || edge.node.image?.medium || '',
+        favourites: edge.node.favourites ?? 0,
+        description: cleanDescription(edge.node.description)
+      })),
+    total: connection?.pageInfo?.total ?? 0,
+    hasMore: !!connection?.pageInfo?.hasNextPage
+  };
+}
+
 const TTL_MS = 60 * 1000;
 const RECOMMENDATIONS_TTL_MS = 10 * 60 * 1000;
 const RECOMMENDATIONS_PAGE_SIZE = 30;
@@ -218,6 +237,53 @@ export const anilist = {
     });
   },
 
+  async relations(mediaId) {
+    if (!mediaId) return { characters: { items: [], total: 0, hasMore: false }, staff: [], studios: [] };
+    return cached(`relations|${mediaId}`, async () => {
+      const data = await gql(
+        `query ($id: Int) {
+          Media(id: $id, type: MANGA) {
+            characters(page: 1, perPage: 25, sort: [ROLE, RELEVANCE, ID]) {
+              pageInfo { total hasNextPage }
+              edges {
+                role
+                node { id name { full native alternative } image { large medium } description(asHtml: false) favourites }
+              }
+            }
+            staff(page: 1, perPage: 25, sort: [RELEVANCE, ID]) {
+              edges {
+                role
+                node { id name { full } image { large medium } primaryOccupations siteUrl }
+              }
+            }
+            studios {
+              nodes { id name isAnimationStudio siteUrl }
+            }
+          }
+        }`,
+        { id: mediaId }
+      );
+      const media = data?.Media;
+      return {
+        characters: normalizeCharacters(media?.characters),
+        staff: (media?.staff?.edges || []).filter((edge) => edge?.node).map((edge) => ({
+          id: edge.node.id,
+          name: edge.node.name?.full || '',
+          image: edge.node.image?.large || edge.node.image?.medium || '',
+          role: edge.role || '',
+          occupations: edge.node.primaryOccupations || [],
+          siteUrl: edge.node.siteUrl || ''
+        })),
+        studios: (media?.studios?.nodes || []).filter(Boolean).map((studio) => ({
+          id: studio.id,
+          name: studio.name || '',
+          isAnimationStudio: !!studio.isAnimationStudio,
+          siteUrl: studio.siteUrl || ''
+        }))
+      };
+    });
+  },
+
   async characters(mediaId, page = 1) {
     if (!mediaId) return { items: [], total: 0, hasMore: false };
     return cached(`chars|${mediaId}|${page}`, async () => {
@@ -241,23 +307,7 @@ export const anilist = {
         }`,
         { id: mediaId, page }
       );
-      const c = data?.Media?.characters;
-      return {
-        items: (c?.edges || [])
-          .filter((e) => e?.node)
-          .map((e) => ({
-            id: e.node.id,
-            role: e.role || '',
-            name: e.node.name?.full || '',
-            native: e.node.name?.native || '',
-            alternative: e.node.name?.alternative || '',
-            image: e.node.image?.large || e.node.image?.medium || '',
-            favourites: e.node.favourites ?? 0,
-            description: cleanDescription(e.node.description)
-          })),
-        total: c?.pageInfo?.total ?? 0,
-        hasMore: !!c?.pageInfo?.hasNextPage
-      };
+      return normalizeCharacters(data?.Media?.characters);
     });
   },
 

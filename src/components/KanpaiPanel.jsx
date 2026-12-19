@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, Link2, Loader2, Save, Search, Unlink } from 'lucide-react';
+import { ExternalLink, Link2, Loader2, Save, Search, Unlink, Users } from 'lucide-react';
 import { Badge } from './ui/badge.jsx';
 import { Button } from './ui/button.jsx';
 import { Dialog } from './ui/dialog.jsx';
@@ -17,6 +17,7 @@ import { TrackingStepper } from './TrackingStepper.jsx';
 import { TrackingDateField } from './TrackingDateField.jsx';
 import { ReaderLoadingAnimation } from './ReaderLoadingAnimation.jsx';
 import { waitForCoverImages } from '../lib/trackingSearch.js';
+import KanpaiRelationsDialog from './KanpaiRelationsDialog.jsx';
 
 const MEDIA_STATUS = {
   FINISHED: 'Finalizado',
@@ -174,6 +175,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [entryChecked, setEntryChecked] = useState(true);
+  const [showRelations, setShowRelations] = useState(false);
   const searchSequence = useRef(0);
 
   useEffect(() => settings.subscribe((value) => setCoverSize(value.coverSize)), []);
@@ -449,6 +451,9 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
                     ? <img src={coverOf(linked)} alt="" referrerPolicy="no-referrer" className="manga-cover-corners w-full aspect-[5/7] rounded-sm bg-black object-cover" />
                     : <span className="manga-cover-corners block w-full aspect-[5/7] rounded-sm bg-secondary" />}
                   {linked.url && <a href={linked.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs text-primary hover:underline"><ExternalLink className="h-3.5 w-3.5" />{t('Ver en KanpaiWiki')}</a>}
+                  <button type="button" onClick={() => setShowRelations(true)} className="mt-2 inline-flex items-center justify-start gap-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground">
+                    <Users className="h-3.5 w-3.5 shrink-0" /><span className="text-left">{t('Ver relaciones')}</span>
+                  </button>
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start gap-2">
@@ -510,6 +515,7 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
               </div>
             </div>
           )}
+          <KanpaiRelationsDialog open={showRelations} onClose={() => setShowRelations(false)} mediaId={linked?.id} />
         </>
       )}
     </Dialog>
