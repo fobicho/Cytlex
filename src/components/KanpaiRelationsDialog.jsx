@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Building2, ExternalLink, Loader2, UserRound, Users, X } from 'lucide-react';
 import { Button } from './ui/button.jsx';
 import { Dialog } from './ui/dialog.jsx';
 import { kanpaiSession } from '../lib/kanpaiSession.js';
 import { useI18n } from '../lib/i18n.js';
 import { useScale, fontPx } from '../lib/useScale.js';
+import { attachHorizontalScrollFade, revealHorizontalScrollItem } from '../lib/horizontalScrollFade.js';
 
 const relationsById = new Map();
 
@@ -87,6 +88,8 @@ const sections = [
 export default function KanpaiRelationsDialog({ open, onClose, mediaId }) {
   const { language, t } = useI18n();
   const scale = useScale();
+  const scrollbarTimerRef = useRef(null);
+  const sectionTabsRef = useRef(null);
   const [media, setMedia] = useState(null);
   const [section, setSection] = useState('characters');
   const [selectedCharacter, setSelectedCharacter] = useState(null);
@@ -95,6 +98,15 @@ export default function KanpaiRelationsDialog({ open, onClose, mediaId }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+
+  useEffect(() => () => window.clearTimeout(scrollbarTimerRef.current), []);
+
+  const handleBodyScroll = (event) => {
+    const body = event.currentTarget;
+    body.classList.add('is-scrolling');
+    window.clearTimeout(scrollbarTimerRef.current);
+    scrollbarTimerRef.current = window.setTimeout(() => body.classList.remove('is-scrolling'), 700);
+  };
 
   useEffect(() => {
     if (!open || !mediaId) return undefined;
@@ -129,17 +141,30 @@ export default function KanpaiRelationsDialog({ open, onClose, mediaId }) {
   const SelectedIcon = selected.icon;
   const items = relations[section] || [];
 
+  useEffect(() => {
+    if (!open) return undefined;
+    return attachHorizontalScrollFade(sectionTabsRef.current);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    revealHorizontalScrollItem(
+      sectionTabsRef.current,
+      sectionTabsRef.current?.querySelector('[aria-selected="true"]')
+    );
+  }, [section, open]);
+
   return (
     <Dialog
       open={open}
       onClose={onClose}
       scale={scale}
       className="max-w-2xl h-[min(52rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex flex-col"
-      bodyClassName="min-h-0 flex-1 overflow-y-auto"
+      bodyClassName="page-content-scroll min-h-0 flex-1 overflow-y-auto"
+      onBodyScroll={handleBodyScroll}
       bodyPaddingTop={12}
     >
       <div className="mb-4 flex shrink-0 items-center border-b border-border/70">
-        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label={t('Relaciones de la obra')}>
+        <div ref={sectionTabsRef} className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto overscroll-x-contain" role="tablist" aria-label={t('Relaciones de la obra')}>
           {sections.map(({ id, label, icon: Icon }) => (
             <Button
               key={id}

@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, forwardRef } from 'react';
 import { Unlink, ExternalLink, Search, Loader2, AlertTriangle, Save, Minus, Plus, Users, Heart, Trash2, ChevronLeft, UserRound, Building2, X } from 'lucide-react';
 import { anilist, anilistList, setScoreScale } from '../lib/anilist.js';
 import { session } from '../lib/session.js';
@@ -17,6 +17,7 @@ import { px, useScale, fontPx } from '../lib/useScale.js';
 import { ReaderLoadingAnimation } from './ReaderLoadingAnimation.jsx';
 import { TrackingDateField } from './TrackingDateField.jsx';
 import { waitForCoverImages } from '../lib/trackingSearch.js';
+import { attachHorizontalScrollFade, revealHorizontalScrollItem } from '../lib/horizontalScrollFade.js';
 
 const STATUS_ES = {
   FINISHED: 'Finalizado',
@@ -472,6 +473,8 @@ const CHAR_ROLE_ES = {
 
 function CharactersDialog({ open, onClose, mediaId, connected }) {
   const scale = useScale();
+  const scrollbarTimerRef = useRef(null);
+  const categoryTabsRef = useRef(null);
   const [list, setList] = useState([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -485,6 +488,15 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
   const [picked, setPicked] = useState(null);
   const [detail, setDetail] = useState(null);
   const [favBusy, setFavBusy] = useState(false);
+
+  useEffect(() => () => window.clearTimeout(scrollbarTimerRef.current), []);
+
+  const handleBodyScroll = (event) => {
+    const body = event.currentTarget;
+    body.classList.add('is-scrolling');
+    window.clearTimeout(scrollbarTimerRef.current);
+    scrollbarTimerRef.current = window.setTimeout(() => body.classList.remove('is-scrolling'), 700);
+  };
 
   const toggleFav = async () => {
     if (!picked) return;
@@ -561,19 +573,32 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
     ? detail.alternative.filter(Boolean).join(' · ')
     : detail?.alternative || '';
 
+  useEffect(() => {
+    if (!open) return undefined;
+    return attachHorizontalScrollFade(categoryTabsRef.current);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    revealHorizontalScrollItem(
+      categoryTabsRef.current,
+      categoryTabsRef.current?.querySelector('[aria-selected="true"]')
+    );
+  }, [category, open]);
+
   return (
     <Dialog
       open={open}
       onClose={onClose}
       scale={scale}
       className="max-w-2xl h-[min(52rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex flex-col"
-      bodyClassName="p-5 min-h-0 flex flex-1 flex-col overflow-y-auto"
+      bodyClassName="page-content-scroll p-5 min-h-0 flex flex-1 flex-col overflow-y-auto"
+      onBodyScroll={handleBodyScroll}
       bodyPaddingTop={12}
     >
       {err && !busy && <p className="text-sm text-destructive">{err}</p>}
 
       <div className="mb-4 flex shrink-0 items-center border-b border-border/70">
-        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist" aria-label={t('Relaciones de la obra')}>
+        <div ref={categoryTabsRef} className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto overscroll-x-contain" role="tablist" aria-label={t('Relaciones de la obra')}>
           {[
             { id: 'characters', label: 'Personajes', icon: UserRound },
             { id: 'staff', label: 'Personas', icon: Users },

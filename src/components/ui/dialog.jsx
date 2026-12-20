@@ -7,7 +7,7 @@ import { useI18n } from '../../lib/i18n.js';
 const activeDialogs = [];
 const FOCUSABLE_SELECTOR = '[autofocus], button:not([disabled]), a[href], input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [role="option"], [tabindex]:not([tabindex="-1"])';
 
-function DialogContent({ onClose, title, ariaLabel, description, children, className, dialogStyle, hideDivider, bodyClassName, headerPaddingTop = 24, headerPaddingBottom = 12, bodyPaddingTop = 12, bodyPaddingBottom = 24, bodyPaddingX = 24, descriptionMarginTop = 4, scrollableBody = true, scale }) {
+function DialogContent({ onClose, title, ariaLabel, description, children, className, dialogStyle, hideDivider, bodyClassName, onBodyScroll, headerPaddingTop = 24, headerPaddingBottom = 12, bodyPaddingTop = 12, bodyPaddingBottom = 24, bodyPaddingX = 24, descriptionMarginTop = 4, scrollableBody = true, scale }) {
   const { t } = useI18n();
   const currentScale = useScale();
   const sc = scale ?? currentScale;
@@ -142,6 +142,7 @@ function DialogContent({ onClose, title, ariaLabel, description, children, class
             scrollableBody ? 'overflow-y-auto' : 'overflow-hidden',
             bodyClassName
           )}
+          onScroll={onBodyScroll}
           style={{ padding: `${px(bodyPaddingTop, sc, bodyPaddingTop * 0.75)} ${px(bodyPaddingX, sc, bodyPaddingX * 0.75)} ${px(bodyPaddingBottom, sc, bodyPaddingBottom * 0.75)}` }}
         >
           {children}
