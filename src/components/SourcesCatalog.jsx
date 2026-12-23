@@ -26,6 +26,7 @@ import { useI18n } from '../lib/i18n.js';
 const CATALOG_BATCH_SIZE = 40;
 const ANZMANGA_CATALOG_PAGE_SIZE = 24;
 const OLYMPUS_CATALOG_PAGE_SIZE = 15;
+const ANIMEBBG_CATALOG_PAGE_SIZE = 10;
 const isMangaDex = (id) => id === 'mangadex' || id === 'mangadex-en';
 const FIXED_PAGE_SOURCES = new Set(['anzmanga', 'leercapitulo', 'mangaoni', 'olympusscanlation', 'onfmangas', 'zonatmo']);
 
@@ -151,12 +152,14 @@ async function fetchCatalogBatch({ id, params, page, queuedItems = [], existingI
     const startPage = currentPage + 1;
     const remainingItems = CATALOG_BATCH_SIZE - batch.length;
     const batchPages = id === 'anzmanga' ? Math.ceil(remainingItems / ANZMANGA_CATALOG_PAGE_SIZE)
+      : id === 'animebbg' ? Math.ceil(remainingItems / ANIMEBBG_CATALOG_PAGE_SIZE)
       : id === 'leercapitulo' ? 4
       : id === 'onfmangas' ? Math.min(4, Math.ceil(remainingItems / 12))
       : id === 'mangaoni' ? (batch.length ? 4 : 3)
         : id === 'olympusscanlation' ? Math.ceil(remainingItems / OLYMPUS_CATALOG_PAGE_SIZE) : 2;
-    const group = !window.cytlex?.httpGet && FIXED_PAGE_SOURCES.has(id)
+    const group = !window.cytlex?.httpGet && (FIXED_PAGE_SOURCES.has(id) || id === 'animebbg')
       && (id === 'anzmanga' ? remainingItems > ANZMANGA_CATALOG_PAGE_SIZE
+        : id === 'animebbg' ? remainingItems > ANIMEBBG_CATALOG_PAGE_SIZE
         : id === 'onfmangas' || id === 'mangaoni'
         || (id === 'olympusscanlation' ? remainingItems > OLYMPUS_CATALOG_PAGE_SIZE
           : remainingItems >= 20))

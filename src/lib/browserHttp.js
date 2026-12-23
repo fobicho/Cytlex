@@ -97,6 +97,7 @@ export function browserImageUrl(url, referer = '') {
       || hostname === 'www.leercapitulo.co' || hostname === 'leercapitulo.co' || hostname.endsWith('.t34798ndc.com')
       || hostname === 'zonatmo.org' || hostname.endsWith('.zonatmo.org')
       || hostname === 'anzmanga25.com' || hostname === 'www.anzmanga25.com'
+      || hostname === 'animebbg.net' || hostname.endsWith('.animebbg.net')
       || hostname === 'jumpg-assets.tokyo-cdn.com' || hostname === 'jumpg-assets3.tokyo-cdn.com';
     if (hostname === 'intomanga.com' || hostname.endsWith('.intomanga.com') || onfCdn || mangaDexImage || sourceImage || (hostname === 'onfmangas.com' && referer)) {
       const proxy = new URL(proxyUrl(url));

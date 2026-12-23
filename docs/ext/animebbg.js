@@ -28,10 +28,18 @@ export default function createSource({ fetchText, parse }) {
     const link = row.querySelector('.abbgBib-row-title a[href], .search-comic-title a[href]')
       || row.querySelector('a[href*="/obras/"]');
     const cover = row.querySelector('img');
+    const coverSrcset = cover?.closest('picture')?.querySelector('source[srcset]')?.getAttribute('srcset')
+      || cover?.getAttribute('srcset')
+      || '';
+    const bestCover = coverSrcset.split(',').map((candidate) => {
+      const [src, descriptor = ''] = candidate.trim().split(/\s+/);
+      const width = Number.parseFloat(descriptor);
+      return { src, width: descriptor.endsWith('w') ? width : 0 };
+    }).sort((a, b) => b.width - a.width)[0]?.src;
     return {
       url: abs(link?.getAttribute('href')),
       title: clean(link?.textContent),
-      cover: abs(cover?.getAttribute('src')),
+      cover: abs(bestCover || cover?.getAttribute('src')),
       type: clean(row.querySelector('.abbgBib-row-pill-origin')?.textContent),
       lastChapter: ''
     };
