@@ -520,6 +520,60 @@ function mangaPlusTitleCatalogJson(bytes) {
   return { success: { allTitlesViewV2: { allTitlesGroup: groups } } };
 }
 
+function mangaPlusTitleDetailJson(bytes) {
+  const decodeText = (value) => new TextDecoder().decode(value);
+  let success;
+  mangaPlusFields(bytes, (field, wire, value) => { if (field === 1 && wire === 2) success = value; });
+  if (!success) throw new Error('MangaPlus title detail is missing its success data');
+
+  let detail;
+  mangaPlusFields(success, (field, wire, value) => { if (field === 8 && wire === 2) detail = value; });
+  if (!detail) throw new Error('MangaPlus title detail has an unexpected response');
+
+  const title = {};
+  const chapter = (bytes) => {
+    const result = {};
+    mangaPlusFields(bytes, (field, wire, value) => {
+      if (field === 1 && wire === 0) result.titleId = value;
+      else if (field === 2 && wire === 0) result.chapterId = value;
+      else if (field === 3 && wire === 2) result.name = decodeText(value);
+      else if (field === 4 && wire === 2) result.subTitle = decodeText(value);
+      else if (field === 5 && wire === 2) result.thumbnailUrl = decodeText(value);
+      else if (field === 6 && wire === 0) result.startTimeStamp = value;
+      else if (field === 9 && wire === 0) result.isVerticalOnly = Boolean(value);
+    });
+    return result;
+  };
+  const groups = [];
+  let titleImageUrl = '';
+  let overview = '';
+  mangaPlusFields(detail, (field, wire, value) => {
+    if (field === 1 && wire === 2) {
+      mangaPlusFields(value, (titleField, titleWire, titleValue) => {
+        if (titleField === 1 && titleWire === 0) title.titleId = titleValue;
+        else if (titleField === 2 && titleWire === 2) title.name = decodeText(titleValue);
+        else if (titleField === 3 && titleWire === 2) title.author = decodeText(titleValue);
+        else if (titleField === 4 && titleWire === 2) title.portraitImageUrl = decodeText(titleValue);
+        else if (titleField === 5 && titleWire === 2) title.landscapeImageUrl = decodeText(titleValue);
+        else if (titleField === 7 && titleWire === 0) title.language = titleValue;
+      });
+    } else if (field === 2 && wire === 2) titleImageUrl = decodeText(value);
+    else if (field === 3 && wire === 2) overview = decodeText(value);
+    else if (field === 28 && wire === 2) {
+      const group = { firstChapterList: [], midChapterList: [], lastChapterList: [] };
+      mangaPlusFields(value, (groupField, groupWire, groupValue) => {
+        if (groupField === 1 && groupWire === 2) group.chapterNumbers = decodeText(groupValue);
+        else if (groupField >= 2 && groupField <= 4 && groupWire === 2) {
+          const key = ['firstChapterList', 'midChapterList', 'lastChapterList'][groupField - 2];
+          group[key].push(chapter(groupValue));
+        }
+      });
+      groups.push(group);
+    }
+  });
+  return { success: { titleDetailView: { title, titleImageUrl, overview, chapterListGroup: groups } } };
+}
+
 async function fetchBatchItem(item, request) {
   const target = validateTarget(item?.url);
   if (!target) {
@@ -596,9 +650,15 @@ async function fetchBatchItem(item, request) {
       && target.pathname === '/api/title_list/allV2'
       && upstream.ok
       && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
+    const isMangaPlusTitleDetail = target.hostname === 'jumpg-webapi.tokyo-cdn.com'
+      && target.pathname === '/api/title_detailV3'
+      && upstream.ok
+      && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
     const text = responseBody
       ? isMangaPlusTitleCatalog
         ? JSON.stringify(mangaPlusTitleCatalogJson(new Uint8Array(await new Response(responseBody).arrayBuffer())))
+        : isMangaPlusTitleDetail
+          ? JSON.stringify(mangaPlusTitleDetailJson(new Uint8Array(await new Response(responseBody).arrayBuffer())))
         : await new Response(responseBody).text()
       : '';
     const onfCookie = target.hostname === 'onfmangas.com'
@@ -808,7 +868,7 @@ function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
     }
   };
   const scanJson = (value, key = '', depth = 0) => {
-    if (depth > 6 || candidates.size >= limit) return;
+    if (depth > (sourceId === 'mangaplus' ? 7 : 6) || candidates.size >= limit) return;
     if (typeof value === 'string') {
       if (imageKey.test(key) && !(sourceId === 'olympusscanlation' && /srcset/i.test(key))) add(value, key);
       if (/<(?:img|source)\b/i.test(value)) scanHtml(value);
@@ -1285,20 +1345,21 @@ async function handleCombinedSearchRequest(request) {
           if ((catalogCoverRequest || onfCatalog || olympusCatalog || onfDetail || leerCapituloCatalog || mangaOniCatalog)
             && Number(result.status) >= 200 && Number(result.status) < 300 && !result.fallback) {
             const remaining = Math.max(0, imageSubrequestLimit - catalogImageUrls.size);
+            const sourceImageLimit = sourceId === 'mangaplus' ? Math.min(40, remaining) : remaining;
             const detailCover = onfDetail ? onfMangaCover(result.text || '', result.url || target.href) : '';
             const imageSourceId = leerCapituloCatalog ? 'leercapitulo' : sourceId;
             const queuedCoverUrls = (onfCatalog || catalogCoverRequest || mangaOniCatalog) && Array.isArray(item.catalogCoverUrls)
               ? [...new Set(item.catalogCoverUrls.map((url) => validateTarget(url)?.href).filter(Boolean))]
                 .filter((url) => !catalogImageUrls.has(url))
-                .slice(0, remaining)
+                .slice(0, sourceImageLimit)
               : [];
-            const scanLimit = Math.max(0, remaining - queuedCoverUrls.length);
+            const scanLimit = Math.max(0, sourceImageLimit - queuedCoverUrls.length);
             const scannedCoverUrls = target && scanLimit && !detailCover
               ? catalogImageCandidates(result.text || '', result.contentType || '', imageSourceId, result.url || target.href, scanLimit)
                 .filter((url) => !catalogImageUrls.has(url) && !queuedCoverUrls.includes(url))
               : [];
-            const urls = target && remaining
-              ? (detailCover ? [detailCover] : [...queuedCoverUrls, ...scannedCoverUrls]).slice(0, remaining)
+            const urls = target && sourceImageLimit
+              ? (detailCover ? [detailCover] : [...queuedCoverUrls, ...scannedCoverUrls]).slice(0, sourceImageLimit)
               : [];
             urls.forEach((url) => catalogImageUrls.add(url));
             await send({ type: 'result', index, result: totalResponseBytes <= PROXY_BATCH_TOTAL_RESPONSE_MAX_BYTES

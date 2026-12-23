@@ -725,6 +725,22 @@ export default function Sidebar({ tutorialNavOnly = false }) {
 
         <div className="relative z-[1] mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
           {activeUsersEnabled && (
+            <div className="relative">
+              {theme === 'chainsaw-man' && (
+                <img
+                  src="/yoru-pochita.png"
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="pointer-events-none absolute left-1/2 block select-none"
+                  style={{
+                    bottom: 'calc(100% - 4px)',
+                    width: `${Math.max(56, Math.round((collapsed ? 64 : 112) * scale))}px`,
+                    transform: 'translateX(-50%) rotate(-2deg)',
+                    filter: 'drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28))',
+                  }}
+                />
+              )}
             <div
               title={`${activeUsersCount} ${activeUsersStatus}`}
               className="sidebar-active-users relative flex min-w-0 items-center overflow-hidden"
@@ -766,6 +782,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   </span>
                 </>
               )}
+            </div>
             </div>
           )}
           <div inert={tutorialNavOnly} className="shrink-0" style={{ padding: '0px' }}>

@@ -60,8 +60,12 @@ export default function createSource({ fetchText }) {
     if (titlesCache && Date.now() - titlesCacheAt < 5 * 60 * 1000) return titlesCache;
     const result = await request('/title_list/allV2?lang=spa&clang=spa', requestId);
     const groups = result.allTitlesViewV2?.allTitlesGroup || result.allTitlesView?.allTitlesGroup || [];
-    const titles = groups.flatMap((group) => group.titles || [])
-      .map((entry) => entry.title || entry)
+    const titles = groups.map((group) => {
+      const editions = (group.titles || []).map((entry) => entry.title || entry);
+      return editions.find((title) => Number(title.language) === 1)
+        || editions.find((title) => Number(title.language) === 0)
+        || editions[0];
+    })
       .filter((title) => title?.titleId && title?.name);
     titlesCache = [...new Map(titles.map((title) => [String(title.titleId), title])).values()];
     titlesCacheAt = Date.now();
@@ -117,7 +121,7 @@ export default function createSource({ fetchText }) {
   async function detail(url) {
     const id = titleIdFromUrl(url);
     if (!id) throw new Error('No se pudo identificar el manga de MANGA Plus.');
-    const result = await request(`/title_detailV3?format=json&title_id=${encodeURIComponent(id)}&lang=spa&clang=spa`);
+    const result = await request(`/title_detailV3?title_id=${encodeURIComponent(id)}&lang=spa&clang=spa`);
     const view = result.titleDetailView;
     const title = view?.title;
     if (!title) throw new Error('MANGA Plus no encontró los datos de este manga.');
