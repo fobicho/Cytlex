@@ -737,7 +737,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   transition={sidebarTransition}
                   className="pointer-events-none absolute left-1/2 z-10 block select-none"
                   style={{
-                    bottom: 'calc(100% - 6px)',
+                    bottom: 'calc(100% - 2px)',
                     transform: 'translateX(-50%) rotate(-2deg)',
                     filter: 'drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28))',
                   }}

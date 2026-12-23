@@ -10,8 +10,8 @@ export async function fetchChapterPages(chapterUrl, sourceId, signal, { retryFre
   if (canUseOptimizedLoader && sourceId.startsWith('mangadex')) {
     return fetchMangaDexChapter(chapterUrl, signal);
   }
-  if (canUseOptimizedLoader && sourceId === 'mangaplus') {
-    return fetchMangaPlusChapter(chapterUrl, signal);
+  if (canUseOptimizedLoader && (sourceId === 'mangaplus' || sourceId === 'mangaplus-en')) {
+    return fetchMangaPlusChapter(chapterUrl, signal, sourceId);
   }
   if (canUseOptimizedLoader && sourceId === 'achymanga') {
     try { chapter = await fetchAchyChapter(chapterUrl, signal); } catch (error) { if (signal?.aborted) throw error; optimizedError = error; }

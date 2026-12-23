@@ -883,11 +883,12 @@ export function fetchAnzMangaChapter(url, signal) {
   return fetchCombinedChapter(url, signal, 'anzmanga', url);
 }
 
-export function fetchMangaPlusChapter(url, signal) {
+export function fetchMangaPlusChapter(url, signal, sourceId = 'mangaplus') {
   const match = new URL(url).pathname.match(/\/viewer\/(\d+)\/(\d+)/);
   if (!match) throw new Error('No se pudo identificar el capÃ­tulo de MANGA Plus.');
   const [, , chapterId] = match;
-  const target = `https://jumpg-webapi.tokyo-cdn.com/api/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=spa`;
+  const language = sourceId === 'mangaplus-en' ? 'eng' : 'spa';
+  const target = `https://jumpg-webapi.tokyo-cdn.com/api/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=${language}`;
   return fetchCombinedChapter(target, signal, 'mangaplus', 'https://mangaplus.shueisha.co.jp/');
 }
 
