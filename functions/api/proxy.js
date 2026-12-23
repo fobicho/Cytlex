@@ -523,8 +523,27 @@ function mangaPlusTitleCatalogJson(bytes) {
 function mangaPlusTitleDetailJson(bytes) {
   const decodeText = (value) => new TextDecoder().decode(value);
   let success;
-  mangaPlusFields(bytes, (field, wire, value) => { if (field === 1 && wire === 2) success = value; });
-  if (!success) throw new Error('MangaPlus title detail is missing its success data');
+  let errorResult;
+  mangaPlusFields(bytes, (field, wire, value) => {
+    if (field === 1 && wire === 2) success = value;
+    else if (field === 2 && wire === 2) errorResult = value;
+  });
+  if (!success) {
+    let popup;
+    if (errorResult) mangaPlusFields(errorResult, (field, wire, value) => {
+      if (field === 2 && wire === 2) popup = value;
+    });
+    const error = { message: 'MANGA Plus devolvió un error de API.' };
+    if (popup) {
+      const englishPopup = {};
+      mangaPlusFields(popup, (field, wire, value) => {
+        if (field === 1 && wire === 2) englishPopup.subject = decodeText(value);
+        else if (field === 2 && wire === 2) englishPopup.body = decodeText(value);
+      });
+      if (englishPopup.subject || englishPopup.body) error.englishPopup = englishPopup;
+    }
+    return { error };
+  }
 
   let detail;
   mangaPlusFields(success, (field, wire, value) => { if (field === 8 && wire === 2) detail = value; });

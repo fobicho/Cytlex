@@ -121,7 +121,7 @@ export default function createSource({ fetchText }) {
   async function detail(url) {
     const id = titleIdFromUrl(url);
     if (!id) throw new Error('No se pudo identificar el manga de MANGA Plus.');
-    const result = await request(`/title_detailV3?title_id=${encodeURIComponent(id)}&lang=spa&clang=spa`);
+    const result = await request(`/title_detailV3?title_id=${encodeURIComponent(id)}&clang=spa`);
     const view = result.titleDetailView;
     const title = view?.title;
     if (!title) throw new Error('MANGA Plus no encontró los datos de este manga.');
@@ -159,7 +159,7 @@ export default function createSource({ fetchText }) {
     const match = parsed.pathname.match(/\/viewer\/(\d+)\/(\d+)/);
     if (!match) throw new Error('No se pudo identificar el capítulo de MANGA Plus.');
     const [, titleId, chapterId] = match;
-    const result = await request(`/manga_viewer_v3?format=json&chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&lang=spa&clang=spa`);
+    const result = await request(`/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=spa`);
     const viewer = result.mangaViewer;
     if (!viewer?.pages?.length) throw new Error('Este capítulo no está disponible para lectura en la web de MANGA Plus.');
     const token = clean(viewer.viewToken);
