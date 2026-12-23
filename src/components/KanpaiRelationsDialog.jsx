@@ -159,7 +159,7 @@ export default function KanpaiRelationsDialog({ open, onClose, mediaId }) {
       onClose={onClose}
       scale={scale}
       className="max-w-2xl h-[min(52rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] flex flex-col"
-      bodyClassName="page-content-scroll min-h-0 flex-1 overflow-y-auto"
+      bodyClassName="page-content-scroll balanced-scrollbar-gutter min-h-0 flex-1 overflow-y-auto"
       onBodyScroll={handleBodyScroll}
       bodyPaddingTop={12}
     >

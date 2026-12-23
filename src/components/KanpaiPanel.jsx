@@ -55,6 +55,17 @@ const mediaDetailsById = new Map();
 const titleOf = (media) => media?.title?.spanish || media?.title?.english || media?.title?.romaji || media?.title?.native || 'Sin título';
 const coverOf = (media) => media?.cover?.large || media?.cover?.medium || '';
 const genresOf = (media) => (Array.isArray(media?.genres) ? media.genres : []).map((genre) => typeof genre === 'string' ? genre : genre?.name).filter(Boolean);
+const compact = (value) => {
+  const number = Number(value);
+  return number >= 1000 ? `${(number / 1000).toFixed(number >= 10000 ? 0 : 1)}k` : String(number);
+};
+const formatMediaDate = (date, language) => {
+  const year = Number(date?.year);
+  if (!year) return '';
+  const value = new Date(Date.UTC(year, Math.max(0, Number(date.month || 1) - 1), Number(date.day || 1)));
+  const options = { year: 'numeric', ...(date.month ? { month: 'short' } : {}), ...(date.day ? { day: 'numeric' } : {}) };
+  return new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'es-ES', options).format(value);
+};
 const formatLabel = (media, t) => {
   const format = String(media?.format || media?.type || '').trim();
   if (!format) return '';
@@ -113,6 +124,8 @@ async function completeSearchResults(items) {
 function KanpaiSearchResult({ media, onSelect, mediaInfo, language, t, scale, coverScale }) {
   const author = kanpaiAuthors(media);
   const genres = genresOf(media);
+  const status = t(MEDIA_STATUS[media?.status] || media?.status || '');
+  const infoItems = mediaInfo.split(/\s+\u00b7\s+/u);
   const rating = media.averageScore ?? media.bayesian_rating
     ?? (media.stats?.scored_count > 0 ? media.stats.score : null);
 
@@ -128,7 +141,9 @@ function KanpaiSearchResult({ media, onSelect, mediaInfo, language, t, scale, co
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{titleOf(media)}</span>
         {author && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{author}</span>}
-        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">{mediaInfo}</span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          {infoItems.map((info, index) => <span key={`${info}-${index}`} className={info === status ? 'font-semibold text-primary' : ''}>{index > 0 && <span aria-hidden="true"> · </span>}{info}</span>)}
+        </span>
         {!!genres.length && (
           <span role="group" aria-label={t('Géneros')} className="mt-2 flex flex-wrap gap-1.5">
             {genres.slice(0, 6).map((genre) => <Badge key={genre} variant="outline" className="rounded-none border-border/60 bg-secondary/30 px-2 py-0.5 text-secondary-foreground" style={{ fontSize: fontPx(12, scale, 10) }}>{genreLabel(genre, language, t)}</Badge>)}
@@ -137,7 +152,11 @@ function KanpaiSearchResult({ media, onSelect, mediaInfo, language, t, scale, co
       </span>
       <span className="shrink-0 text-right">
         <span className="block text-sm font-semibold" title={t(rating == null ? 'Sin valoración' : 'Puntuación media de los usuarios en KanpaiWiki')}>{rating ?? '–'}</span>
-        {media.popularity != null && <span className="block text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }}>{media.popularity}</span>}
+        {(media.popularity ?? media.stats?.members_count) != null && (
+          <span className="block text-muted-foreground" style={{ fontSize: fontPx(11, scale, 9) }} title={t('Personas con esta obra en KanpaiWiki')}>
+            {compact(media.popularity ?? media.stats.members_count)}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -349,7 +368,8 @@ export default function KanpaiPanel({ mangaUrl, sourceId, title, open, onClose }
 
   const mediaInfo = (media) => [
     formatLabel(media, t),
-    MEDIA_STATUS[media?.status] || media?.status,
+    t(MEDIA_STATUS[media?.status] || media?.status || ''),
+    formatMediaDate(media?.start_date, language),
     media?.chapters != null ? `${media.chapters} ${t('capítulos')}` : ''
   ].filter(Boolean).join(' · ');
 

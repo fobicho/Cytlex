@@ -306,7 +306,9 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
                 {results.map((entry) => {
                   const cover = coverOf(entry);
                   const rating = entry.bayesian_rating ?? entry.rating;
-                  const resultInfo = ['Manga', entry.year, entry.country?.toUpperCase(), statusLabel(entry)].filter(Boolean);
+                  const publicationStatus = statusLabel(entry);
+                  const localizedPublicationStatus = publicationStatus ? t(publicationStatus) : '';
+                  const resultInfo = ['Manga', entry.year, entry.country?.toUpperCase(), localizedPublicationStatus].filter(Boolean);
                   return (
                     <button
                       key={entry.hid}
@@ -321,7 +323,7 @@ export default function ComickPanel({ mangaUrl, sourceId, title, open, onClose }
                         <span className="block truncate text-sm font-semibold">{titleOf(entry)}</span>
                         {entry.author && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{entry.author}</span>}
                         <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                          {resultInfo.map((info, index) => <span key={`${info}-${index}`} className="inline-flex items-center gap-1.5">{index > 0 && <span aria-hidden="true">·</span>}{info}</span>)}
+                          {resultInfo.map((info, index) => <span key={`${info}-${index}`} className={`inline-flex items-center gap-1.5 ${info === localizedPublicationStatus ? 'font-semibold text-primary' : ''}`}>{index > 0 && <span aria-hidden="true">·</span>}{info}</span>)}
                         </span>
                         {entry.description && <span className="mt-2 line-clamp-2 text-xs text-muted-foreground">{entry.description}</span>}
                       </span>

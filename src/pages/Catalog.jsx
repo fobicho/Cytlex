@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Search, Loader2, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Search, Loader2, ChevronRight, ChevronLeft, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { api } from '../lib/api.js';
@@ -952,9 +952,28 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
                   height: px(32, scale, 28),
                   fontSize: fontPx(14, scale),
                   paddingLeft: px(12, scale, 9),
-                  paddingRight: px(40, scale, 34)
+                  paddingRight: px(q ? 76 : 40, scale, q ? 64 : 34)
                 }}
               />
+              {q && (
+                <button
+                  type="button"
+                  aria-label={tr('Limpiar búsqueda')}
+                  onClick={() => {
+                    setQ('');
+                    lastSearch.q = '';
+                    const params = new URLSearchParams(activeSearch);
+                    params.delete('q');
+                    const search = params.toString();
+                    navigate({ pathname: loc.pathname, search: search ? `?${search}` : '' }, { replace: true });
+                    searchRef.current?.querySelector('input')?.focus();
+                  }}
+                  className="absolute inset-y-0 grid place-items-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  style={{ right: px(36, scale, 30), width: px(36, scale, 30) }}
+                >
+                  <X aria-hidden="true" style={{ width: px(16, scale, 14), height: px(16, scale, 14) }} />
+                </button>
+              )}
               <button
                 type="button"
                 aria-label={tr('Buscar en todas las extensiones')}

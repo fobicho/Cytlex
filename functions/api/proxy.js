@@ -1079,6 +1079,24 @@ function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
     }
   };
 
+  if ((sourceId === 'mangaplus' || sourceId === 'mangaplus-en')
+    && (/json/i.test(contentType) || /^[\[{]/.test(text.trimStart()))) {
+    try {
+      const data = JSON.parse(text);
+      const groups = data?.success?.allTitlesViewV2?.allTitlesGroup || data?.success?.allTitlesView?.allTitlesGroup || [];
+      const language = sourceId === 'mangaplus-en' ? 0 : 1;
+      for (const group of groups) {
+        for (const entry of group.titles || []) {
+          const title = entry.title || entry;
+          if (Number(title.language) !== language) continue;
+          add(title.portraitImageUrl || title.favoriteImageUrl || title.landscapeImageUrl, 'cover');
+          if (candidates.size >= limit) break;
+        }
+        if (candidates.size >= limit) break;
+      }
+    } catch {}
+    if (candidates.size) return [...candidates].slice(0, limit);
+  }
   if (/json/i.test(contentType) || /^[\[{]/.test(text.trimStart())) {
     try { scanJson(JSON.parse(text)); } catch { scanHtml(text); }
   } else if (sourceId === 'leercapitulo') {
@@ -1423,7 +1441,7 @@ async function handleCombinedSearchRequest(request) {
           if ((catalogCoverRequest || onfCatalog || olympusCatalog || onfDetail || leerCapituloCatalog || mangaOniCatalog)
             && Number(result.status) >= 200 && Number(result.status) < 300 && !result.fallback) {
             const remaining = Math.max(0, imageSubrequestLimit - catalogImageUrls.size);
-            const sourceImageLimit = sourceId === 'mangaplus' ? Math.min(40, remaining) : remaining;
+            const sourceImageLimit = ['mangaplus', 'mangaplus-en'].includes(sourceId) ? Math.min(40, remaining) : remaining;
             const detailCover = onfDetail ? onfMangaCover(result.text || '', result.url || target.href) : '';
             const imageSourceId = leerCapituloCatalog ? 'leercapitulo' : sourceId;
             const queuedCoverUrls = (onfCatalog || catalogCoverRequest || mangaOniCatalog) && Array.isArray(item.catalogCoverUrls)

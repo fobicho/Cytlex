@@ -733,9 +733,6 @@ function CharactersDialog({ open, onClose, mediaId, connected }) {
                 <ChevronLeft className="w-4 h-4 mr-2 rotate-90" />
               )}
               {t('Cargar más')}
-              <span className="opacity-70 ml-2">
-                {list.length}/{total}
-              </span>
             </Button>
           )}
         </div>

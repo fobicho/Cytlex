@@ -961,6 +961,10 @@
   scrollbar-gutter: stable;
 }
 
+.balanced-scrollbar-gutter {
+  scrollbar-gutter: stable both-edges;
+}
+
 .category-picker-list {
   scrollbar-gutter: stable;
   scrollbar-width: none;
