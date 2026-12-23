@@ -73,7 +73,7 @@ export default function createSource(context) {
     const result = await request(`/title_list/allV2?lang=${encodeURIComponent(apiLang)}&clang=${encodeURIComponent(contentLang)}`, requestId);
     const groups = result.allTitlesViewV2?.allTitlesGroup || result.allTitlesView?.allTitlesGroup || [];
     const titles = groups.flatMap((group) => (group.titles || []).map((entry) => entry.title || entry))
-      .filter((title) => title?.titleId && title?.name && Number(title.language) === language);
+      .filter((title) => title?.titleId && title?.name && Number(title.language ?? 0) === language);
     titlesCache = [...new Map(titles.map((title) => [String(title.titleId), title])).values()];
     titlesCacheAt = Date.now();
     return titlesCache;

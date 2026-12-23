@@ -172,7 +172,7 @@
     "id": "mangaplus",
     "name": "MANGA Plus",
     "lang": "es",
-    "version": "1.0.9",
+    "version": "1.1.0",
     "type": "module",
     "contentWarning": "SAFE",
     "main": "ext/mangaplus.js",

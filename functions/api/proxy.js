@@ -1091,7 +1091,7 @@ function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
       for (const group of groups) {
         for (const entry of group.titles || []) {
           const title = entry.title || entry;
-          if (Number(title.language) !== language) continue;
+          if (Number(title.language ?? 0) !== language) continue;
           add(title.portraitImageUrl || title.favoriteImageUrl || title.landscapeImageUrl, 'cover');
           if (candidates.size >= limit) break;
         }
