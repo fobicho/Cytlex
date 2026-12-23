@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cytlex-app-shell-v3';
+const CACHE_NAME = 'cytlex-app-shell-__CYTLEX_BUILD_ID__';
 const APP_ROOT = new URL('./', self.registration.scope);
 const ASSET_PATTERN = /\.(?:js|jsx|mjs|css|woff2?|ttf|svg|webmanifest)$/i;
 

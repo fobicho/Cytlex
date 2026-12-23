@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import dns, { setDefaultResultOrder } from 'node:dns';
 import { Readable } from 'node:stream';
 import { onRequest as handleWebProxy } from './functions/api/proxy.js';
@@ -75,8 +78,27 @@ function configureWebProxy(server) {
   });
 }
 
+function stampServiceWorker() {
+  return {
+    name: 'cytlex-stamp-service-worker',
+    apply: 'build',
+    async closeBundle() {
+      const serviceWorkerPath = resolve('dist/sw.js');
+      const assetsPath = resolve('dist/assets');
+      const assetNames = (await readdir(assetsPath)).filter((name) => /\.(?:js|css)$/i.test(name)).sort();
+      const version = createHash('sha256');
+      for (const name of assetNames) {
+        version.update(name);
+        version.update(await readFile(resolve(assetsPath, name)));
+      }
+      const source = await readFile(serviceWorkerPath, 'utf8');
+      await writeFile(serviceWorkerPath, source.replace('__CYTLEX_BUILD_ID__', version.digest('hex').slice(0, 12)));
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), {
+  plugins: [react(), stampServiceWorker(), {
     name: 'cytlex-web-proxy',
     configureServer: (server) => configureWebProxy(server),
     configurePreviewServer: (server) => configureWebProxy(server)
