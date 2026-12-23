@@ -3,7 +3,6 @@ let readerFullscreenPromise = null;
 
 export function enterReaderFullscreen() {
   if (typeof document === 'undefined'
-    || !window.matchMedia?.('(pointer: coarse)').matches
     || document.fullscreenElement
     || !document.documentElement.requestFullscreen) return;
 
@@ -21,7 +20,7 @@ export function enterReaderFullscreen() {
 }
 
 export function exitReaderFullscreen() {
-  if (!readerFullscreenRequested) return;
+  if (!readerFullscreenRequested && !document.fullscreenElement) return;
   readerFullscreenRequested = false;
 
   const exit = () => {
@@ -33,4 +32,9 @@ export function exitReaderFullscreen() {
 
   if (document.fullscreenElement) exit();
   else readerFullscreenPromise?.then(exit).catch(() => { readerFullscreenPromise = null; });
+}
+
+export function toggleReaderFullscreen() {
+  if (document.fullscreenElement) exitReaderFullscreen();
+  else enterReaderFullscreen();
 }

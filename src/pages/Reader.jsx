@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Maximize, Minimize } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { extensions, isExtensionAllowed } from '../lib/extensions.js';
 import { settings } from '../lib/settings.js';
@@ -24,6 +24,7 @@ import { useToast } from '../components/Toast.jsx';
 import { cn } from '../lib/utils.js';
 import { useScale, px, fontPx } from '../lib/useScale.js';
 import { useI18n } from '../lib/i18n.js';
+import { toggleReaderFullscreen } from '../lib/readerFullscreen.js';
 
 const chapterUrlKey = (value) => {
   try {
@@ -431,6 +432,13 @@ function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFa
 
 export default function Reader() {
   const { t } = useI18n();
+  const [isReaderFullscreen, setIsReaderFullscreen] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
+  useEffect(() => {
+    const updateFullscreenState = () => setIsReaderFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', updateFullscreenState);
+    updateFullscreenState();
+    return () => document.removeEventListener('fullscreenchange', updateFullscreenState);
+  }, []);
   const loc = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(loc.search);
@@ -1525,7 +1533,7 @@ export default function Reader() {
         }}
       >
         <h1
-          className="reader-back-title relative col-start-1 row-start-1 flex min-w-0 items-center justify-between gap-1"
+          className="reader-back-title relative col-start-1 row-start-1 flex min-w-0 items-center justify-between gap-1 pr-10 md:pr-0"
           title={mangaTitle}
           style={{ '--reader-detail-inset': `${detailInset}px`, '--reader-back-offset-y': `${readerBackOffsetY}px` }}
         >
@@ -1647,6 +1655,18 @@ export default function Reader() {
             options={pageOptions}
           />
         </fieldset>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="absolute right-2 top-1 z-10 size-9 shrink-0 hover:bg-transparent hover:text-foreground md:static md:col-start-3 md:row-start-1 md:justify-self-end"
+          title={isReaderFullscreen ? t('Salir de pantalla completa') : t('Entrar en pantalla completa')}
+          aria-label={isReaderFullscreen ? t('Salir de pantalla completa') : t('Entrar en pantalla completa')}
+          aria-pressed={isReaderFullscreen}
+          onClick={toggleReaderFullscreen}
+        >
+          {isReaderFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+        </Button>
       </header>
 
       <div className={cn('relative min-h-0 min-w-0 flex-1 overflow-hidden', (chapterTransition || chUrl !== chapterUrl) && 'pointer-events-none')}>

@@ -35,7 +35,6 @@ import { tracking } from '../lib/tracking.js';
 import { browserImageUrl, sourceErrorMessage } from '../lib/browserHttp.js';
 import Catalog from './Catalog.jsx';
 import { useI18n } from '../lib/i18n.js';
-import { enterReaderFullscreen } from '../lib/readerFullscreen.js';
 
 const SYNOPSIS_CONTROL_SIZE = 24;
 const SYNOPSIS_CONTROL_GAP = 4;
@@ -351,9 +350,6 @@ const ChapterRow = memo(function ChapterRow({
       onClick={(e) => {
         e.currentTarget.blur();
         saveDetailScroll(mangaUrl);
-        if (!e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-          enterReaderFullscreen();
-        }
       }}
       to={`/leer?u=${encodeURIComponent(chapter.url)}&m=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}&t=${encodeURIComponent(mangaTitle)}&from=${fromParam}${readerBackParam}`}
     >
@@ -1754,7 +1750,6 @@ const Detail = memo(function Detail({ locationOverride, active, activeRef }) {
             onClick={(e) => {
               e.currentTarget.blur();
               saveDetailScroll(mangaUrl);
-              enterReaderFullscreen();
               navigate(`/leer?u=${encodeURIComponent(currentChapter.url)}&m=${encodeURIComponent(mangaUrl)}&s=${encodeURIComponent(sourceId)}&t=${encodeURIComponent(d?.title || previewTitle || savedManga?.title || '')}&from=${fromParam}${readerBackParam}`);
             }}
             style={{

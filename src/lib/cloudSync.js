@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { libraryKey, lib } from './library.js';
 import { progress } from './progress.js';
-import { extensions, isExtensionAllowed, EXTENSION_INSTALLED_EVENT, isAdultExtension } from './extensions.js';
+import { extensions, isExtensionAllowed, isNewer, EXTENSION_INSTALLED_EVENT, isAdultExtension } from './extensions.js';
 import { settings } from './settings.js';
 import { tracking } from './tracking.js';
 import {
@@ -540,7 +540,7 @@ async function reconcileExtensions(snapshot) {
   const repoUrl = settings.get().extIndexUrl?.trim() || DEFAULT_REPOSITORY;
   let repository;
   try {
-    repository = await extensions.repoIndex(repoUrl);
+    repository = await extensions.repoIndex(repoUrl, { refresh: true });
   } catch (error) {
     return { records: current, previous: current, installedIds: [], warning: `No se pudo consultar el repositorio de extensiones: ${error.message}` };
   }
@@ -550,7 +550,7 @@ async function reconcileExtensions(snapshot) {
   const manifests = new Map();
   desired.forEach((item) => {
     const manifest = repository.find((entry) => entry.id === item.id);
-    if (!manifest || String(manifest.version || '0') !== String(item.version || '0')) {
+    if (!manifest) {
       missing.push(item.id);
       return;
     }
@@ -565,7 +565,8 @@ async function reconcileExtensions(snapshot) {
   const installedIds = [];
   for (const [id, manifest] of manifests) {
     const installed = records.find((record) => record.manifest.id === id);
-    if (installed && String(installed.installedVersion || installed.manifest.version || '0') === String(manifest.version || '0')) continue;
+    const installedVersion = installed?.installedVersion || installed?.manifest.version || '0';
+    if (installed && !isNewer(manifest.version || '0', installedVersion)) continue;
     try {
       const prepared = await extensions.prepareSyncRecord(manifest, repoUrl);
       const index = records.findIndex((record) => record.manifest.id === id);
