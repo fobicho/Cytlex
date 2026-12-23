@@ -696,6 +696,86 @@
     --warning: 38 75% 45%;
   }
 
+  [data-theme='kusuriya-no-hitorigoto'] {
+    --kusuriya-vermillion: 8 58% 58%;
+    --kusuriya-gold: 39 58% 62%;
+    --background: 164 20% 8%;
+    --foreground: 42 30% 92%;
+    --card: 164 17% 11%;
+    --card-foreground: 42 30% 92%;
+    --popover: 164 17% 11%;
+    --popover-foreground: 42 30% 92%;
+    --primary: 151 34% 57%;
+    --primary-foreground: 164 25% 9%;
+    --secondary: 160 12% 17%;
+    --secondary-foreground: 42 30% 92%;
+    --muted: 160 12% 17%;
+    --muted-foreground: 148 9% 66%;
+    --accent: 8 32% 21%;
+    --accent-foreground: 38 38% 93%;
+    --destructive: 5 68% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 155 12% 23%;
+    --input: 155 12% 23%;
+    --ring: 151 40% 60%;
+
+    --sidebar-background: 166 20% 7%;
+    --sidebar-foreground: 40 24% 68%;
+    --sidebar-accent: 8 28% 19%;
+    --sidebar-accent-foreground: 40 35% 93%;
+    --sidebar-border: 155 12% 21%;
+    --sidebar-ring: 151 40% 60%;
+
+    --chart-1: 151 40% 60%;
+    --chart-2: 8 58% 58%;
+    --chart-3: 38 58% 60%;
+    --chart-4: 205 19% 68%;
+    --chart-5: 42 31% 82%;
+
+    --success: 143 45% 48%;
+    --warning: 38 72% 60%;
+  }
+
+  [data-theme='kusuriya-no-hitorigoto'][data-mode='light'] {
+    --kusuriya-vermillion: 8 58% 47%;
+    --kusuriya-gold: 39 63% 46%;
+    --background: 40 35% 96%;
+    --foreground: 164 20% 14%;
+    --card: 42 40% 99%;
+    --card-foreground: 164 20% 14%;
+    --popover: 42 40% 99%;
+    --popover-foreground: 164 20% 14%;
+    --primary: 158 52% 31%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 39 35% 90%;
+    --secondary-foreground: 164 20% 15%;
+    --muted: 38 24% 92%;
+    --muted-foreground: 158 11% 39%;
+    --accent: 9 57% 90%;
+    --accent-foreground: 8 53% 30%;
+    --destructive: 0 68% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 38 20% 82%;
+    --input: 38 20% 82%;
+    --ring: 158 52% 31%;
+
+    --sidebar-background: 39 34% 92%;
+    --sidebar-foreground: 158 10% 36%;
+    --sidebar-accent: 9 55% 87%;
+    --sidebar-accent-foreground: 8 53% 30%;
+    --sidebar-border: 38 20% 82%;
+    --sidebar-ring: 158 52% 31%;
+
+    --chart-1: 158 52% 31%;
+    --chart-2: 8 58% 47%;
+    --chart-3: 38 63% 46%;
+    --chart-4: 205 30% 43%;
+    --chart-5: 164 18% 26%;
+
+    --success: 143 52% 34%;
+    --warning: 38 74% 43%;
+  }
+
   [data-theme='monocromatico'] {
     --background: 0 0% 8%;
     --foreground: 0 0% 94%;
@@ -2253,6 +2333,124 @@ input.tracking-list-search {
 .sidebar-glyph-track-static {
   animation: none;
   will-change: auto;
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-active-route-ribbon {
+  background-color: hsl(var(--sidebar-background));
+  background-image: linear-gradient(105deg, hsl(var(--primary) / 13%), hsl(var(--kusuriya-vermillion) / 7%));
+  box-shadow: inset 0 0 0 1px hsl(var(--kusuriya-gold) / 42%);
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-active-route-ribbon > span[aria-hidden='true'],
+:root[data-theme='kusuriya-no-hitorigoto'] .sidebar-donations-ribbon > span[aria-hidden='true'] {
+  width: 4px;
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(180deg, hsl(var(--kusuriya-vermillion)), hsl(var(--kusuriya-gold)));
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .sidebar-active-users,
+:root[data-theme='kusuriya-no-hitorigoto'] .sidebar-donations-ribbon {
+  background-color: hsl(var(--sidebar-background));
+  background-image: linear-gradient(105deg, hsl(var(--primary) / 8%), hsl(var(--kusuriya-gold) / 5%));
+  box-shadow: inset 0 0 0 1px hsl(var(--kusuriya-gold) / 32%);
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-herbs {
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf {
+  position: absolute;
+  top: -28px;
+  opacity: 0;
+  animation-name: cx-kusuriya-herb-fall, cx-kusuriya-herb-sway;
+  animation-duration: var(--fall-duration, 24s), var(--fall-duration, 24s);
+  animation-timing-function: linear, cubic-bezier(0.77, 0, 0.175, 1);
+  animation-delay: var(--fall-delay, 0s), var(--fall-delay, 0s);
+  animation-iteration-count: infinite;
+  animation-direction: normal;
+  will-change: transform, translate, opacity;
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-jade {
+  color: hsl(var(--primary));
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-gold {
+  color: hsl(var(--kusuriya-gold));
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-vermillion {
+  color: hsl(var(--kusuriya-vermillion));
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-static {
+  top: var(--still-top);
+  opacity: 0.22;
+  animation: none;
+  transform: rotate(var(--rotation-middle));
+  will-change: auto;
+}
+
+@keyframes cx-kusuriya-herb-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -5vh, 0) rotate(var(--rotation-start));
+  }
+  9% {
+    opacity: 0.48;
+  }
+  28% {
+    transform: translate3d(0, 27vh, 0) rotate(var(--rotation-middle));
+  }
+  52% {
+    transform: translate3d(0, 53vh, 0) rotate(var(--rotation-middle));
+  }
+  76% {
+    transform: translate3d(0, 79vh, 0) rotate(var(--rotation-end));
+  }
+  91% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 104vh, 0) rotate(var(--rotation-end));
+  }
+}
+
+@keyframes cx-kusuriya-herb-sway {
+  0% {
+    translate: 0 0;
+  }
+  20% {
+    translate: var(--sway-one) 0;
+  }
+  52% {
+    translate: var(--sway-three) 0;
+  }
+  76% {
+    translate: var(--sway-two) 0;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .sidebar-glyph-viewport {
+  font-family: 'Noto Sans SC Variable', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] main h1:not(.reader-back-title)::after {
+  display: block;
+  width: 28px;
+  height: 2px;
+  margin-top: 0.3em;
+  background: linear-gradient(90deg, hsl(var(--primary)), hsl(var(--kusuriya-vermillion)) 72%, hsl(var(--kusuriya-gold)));
+  content: '';
 }
 
 .sidebar-ribbon-segment {

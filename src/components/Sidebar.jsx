@@ -29,19 +29,80 @@ const navItems = [
 ];
 
 const SIDEBAR_GLYPHS = '彼らのすべての機器と器具はまるで命があるかのようだった';
+const SIDEBAR_CHINESE_GLYPHS = '药香宫廷医典草本珍珠兰花人参';
 const SIDEBAR_GLYPH_EPOCH = Date.now();
 const randomSidebarGlyphs = () =>
   Array.from({ length: 12 }, () => SIDEBAR_GLYPHS[Math.floor(Math.random() * SIDEBAR_GLYPHS.length)]).join('');
+const randomSidebarChineseGlyphs = () =>
+  Array.from(
+    { length: 12 },
+    () => SIDEBAR_CHINESE_GLYPHS[Math.floor(Math.random() * SIDEBAR_CHINESE_GLYPHS.length)],
+  ).join('');
+const randomInRange = (min, max) => min + Math.random() * (max - min);
 const randomBinaryGlyphs = () => Array.from({ length: 28 }, () => (Math.random() < 0.5 ? '0' : '1')).join('');
 const CONTENT_EASE = [0.23, 1, 0.32, 1];
 const SIDEBAR_TRANSITION = { type: 'spring', duration: 0.38, bounce: 0 };
 const SIDEBAR_SCALE_MIN = 0.72;
+
+function KusuriyaFallingHerbs({ reduceMotion, top }) {
+  const [leaves] = useState(() =>
+    Array.from({ length: 7 }, (_, index) => {
+      const windDirection = Math.random() < 0.5 ? -1 : 1;
+      return {
+        left: randomInRange(8, 88),
+        duration: randomInRange(18, 32),
+        delay: randomInRange(-30, 0),
+        size: randomInRange(14, 22),
+        stillTop: randomInRange(18, 82),
+        swayOne: windDirection * randomInRange(10, 20),
+        swayTwo: -windDirection * randomInRange(12, 24),
+        swayThree: windDirection * randomInRange(6, 14),
+        rotationStart: randomInRange(-18, 18),
+        rotationMiddle: randomInRange(-34, 34),
+        rotationEnd: randomInRange(-48, 48),
+        tone: index % 5 === 0 ? 'vermillion' : index % 3 === 0 ? 'gold' : 'jade',
+      };
+    }),
+  );
+  const visibleLeaves = reduceMotion ? leaves.slice(0, 3) : leaves;
+
+  return (
+    <div aria-hidden="true" className="kusuriya-falling-herbs" style={{ top }}>
+      {visibleLeaves.map((leaf, index) => (
+        <svg
+          key={index}
+          className={cn('kusuriya-falling-leaf', `kusuriya-falling-leaf-${leaf.tone}`, reduceMotion && 'kusuriya-falling-leaf-static')}
+          viewBox="0 0 32 52"
+          style={{
+            left: `${leaf.left}%`,
+            width: `${leaf.size}px`,
+            height: `${leaf.size * 1.55}px`,
+            '--fall-duration': `${leaf.duration}s`,
+            '--fall-delay': `${leaf.delay}s`,
+            '--still-top': `${leaf.stillTop}%`,
+            '--sway-one': `${leaf.swayOne}px`,
+            '--sway-two': `${leaf.swayTwo}px`,
+            '--sway-three': `${leaf.swayThree}px`,
+            '--rotation-start': `${leaf.rotationStart}deg`,
+            '--rotation-middle': `${leaf.rotationMiddle}deg`,
+            '--rotation-end': `${leaf.rotationEnd}deg`,
+          }}
+        >
+          <path d="M16 3C30 11 33 30 16 49C-1 30 2 11 16 3Z" fill="currentColor" />
+          <path d="M16 46C16 33 17 19 16 7M16 33l8-9M16 25l-7-8" fill="none" stroke="hsl(var(--sidebar-background))" strokeOpacity=".62" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
 function ActiveRouteLabel({
   label,
   active,
   centered = false,
   showGlyphs = false,
   glyphs,
+  glyphLanguage = 'japanese',
   binaryGlyphs,
   glyphAnimationDelay,
   glyphViewportHeight,
@@ -171,7 +232,7 @@ function ActiveRouteLabel({
           >
             <span
               className={cn(
-                'sidebar-glyph-track sidebar-glyph-track-japanese',
+                `sidebar-glyph-track sidebar-glyph-track-${glyphLanguage}`,
                 reduceMotion && 'sidebar-glyph-track-static',
               )}
               style={{ animationDelay: glyphAnimationDelay }}
@@ -240,7 +301,22 @@ export default function Sidebar({ tutorialNavOnly = false }) {
   const { t, language } = useI18n();
   const [collapsed, setCollapsed] = useState(settings.get().sidebarCollapsed);
   const [theme, setTheme] = useState(settings.get().theme);
-  const [routeGlyphs] = useState(() => ({ japanese: randomSidebarGlyphs(), binary: randomBinaryGlyphs() }));
+  const [routeGlyphs] = useState(() => ({
+    japanese: randomSidebarGlyphs(),
+    chinese: randomSidebarChineseGlyphs(),
+    binary: randomBinaryGlyphs(),
+  }));
+  const useChineseGlyphs = theme === 'kusuriya-no-hitorigoto';
+  const sidebarGlyphs = useChineseGlyphs ? routeGlyphs.chinese : routeGlyphs.japanese;
+  const sidebarGlyphLanguage = useChineseGlyphs ? 'chinese' : 'japanese';
+  useEffect(() => {
+    if (!useChineseGlyphs || document.getElementById('cytlex-sidebar-noto-sc')) return;
+    const font = document.createElement('link');
+    font.id = 'cytlex-sidebar-noto-sc';
+    font.rel = 'stylesheet';
+    font.href = 'https://cdn.jsdelivr.net/npm/@fontsource-variable/noto-sans-sc@5.3.1/wght.css';
+    document.head.appendChild(font);
+  }, [useChineseGlyphs]);
   const [glyphAnimationDelay] = useState(() => `${-((Date.now() - SIDEBAR_GLYPH_EPOCH) % 12000) / 1000}s`);
   const [routeTops, setRouteTops] = useState({});
   const [supportTop, setSupportTop] = useState(0);
@@ -458,6 +534,9 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         </AnimatePresence>
       </div>
       <MatrixCodeRain reducedMotion={reduceMotion} top={headerHeight} />
+      {theme === 'kusuriya-no-hitorigoto' && !collapsed && (
+        <KusuriyaFallingHerbs reduceMotion={reduceMotion} top={headerHeight} />
+      )}
       <nav
         aria-label={t('Navegación principal')}
         inert={tutorialNavOnly}
@@ -554,6 +633,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   'relative flex items-center rounded-md',
                   'overflow-hidden',
                   isVisualActive && 'sidebar-active-route-ribbon',
+                  isVisualActive && theme === 'kusuriya-no-hitorigoto' && 'kusuriya-active-route-ribbon',
                   isVisualActive
                     ? `transition-[gap,padding,border-color] ${theme === 'chainsaw-man' ? 'duration-200' : 'duration-300'} [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]`
                     : `transition-[border-color] ${theme === 'chainsaw-man' ? 'duration-200' : 'duration-300'} [transition-timing-function:cubic-bezier(0.77,0,0.175,1)]`,
@@ -701,13 +781,13 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         >
           <span
             className={cn(
-              'sidebar-glyph-track sidebar-glyph-track-japanese',
+              `sidebar-glyph-track sidebar-glyph-track-${sidebarGlyphLanguage}`,
               reduceMotion && 'sidebar-glyph-track-static',
             )}
             style={{ animationDelay: glyphAnimationDelay }}
           >
             {[0, 1, 2, 3].map((copy) => (
-              <span key={copy}>{routeGlyphs.japanese}</span>
+              <span key={copy}>{sidebarGlyphs}</span>
             ))}
           </span>
           <span
@@ -766,11 +846,11 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   <span className="sidebar-active-users-label min-w-0 truncate">{activeUsersStatus}</span>
                   <span aria-hidden="true" className="sidebar-active-users-glyphs">
                     <span
-                      className={cn('sidebar-glyph-track sidebar-glyph-track-japanese', reduceMotion && 'sidebar-glyph-track-static')}
+                      className={cn(`sidebar-glyph-track sidebar-glyph-track-${sidebarGlyphLanguage}`, reduceMotion && 'sidebar-glyph-track-static')}
                       style={{ animationDelay: glyphAnimationDelay }}
                     >
                       {[0, 1, 2, 3].map((copy) => (
-                        <span key={copy}>{routeGlyphs.japanese}</span>
+                        <span key={copy}>{sidebarGlyphs}</span>
                       ))}
                     </span>
                     <span
@@ -861,7 +941,8 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                     active={true}
                     centered
                     showGlyphs
-                    glyphs={routeGlyphs.japanese}
+                    glyphs={sidebarGlyphs}
+                    glyphLanguage={sidebarGlyphLanguage}
                     binaryGlyphs={routeGlyphs.binary}
                     glyphAnimationDelay={glyphAnimationDelay}
                     glyphViewportHeight={routeLabelHeight}

@@ -52,6 +52,12 @@ export const THEMES = [
     name: 'Chainsaw Man',
     desc: 'Sangre y carbón',
     swatch: { dark: ['#111111', '#d93636'], light: ['#f8f3ec', '#c62832'] }
+  },
+  {
+    id: 'kusuriya-no-hitorigoto',
+    name: 'Kusuriya no Hitorigoto',
+    desc: 'Jade y bermellón',
+    swatch: { dark: ['#111a16', '#72a886'], light: ['#f7f3e9', '#2a765d'] }
   }
 ];
 

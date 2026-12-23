@@ -205,5 +205,17 @@
       ]
     },
     "desc": "Manga oficial de Shueisha en español."
+  },
+  {
+    "id": "animebbg",
+    "name": "AnimeBbg",
+    "lang": "es",
+    "version": "1.0.0",
+    "type": "module",
+    "contentWarning": "MIXED",
+    "main": "ext/animebbg.js",
+    "baseUrl": "https://animebbg.net",
+    "icon": "https://www.google.com/s2/favicons?domain=animebbg.net&sz=128",
+    "desc": "Manga, manhwa y manhua en español."
   }
 ]

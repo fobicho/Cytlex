@@ -67,6 +67,7 @@ const messages = {
     'Ajustes': 'Settings', 'Modo': 'Mode', 'Tamaño de portadas': 'Cover size', 'Tema': 'Theme',
     'Sistema': 'System', 'Claro': 'Light', 'Oscuro': 'Dark', 'Predeterminado': 'Default',
     'Monocromático': 'Monochrome', 'Beige pastel': 'Pastel beige', 'Esmeralda': 'Emerald',
+    'Kusuriya no Hitorigoto': 'The Apothecary Diaries', 'Jade y bermellón': 'Jade and vermilion',
     'Violeta': 'Violet', 'Rosa': 'Pink', 'Océano': 'Ocean', 'Azul frío': 'Cool blue',
     'Blanco y negro': 'Black and white', 'Cálido': 'Warm', 'Verde': 'Green', 'Morado': 'Purple',
     'Suave': 'Soft', 'Rosa suave': 'Soft pink', 'Azul': 'Blue', 'Frío': 'Cool', 'Cian': 'Cyan', 'Sangre y carbón': 'Blood and charcoal', 'Idioma': 'Language', 'Modo rendimiento': 'Performance mode',
