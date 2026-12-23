@@ -981,6 +981,20 @@ function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
     }
   };
 
+  const scanAnimeBbgCovers = (html) => {
+    const pictures = [...html.matchAll(/<picture\b[^>]*>[\s\S]*?<\/picture\s*>/gi)];
+    for (const picture of pictures) {
+      if (candidates.size >= limit) return;
+      const tags = [...picture[0].matchAll(/<(?:source|img)\b[^>]*>/gi)];
+      const srcsets = tags.map((tag) => imageAttributes(tag[0]).get('srcset')).filter(Boolean);
+      const selected = srcsets.length ? srcsetUrl(srcsets) : '';
+      const image = tags.find((tag) => /^<img\b/i.test(tag[0]));
+      const raw = selected || (image ? imageAttributes(image[0]).get('src') : '');
+      if (raw) add(raw, 'cover');
+    }
+    if (!candidates.size) scanLinkedCoverImages(html);
+  };
+
   const scanMangaOniCards = (html) => {
     const cards = [...html.matchAll(/<div\b[^>]*>/gi)]
       .filter((tag) => imageAttributes(tag[0]).get('class')?.split(/\s+/).includes('_135yj'));
@@ -1104,6 +1118,8 @@ function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
     try { scanJson(JSON.parse(text)); } catch { scanHtml(text); }
   } else if (sourceId === 'leercapitulo') {
     scanLeerCapituloCards(text);
+  } else if (sourceId === 'animebbg') {
+    scanAnimeBbgCovers(text);
   } else if (sourceId === 'mangaoni') {
     scanMangaOniCards(text);
   } else if (sourceId === 'onfmangas') {
@@ -1114,7 +1130,8 @@ function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
   } else {
     scanLinkedCoverImages(text);
   }
-  if (candidates.size < limit && !['onfmangas', 'zonatmo'].includes(sourceId)) scanHtml(text);
+  if ((sourceId === 'leercapitulo' ? candidates.size === 0 : candidates.size < limit)
+    && !['animebbg', 'onfmangas', 'zonatmo'].includes(sourceId)) scanHtml(text);
   return [...candidates].slice(0, limit);
 }
 
