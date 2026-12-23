@@ -519,6 +519,7 @@ export default function Reader() {
   const [verticalAtEnd, setVerticalAtEnd] = useState(false);
   const [lastSeen, setLastSeen] = useState(0);
   const pendingScrollRef = useRef(null);
+  const [restoringVerticalPage, setRestoringVerticalPage] = useState(false);
   const pageRef = useRef({ page, useDouble });
   pageRef.current = { page, useDouble };
   const preloadedPagesRef = useRef(new Map());
@@ -664,6 +665,7 @@ export default function Reader() {
         preloadedPagesRef.current.clear();
         setPreloadRevision((revision) => revision + 1);
         pendingScrollRef.current = null;
+        setRestoringVerticalPage(false);
         setIsRead(!!progress.get(chapterUrl, sourceId)?.read);
         hasLoadedChapterRef.current = true;
         setCh(r);
@@ -712,6 +714,7 @@ export default function Reader() {
     const onScroll = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
+        if (pendingScrollRef.current != null) return;
         updateVerticalEnd();
         let best = 0;
         const line = mainEl.getBoundingClientRect().top;
@@ -773,30 +776,30 @@ export default function Reader() {
     }
   }, [lastSeen, page, mode, verticalAtEnd, ch, chUrl, chapterUrl, sourceId, isRead, mangaUrl]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ch || pendingScrollRef.current == null) return undefined;
     const target = pendingScrollRef.current;
-    pendingScrollRef.current = null;
     if (mode !== 'vertical') return undefined;
-    let cancelled = false;
-    let ticks = 0;
-    let lastH = -1;
-    const tick = () => {
-      if (cancelled || ticks > 8) return;
-      ticks += 1;
-      const el = document.getElementById(`pg-${target}`);
-      const main = verticalScrollerRef.current;
-      const top0 = main ? main.getBoundingClientRect().top : 0;
-      const inPlace = el && Math.abs(el.getBoundingClientRect().top - top0) < 12;
-      if (el && !inPlace) el.scrollIntoView({ block: 'start' });
-      const h = main?.scrollHeight || 0;
-      if (h !== lastH) {
-        lastH = h;
-        setTimeout(tick, 400);
-      }
+    const scroller = verticalScrollerRef.current;
+    const content = scroller?.firstElementChild;
+    if (!scroller || !content) return undefined;
+
+    const restorePosition = () => {
+      if (pendingScrollRef.current !== target) return;
+      const panel = document.getElementById(`pg-${target}`);
+      if (!panel) return;
+      const panelTop = scroller.scrollTop + panel.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      if (panelTop > maxScroll) return;
+      scroller.scrollTop = panelTop;
+      pendingScrollRef.current = null;
+      setRestoringVerticalPage(false);
     };
-    tick();
-    return () => { cancelled = true; };
+
+    restorePosition();
+    const observer = new ResizeObserver(restorePosition);
+    observer.observe(content);
+    return () => observer.disconnect();
   }, [ch, mode]);
 
   const pageSources = ch?.pages;
@@ -1561,8 +1564,14 @@ export default function Reader() {
                 panRef.current = { x: 0, y: 0 };
                 setPan(panRef.current);
               }
-              if (m === 'vertical') pendingScrollRef.current = page;
-              else if (doublePage) setPage(page - (page % 2));
+              if (m === 'vertical') {
+                pendingScrollRef.current = page;
+                setRestoringVerticalPage(true);
+              } else {
+                pendingScrollRef.current = null;
+                setRestoringVerticalPage(false);
+                if (doublePage) setPage(page - (page % 2));
+              }
               setMode(m);
               try {
                 const map = JSON.parse(localStorage.getItem('cytlex:readerModeByManga') || '{}');
@@ -1679,7 +1688,7 @@ export default function Reader() {
         <div
           id="reader-vertical-scroll"
           ref={verticalScrollerRef}
-          className="min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] md:p-3"
+          className="min-h-0 flex-1 overflow-auto overscroll-contain md:p-3"
           onClick={(e) => {
             if (e.detail > 1) {
               clearTimeout(verticalClickTimerRef.current);
@@ -1919,7 +1928,7 @@ export default function Reader() {
           </motion.div>
         )}
       </AnimatePresence>
-      {(!ch || chUrl !== chapterUrl || !chapterImageReady || chapterNavigationTarget) && !err && (
+      {(!ch || chUrl !== chapterUrl || !chapterImageReady || chapterNavigationTarget || restoringVerticalPage) && !err && (
         <div role="status" aria-label={t('Cargando capítulo')} className="absolute inset-0 z-10 grid place-items-center bg-background">
           <ReaderLoadingAnimation />
         </div>
