@@ -26,6 +26,7 @@ import { cloudSync } from './lib/cloudSync.js';
 import { progress } from './lib/progress.js';
 import { Button } from './components/ui/button.jsx';
 import { Dialog } from './components/ui/dialog.jsx';
+import { exitReaderFullscreen } from './lib/readerFullscreen.js';
 
 function CloudSyncAgeConfirmation({ scale }) {
   const { t } = useI18n();
@@ -272,6 +273,9 @@ export default function App({ tutorialMode = false }) {
   const isExplorePage = location.pathname === '/explorar';
   const isSettingsPage = location.pathname === '/ajustes';
   const isAccountPage = location.pathname === '/cuenta';
+  useEffect(() => {
+    if (!isReader) exitReaderFullscreen();
+  }, [isReader]);
   useLayoutEffect(() => {
     if (isAccountPage) setHasVisitedAccount(true);
   }, [isAccountPage]);
