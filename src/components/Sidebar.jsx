@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'reac
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UserRound, UsersRound } from 'lucide-react';
+import { BookOpen, ChevronsRight, Compass, Settings as SettingsIcon, UserRound } from 'lucide-react';
 import { RESET_PAGE_EVENT } from '../App.jsx';
 import { cn } from '../lib/utils.js';
 import {
@@ -727,66 +727,45 @@ export default function Sidebar({ tutorialNavOnly = false }) {
           {activeUsersEnabled && (
             <div
               title={`${activeUsersCount} ${activeUsersStatus}`}
-              className="sidebar-active-users flex min-w-0 items-center text-muted-foreground"
+              className="sidebar-active-users relative flex min-w-0 items-center overflow-hidden"
               style={{
-                justifyContent: 'flex-start',
-                gap: `${Math.max(4, Math.round(5 * scale))}px`,
+                justifyContent: collapsed ? 'center' : 'flex-start',
+                gap: `${Math.max(5, Math.round(6 * scale))}px`,
                 paddingLeft: `${Math.max(6, Math.round(8 * scale))}px`,
                 paddingRight: `${Math.max(6, Math.round(8 * scale))}px`,
-                minHeight: `${Math.max(28, Math.round(32 * scale))}px`,
+                minHeight: `${Math.max(28, Math.round(30 * scale))}px`,
                 fontSize: fontPx(12, scale, 10),
               }}
             >
-              <motion.span
-                className="flex shrink-0 items-center"
-                style={{ gap: `${Math.max(4, Math.round(5 * scale))}px` }}
-              >
-                <span className="sidebar-active-users-icon grid shrink-0 place-items-center">
-                  <UsersRound
-                    aria-hidden="true"
-                    style={{
-                      width: `${Math.max(14, Math.round(16 * scale))}px`,
-                      height: `${Math.max(14, Math.round(16 * scale))}px`,
-                    }}
-                  />
-                </span>
-                {collapsed && (
-                  <span className="sr-only">
-                    {activeUsersCount} {activeUsersStatus}
+              <span className="sidebar-active-users-pulse" aria-hidden="true" />
+              <span className="sidebar-active-users-count shrink-0 font-semibold tabular-nums">
+                {activeUsersCount}
+              </span>
+              {collapsed ? (
+                <span className="sr-only">{activeUsersStatus}</span>
+              ) : (
+                <>
+                  <span className="sidebar-active-users-label min-w-0 truncate">{activeUsersStatus}</span>
+                  <span aria-hidden="true" className="sidebar-active-users-glyphs">
+                    <span
+                      className={cn('sidebar-glyph-track sidebar-glyph-track-japanese', reduceMotion && 'sidebar-glyph-track-static')}
+                      style={{ animationDelay: glyphAnimationDelay }}
+                    >
+                      {[0, 1, 2, 3].map((copy) => (
+                        <span key={copy}>{routeGlyphs.japanese}</span>
+                      ))}
+                    </span>
+                    <span
+                      className={cn('sidebar-glyph-track sidebar-glyph-track-binary', reduceMotion && 'sidebar-glyph-track-static')}
+                      style={{ animationDelay: glyphAnimationDelay }}
+                    >
+                      {[0, 1, 2, 3].map((copy) => (
+                        <span key={copy}>{routeGlyphs.binary}</span>
+                      ))}
+                    </span>
                   </span>
-                )}
-                <span
-                  aria-hidden={collapsed}
-                  className="sidebar-active-users-count shrink-0 font-semibold tabular-nums"
-                >
-                  {activeUsersCount}
-                </span>
-              </motion.span>
-              <AnimatePresence initial={false} mode="popLayout">
-                {!collapsed && (
-                  <motion.span
-                    key="active-users-label"
-                    initial={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(-4px)' }}
-                    animate={{ opacity: 1, transform: 'translateX(0)' }}
-                    exit={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(-4px)' }}
-                    transition={{ duration: reduceMotion ? 0.12 : 0.18, ease: CONTENT_EASE }}
-                    className="sidebar-active-users-label min-w-0 truncate"
-                  >
-                    {activeUsersStatus}
-                  </motion.span>
-                )}
-                {!collapsed && (
-                  <motion.span
-                    key="active-users-indicator"
-                    aria-hidden="true"
-                    initial={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(2px)' }}
-                    animate={{ opacity: 1, transform: 'translateX(0)' }}
-                    exit={{ opacity: 0, transform: reduceMotion ? 'translateX(0)' : 'translateX(2px)' }}
-                    transition={{ duration: reduceMotion ? 0.12 : 0.18, ease: CONTENT_EASE }}
-                    className="sidebar-active-users-indicator ml-auto shrink-0"
-                  />
-                )}
-              </AnimatePresence>
+                </>
+              )}
             </div>
           )}
           <div inert={tutorialNavOnly} className="shrink-0" style={{ padding: '0px' }}>

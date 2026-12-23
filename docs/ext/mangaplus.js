@@ -58,7 +58,7 @@ export default function createSource({ fetchText }) {
 
   async function getTitles(requestId) {
     if (titlesCache && Date.now() - titlesCacheAt < 5 * 60 * 1000) return titlesCache;
-    const result = await request('/title_list/allV2?format=json&lang=spa&clang=spa', requestId);
+    const result = await request('/title_list/allV2?lang=spa&clang=spa', requestId);
     const groups = result.allTitlesViewV2?.allTitlesGroup || result.allTitlesView?.allTitlesGroup || [];
     const titles = groups.flatMap((group) => group.titles || [])
       .map((entry) => entry.title || entry)

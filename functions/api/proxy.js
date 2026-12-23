@@ -446,6 +446,80 @@ async function fetchTarget(request, initialTarget, method, headers, body, signal
   }
 }
 
+function readMangaPlusVarint(bytes, offset) {
+  let value = 0;
+  let shift = 0;
+  while (offset < bytes.length && shift < 35) {
+    const byte = bytes[offset++];
+    value |= (byte & 0x7f) << shift;
+    if (!(byte & 0x80)) return { value: value >>> 0, offset };
+    shift += 7;
+  }
+  throw new Error('Invalid MangaPlus protobuf varint');
+}
+
+function mangaPlusFields(bytes, visit) {
+  let offset = 0;
+  while (offset < bytes.length) {
+    const tag = readMangaPlusVarint(bytes, offset);
+    offset = tag.offset;
+    const field = tag.value >>> 3;
+    const wire = tag.value & 7;
+    if (!field) throw new Error('Invalid MangaPlus protobuf field');
+    if (wire === 0) {
+      const value = readMangaPlusVarint(bytes, offset);
+      offset = value.offset;
+      visit(field, wire, value.value);
+    } else if (wire === 2) {
+      const length = readMangaPlusVarint(bytes, offset);
+      offset = length.offset;
+      const end = offset + length.value;
+      if (end > bytes.length) throw new Error('Incomplete MangaPlus protobuf field');
+      visit(field, wire, bytes.subarray(offset, end));
+      offset = end;
+    } else if (wire === 1 || wire === 5) {
+      offset += wire === 1 ? 8 : 4;
+      if (offset > bytes.length) throw new Error('Incomplete MangaPlus protobuf field');
+    } else {
+      throw new Error('Unsupported MangaPlus protobuf field');
+    }
+  }
+}
+
+function mangaPlusTitleCatalogJson(bytes) {
+  const decodeText = (value) => new TextDecoder().decode(value);
+  let success;
+  mangaPlusFields(bytes, (field, wire, value) => { if (field === 1 && wire === 2) success = value; });
+  if (!success) throw new Error('MangaPlus title catalog is missing its success data');
+
+  let titleView;
+  mangaPlusFields(success, (field, wire, value) => { if (field === 25 && wire === 2) titleView = value; });
+  if (!titleView) throw new Error('MangaPlus title catalog has an unexpected response');
+
+  const groups = [];
+  mangaPlusFields(titleView, (field, wire, value) => {
+    if (field !== 1 || wire !== 2) return;
+    let title = '';
+    const titles = [];
+    mangaPlusFields(value, (groupField, groupWire, groupValue) => {
+      if (groupField === 1 && groupWire === 2) title = decodeText(groupValue);
+      if (groupField !== 2 || groupWire !== 2) return;
+      const entry = {};
+      mangaPlusFields(groupValue, (titleField, titleWire, titleValue) => {
+        if (titleField === 1 && titleWire === 0) entry.titleId = titleValue;
+        else if (titleField === 2 && titleWire === 2) entry.name = decodeText(titleValue);
+        else if (titleField === 3 && titleWire === 2) entry.author = decodeText(titleValue);
+        else if (titleField === 4 && titleWire === 2) entry.portraitImageUrl = decodeText(titleValue);
+        else if (titleField === 5 && titleWire === 2) entry.landscapeImageUrl = decodeText(titleValue);
+        else if (titleField === 7 && titleWire === 0) entry.language = titleValue;
+      });
+      if (entry.titleId && entry.name) titles.push(entry);
+    });
+    groups.push({ title, titles });
+  });
+  return { success: { allTitlesViewV2: { allTitlesGroup: groups } } };
+}
+
 async function fetchBatchItem(item, request) {
   const target = validateTarget(item?.url);
   if (!target) {
@@ -518,7 +592,15 @@ async function fetchBatchItem(item, request) {
       () => { responseTooLarge = true; deadline.abort(); }
     ) : null;
     streaming = Boolean(responseBody);
-    const text = responseBody ? await new Response(responseBody).text() : '';
+    const isMangaPlusTitleCatalog = target.hostname === 'jumpg-webapi.tokyo-cdn.com'
+      && target.pathname === '/api/title_list/allV2'
+      && upstream.ok
+      && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
+    const text = responseBody
+      ? isMangaPlusTitleCatalog
+        ? JSON.stringify(mangaPlusTitleCatalogJson(new Uint8Array(await new Response(responseBody).arrayBuffer())))
+        : await new Response(responseBody).text()
+      : '';
     const onfCookie = target.hostname === 'onfmangas.com'
       ? responseOnfCookies(upstream).join('; ').slice(0, 4096)
       : '';

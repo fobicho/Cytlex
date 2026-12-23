@@ -6,7 +6,7 @@ function ExtensionChoice({ manifest, current, checked, onChange, scale }) {
   const [logoUnavailable, setLogoUnavailable] = useState(false);
   return (
     <label className={cn(
-      'flex items-center rounded-md px-2 py-1.5 focus-within:ring-2 focus-within:ring-ring',
+      'flex items-center rounded-md px-2 py-1.5',
       current ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-accent/50',
       checked && !current && 'bg-secondary/50'
     )} style={{ gap: px(12, scale, 9), minHeight: px(48, scale, 42) }}>
