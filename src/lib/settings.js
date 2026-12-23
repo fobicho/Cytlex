@@ -19,6 +19,7 @@ const defaults = {
   readerMode: 'paginado',
   readerZoom: 100,
   readerDoublePage: false,
+  readerFullscreenOnChapter: false,
   libraryView: 'grid',
   coverSize: 140,
   libraryShowUnread: true,

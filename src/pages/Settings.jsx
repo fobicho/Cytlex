@@ -2188,7 +2188,6 @@ export default function Settings({
         />
         <Row
           scale={scale}
-          last
           title="Doble página"
           desc="Muestra dos páginas a la vez en modo paginado"
           right={
@@ -2197,6 +2196,20 @@ export default function Settings({
               on={s.readerDoublePage}
               onChange={(v) => set({ readerDoublePage: v })}
               label="Doble página"
+            />
+          }
+        />
+        <Row
+          scale={scale}
+          last
+          title="Ingresar a un capítulo en pantalla completa"
+          desc="Abre el lector en pantalla completa al entrar a un capítulo"
+          right={
+            <Switch
+              scale={scale}
+              on={s.readerFullscreenOnChapter}
+              onChange={(v) => set({ readerFullscreenOnChapter: v })}
+              label="Ingresar a un capítulo en pantalla completa"
             />
           }
         />

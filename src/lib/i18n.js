@@ -75,6 +75,7 @@ const messages = {
     'Usar el idioma del dispositivo': 'Use device language',
     'Español': 'Spanish', 'Inglés': 'English', 'Selecciona el idioma de la interfaz de Cytlex.': 'Choose the Cytlex interface language.',
     'Modo por defecto': 'Default mode', 'Elige tu modo de lectura predeterminado': 'Choose your default reading mode',
+    'Ingresar a un capítulo en pantalla completa': 'Open chapters in fullscreen', 'Abre el lector en pantalla completa al entrar a un capítulo': 'Open the reader in fullscreen when entering a chapter',
     'Paginado (ID)': 'Paged (L-R)', 'Paginado (DI)': 'Paged (R-L)', 'Vertical': 'Vertical',
     'Doble página': 'Double page', 'Muestra dos páginas a la vez en modo paginado': 'Show two pages at once in paged mode',
     'Buscar en Todos': 'Search in All', 'Buscar en {category}': 'Search in {category}',
