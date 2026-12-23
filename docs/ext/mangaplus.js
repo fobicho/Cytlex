@@ -6,6 +6,20 @@ export default function createSource({ fetchText }) {
   let titlesCacheAt = 0;
   let lastRequestAt = 0;
   let requestQueue = Promise.resolve();
+  const sessionToken = createSessionToken();
+
+  function createSessionToken() {
+    const random = new Uint8Array(8);
+    globalThis.crypto?.getRandomValues?.(random);
+    const timestamp = BigInt(Date.now()) * 10000n + 0x01b21dd213814000n;
+    const timeLow = Number(timestamp & 0xffffffffn).toString(16).padStart(8, '0');
+    const timeMid = Number((timestamp >> 32n) & 0xffffn).toString(16).padStart(4, '0');
+    const timeHigh = (Number((timestamp >> 48n) & 0x0fffn) | 0x1000).toString(16).padStart(4, '0');
+    const clockSequence = (((random[0] << 8) | random[1]) & 0x3fff) | 0x8000;
+    random[2] |= 1;
+    const node = Array.from(random.slice(2, 8), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return `${timeLow}-${timeMid}-${timeHigh}-${clockSequence.toString(16).padStart(4, '0')}-${node}`;
+  }
 
   const clean = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
   const safeUrl = (value) => {
@@ -26,7 +40,7 @@ export default function createSource({ fetchText }) {
           'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
           Origin: site,
           Referer: `${site}/`,
-          'Session-Token': globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`
+          'Session-Token': sessionToken
         }
       });
       let data;
