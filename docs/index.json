@@ -167,5 +167,17 @@
     "baseUrl": "https://www.anzmanga25.com",
     "icon": "https://www.anzmanga25.com/favicon.ico",
     "desc": "Manga en español."
+  },
+  {
+    "id": "mangaplus",
+    "name": "MANGA Plus",
+    "lang": "es",
+    "version": "1.0.0",
+    "type": "module",
+    "contentWarning": "SAFE",
+    "main": "ext/mangaplus.js",
+    "baseUrl": "https://mangaplus.shueisha.co.jp",
+    "icon": "https://www.google.com/s2/favicons?domain=mangaplus.shueisha.co.jp&sz=128",
+    "desc": "Manga oficial de Shueisha en español."
   }
 ]

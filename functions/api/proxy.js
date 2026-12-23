@@ -18,6 +18,8 @@ const ALLOWED_HOSTS = new Set([
   'inmanga.com',
   'intomanga.com',
   'jumpg-assets.tokyo-cdn.com',
+  'jumpg-assets3.tokyo-cdn.com',
+  'jumpg-webapi.tokyo-cdn.com',
   'manga-oni.com',
   'media.mangavault.lat',
   'mangalect.org',
@@ -61,7 +63,7 @@ const MANGADEX_REQUEST_INTERVAL_MS = 200;
 const ONF_COOKIE_PAIR = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+=[^;\r\n]{1,2048}$/;
 const PROXY_BATCH_HEADERS = new Set([
   'accept', 'content-type', 'x-requested-with', 'user-agent', 'accept-language',
-  'x-cytlex-upstream-origin', 'x-cytlex-upstream-referer'
+  'x-cytlex-upstream-origin', 'x-cytlex-upstream-referer', 'session-token'
 ]);
 let mangaDexRequestQueue = Promise.resolve();
 let mangaDexLastRequestAt = 0;
@@ -291,6 +293,18 @@ function forwardedHeaders(request, target) {
   if (target.hostname === 'anzmanga25.com' || target.hostname === 'www.anzmanga25.com') {
     headers.set('referer', anzMangaReferer(request));
   }
+  if (target.hostname === 'jumpg-webapi.tokyo-cdn.com') {
+    headers.set('origin', 'https://mangaplus.shueisha.co.jp');
+    headers.set('referer', 'https://mangaplus.shueisha.co.jp/');
+    const sessionToken = request.headers.get('session-token');
+    if (sessionToken && sessionToken.length <= 128) headers.set('session-token', sessionToken);
+  }
+  if (target.hostname === 'jumpg-assets.tokyo-cdn.com' || target.hostname === 'jumpg-assets3.tokyo-cdn.com') {
+    const viewToken = target.searchParams.get('_cytlex_view_token') || '';
+    target.searchParams.delete('_cytlex_view_token');
+    if (/^[A-Za-z0-9_+/.=-]{1,256}$/.test(viewToken)) headers.set('Plus-Vw-Token', viewToken);
+    headers.set('referer', 'https://mangaplus.shueisha.co.jp/');
+  }
 
   if (isMangaDexApi) {
     headers.set('accept', 'application/json');
@@ -418,9 +432,10 @@ async function fetchTarget(request, initialTarget, method, headers, body, signal
     const nextTarget = validateTarget(new URL(location, target).href);
     if (!nextTarget) return { proxyError: errorResponse('Redirect target is not allowed', 403) };
 
-    if (nextTarget.origin !== target.origin && currentHeaders.has('cookie')) {
+    if (nextTarget.origin !== target.origin && (currentHeaders.has('cookie') || currentHeaders.has('Plus-Vw-Token'))) {
       currentHeaders = new Headers(currentHeaders);
       currentHeaders.delete('cookie');
+      currentHeaders.delete('Plus-Vw-Token');
     }
 
     if (response.status === 303 || ((response.status === 301 || response.status === 302) && currentMethod === 'POST')) {

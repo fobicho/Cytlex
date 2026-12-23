@@ -15,7 +15,7 @@ import { browserImageUrl, fetchImage, fetchImageBlob, fetchImageBlobBatch, fetch
 import { readRecentChapter, writeRecentChapter } from '../lib/recentChapters.js';
 import { offlineChapterKey, readOfflineChapter } from '../lib/offlineChapters.js';
 import { fetchChapterPages } from '../lib/chapterLoader.js';
-import { unscramble4x4 } from '../lib/imageTransforms.js';
+import { decryptMangaPlusImage, unscramble4x4 } from '../lib/imageTransforms.js';
 import { ReaderLoadingAnimation } from '../components/ReaderLoadingAnimation.jsx';
 import { Button, buttonVariants } from '../components/ui/button.jsx';
 import { Dropdown } from '../components/ui/dropdown.jsx';
@@ -38,6 +38,11 @@ const chapterUrlKey = (value) => {
     return String(value || '').replace(/\/+$/, '');
   }
 };
+const transformReaderImage = (blob, transform) => transform === 'scramble-4x4'
+  ? unscramble4x4(blob)
+  : String(transform || '').startsWith('xor:')
+    ? decryptMangaPlusImage(blob, transform)
+    : Promise.resolve(blob);
 
 const chapterNumberFrom = (value) => {
   const match = String(value || '').match(/\d+(?:[.,]\d+)?/);
@@ -859,7 +864,7 @@ export default function Reader() {
           try {
             const blob = await fetchImageBlob(candidate, controller.signal, imageReferer, imageCookie);
             if (!blob || cancelled || controller.signal.aborted) return false;
-            const image = transform === 'scramble-4x4' ? await unscramble4x4(blob) : blob;
+            const image = await transformReaderImage(blob, transform);
             if (cancelled || controller.signal.aborted) return false;
             if (!await prepareImage(src, image)) return false;
             setPreloadRevision((revision) => revision + 1);
@@ -912,7 +917,7 @@ export default function Reader() {
               if (cancelled || controller.signal.aborted) return;
               if (blob) {
                 try {
-                  const image = pageTransforms?.[index] === 'scramble-4x4' ? await unscramble4x4(blob) : blob;
+                  const image = await transformReaderImage(blob, pageTransforms?.[index]);
                   if (!cancelled && !controller.signal.aborted) await prepareImage(src, image);
                 } catch (error) {
                   saveResult(src, { failure: error });
@@ -1021,7 +1026,7 @@ export default function Reader() {
           const image = await fetchImageBlob(candidate, controller.signal, imageReferer, imageCookie);
           if (cancelled) return false;
           if (image) {
-            const displayImage = transform === 'scramble-4x4' ? await unscramble4x4(image) : image;
+            const displayImage = await transformReaderImage(image, transform);
             const size = candidates.length > 1 ? await imageSize(displayImage) : null;
             if (size === null || !size.small) {
               saveResult(src, URL.createObjectURL(displayImage));

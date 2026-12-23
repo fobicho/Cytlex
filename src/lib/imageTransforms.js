@@ -29,3 +29,12 @@ export async function unscramble4x4(blob) {
     bitmap?.close();
   }
 }
+
+export async function decryptMangaPlusImage(blob, transform) {
+  const keyHex = String(transform || '').replace(/^xor:/, '');
+  if (!/^(?:[\da-f]{2})+$/i.test(keyHex)) return blob;
+  const key = Uint8Array.from(keyHex.match(/.{2}/g), (byte) => Number.parseInt(byte, 16));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  for (let index = 0; index < bytes.length; index += 1) bytes[index] ^= key[index % key.length];
+  return new Blob([bytes], { type: blob.type || 'image/webp' });
+}

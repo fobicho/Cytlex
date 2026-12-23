@@ -49,7 +49,7 @@ export const catalogImageKey = (value) => {
 };
 const batchHeaderNames = new Set([
   'accept', 'content-type', 'x-requested-with', 'user-agent', 'accept-language',
-  'x-cytlex-upstream-origin', 'x-cytlex-upstream-referer'
+  'x-cytlex-upstream-origin', 'x-cytlex-upstream-referer', 'session-token'
 ]);
 
 function mergeCookiePairs(...values) {
@@ -96,7 +96,8 @@ export function browserImageUrl(url, referer = '') {
       || hostname === 'ntr-files.online' || hostname.endsWith('.ntr-files.online')
       || hostname === 'www.leercapitulo.co' || hostname === 'leercapitulo.co' || hostname.endsWith('.t34798ndc.com')
       || hostname === 'zonatmo.org' || hostname.endsWith('.zonatmo.org')
-      || hostname === 'anzmanga25.com' || hostname === 'www.anzmanga25.com';
+      || hostname === 'anzmanga25.com' || hostname === 'www.anzmanga25.com'
+      || hostname === 'jumpg-assets.tokyo-cdn.com' || hostname === 'jumpg-assets3.tokyo-cdn.com';
     if (hostname === 'intomanga.com' || hostname.endsWith('.intomanga.com') || onfCdn || mangaDexImage || sourceImage || (hostname === 'onfmangas.com' && referer)) {
       const proxy = new URL(proxyUrl(url));
       const imageReferer = referer || (onfCdn ? 'https://onfmangas.com/' : mangaOniImage ? 'https://manga-oni.com/' : '');
