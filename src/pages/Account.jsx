@@ -4,7 +4,7 @@ import SubrouteTabLabel from '../components/SubrouteTabLabel.jsx';
 import { useI18n } from '../lib/i18n.js';
 import { useScale, fontPx, px } from '../lib/useScale.js';
 import { useLocation } from 'react-router-dom';
-import { Check, Eye, EyeOff } from 'lucide-react';
+import { Check, Cloud, Eye, EyeOff, RefreshCw, ShieldCheck } from 'lucide-react';
 import { cloudSync } from '../lib/cloudSync.js';
 import { Button } from '../components/ui/button.jsx';
 import { Input } from '../components/ui/input.jsx';
@@ -99,6 +99,28 @@ function ChangePasswordForm({ onCancel }) {
   );
 }
 
+function AccountBenefits() {
+  const { t } = useI18n();
+  const benefits = [
+    { icon: RefreshCw, label: 'Sincroniza tu biblioteca, categorías y progreso de lectura entre dispositivos.' },
+    { icon: Cloud, label: 'Guarda un respaldo en la nube de tus datos de Cytlex.' },
+    { icon: ShieldCheck, label: 'Solo se sincroniza lo necesario: descargas y credenciales permanecen en tu dispositivo.' }
+  ];
+  return (
+    <section aria-labelledby="account-benefits-title" className="border border-border bg-card px-4 py-2 text-card-foreground sm:px-5 sm:py-3">
+      <h2 id="account-benefits-title" className="text-sm font-medium">{t('¿Por qué crear una cuenta?')}</h2>
+      <ul className="mt-2 space-y-2 text-sm text-muted-foreground">
+        {benefits.map(({ icon: Icon, label }) => (
+          <li key={label} className="flex items-start gap-2">
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t(label)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function Account() {
   const { t } = useI18n();
   const location = useLocation();
@@ -150,7 +172,7 @@ export default function Account() {
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 border-b border-border/70" />
       </div>
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
-        <div className="min-h-full w-full px-4 py-3 sm:px-5 sm:py-4">
+        <div className="flex min-h-full w-full flex-col px-4 py-3 sm:px-5 sm:py-4">
           <div className="space-y-4">
             <CloudSyncPanel
               authMode={authMode}
@@ -159,6 +181,11 @@ export default function Account() {
             />
             {signedIn && showPasswordForm && <ChangePasswordForm onCancel={() => setShowPasswordForm(false)} />}
           </div>
+          {!signedIn && authMode === 'signup' && (
+            <div className="mt-auto pt-6">
+              <AccountBenefits />
+            </div>
+          )}
         </div>
       </div>
     </div>

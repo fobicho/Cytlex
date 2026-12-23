@@ -1,7 +1,19 @@
-export default function createSource({ fetchText }) {
+export default function createSource(context) {
+  if (Array.isArray(context.config?.sources) && context.config.sources.length) {
+    return Object.fromEntries(context.config.sources.map((source) => [source.id, createSource({
+      ...context,
+      id: source.id,
+      config: source
+    })]));
+  }
+  const { fetchText, id: baseId, config = {} } = context;
   const site = 'https://mangaplus.shueisha.co.jp';
   const api = 'https://jumpg-webapi.tokyo-cdn.com/api';
   const pageSize = 40;
+  const language = Number(config.language ?? (baseId === 'mangaplus-en' ? 0 : 1));
+  const apiLang = config.apiLang || (language === 0 ? 'eng' : 'spa');
+  const contentLang = config.contentLang || apiLang;
+  const languageName = config.languageName || (language === 0 ? 'Inglés' : 'Español');
   let titlesCache = null;
   let titlesCacheAt = 0;
   let lastRequestAt = 0;
@@ -37,7 +49,7 @@ export default function createSource({ fetchText }) {
       const response = await fetchText(`${api}${path}`, requestId, {
         headers: {
           Accept: 'application/json, text/plain, */*',
-          'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
+          'Accept-Language': language === 0 ? 'en-US,en;q=0.9,es;q=0.8' : 'es-ES,es;q=0.9,en;q=0.8',
           Origin: site,
           Referer: `${site}/`,
           'Session-Token': sessionToken
@@ -58,15 +70,10 @@ export default function createSource({ fetchText }) {
 
   async function getTitles(requestId) {
     if (titlesCache && Date.now() - titlesCacheAt < 5 * 60 * 1000) return titlesCache;
-    const result = await request('/title_list/allV2?lang=spa&clang=spa', requestId);
+    const result = await request(`/title_list/allV2?lang=${encodeURIComponent(apiLang)}&clang=${encodeURIComponent(contentLang)}`, requestId);
     const groups = result.allTitlesViewV2?.allTitlesGroup || result.allTitlesView?.allTitlesGroup || [];
-    const titles = groups.map((group) => {
-      const editions = (group.titles || []).map((entry) => entry.title || entry);
-      return editions.find((title) => Number(title.language) === 1)
-        || editions.find((title) => Number(title.language) === 0)
-        || editions[0];
-    })
-      .filter((title) => title?.titleId && title?.name);
+    const titles = groups.flatMap((group) => (group.titles || []).map((entry) => entry.title || entry))
+      .filter((title) => title?.titleId && title?.name && Number(title.language) === language);
     titlesCache = [...new Map(titles.map((title) => [String(title.titleId), title])).values()];
     titlesCacheAt = Date.now();
     return titlesCache;
@@ -87,9 +94,10 @@ export default function createSource({ fetchText }) {
 
   async function catalog({ q = '', page = 1, __cytlexRequestId } = {}) {
     const titles = await getTitles(__cytlexRequestId);
-    const query = clean(q).toLocaleLowerCase('es');
+    const locale = language === 0 ? 'en' : 'es';
+    const query = clean(q).toLocaleLowerCase(locale);
     const matches = query
-      ? titles.filter((title) => `${title.name || ''} ${title.author || ''}`.toLocaleLowerCase('es').includes(query))
+      ? titles.filter((title) => `${title.name || ''} ${title.author || ''}`.toLocaleLowerCase(locale).includes(query))
       : titles;
     const currentPage = Math.max(1, Number(page) || 1);
     const start = (currentPage - 1) * pageSize;
@@ -121,7 +129,7 @@ export default function createSource({ fetchText }) {
   async function detail(url) {
     const id = titleIdFromUrl(url);
     if (!id) throw new Error('No se pudo identificar el manga de MANGA Plus.');
-    const result = await request(`/title_detailV3?title_id=${encodeURIComponent(id)}&clang=spa`);
+    const result = await request(`/title_detailV3?title_id=${encodeURIComponent(id)}&clang=${encodeURIComponent(contentLang)}`);
     const view = result.titleDetailView;
     const title = view?.title;
     if (!title) throw new Error('MANGA Plus no encontró los datos de este manga.');
@@ -145,7 +153,7 @@ export default function createSource({ fetchText }) {
       facts: {
         autor: clean(title.author),
         tipo: 'Manga',
-        idioma: 'Español',
+        idioma: languageName,
         estado: clean(typeof title.titleUpdateStatus === 'string' ? title.titleUpdateStatus : view.label?.name),
         'capítulos disponibles': String(uniqueChapters.length)
       },
@@ -159,7 +167,7 @@ export default function createSource({ fetchText }) {
     const match = parsed.pathname.match(/\/viewer\/(\d+)\/(\d+)/);
     if (!match) throw new Error('No se pudo identificar el capítulo de MANGA Plus.');
     const [, titleId, chapterId] = match;
-    const result = await request(`/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=spa`);
+    const result = await request(`/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=${encodeURIComponent(contentLang)}`);
     const viewer = result.mangaViewer;
     if (!viewer?.pages?.length) throw new Error('Este capítulo no está disponible para lectura en la web de MANGA Plus.');
     const token = clean(viewer.viewToken);
@@ -186,5 +194,11 @@ export default function createSource({ fetchText }) {
     };
   }
 
-  return { id: 'mangaplus', name: 'MANGA Plus', catalog, detail, chapter };
+  return {
+    id: baseId || 'mangaplus',
+    name: config.name || (language === 0 ? 'MANGA Plus English' : 'MANGA Plus Español'),
+    catalog,
+    detail,
+    chapter
+  };
 }

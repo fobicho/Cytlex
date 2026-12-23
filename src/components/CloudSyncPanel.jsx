@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, Eye, EyeOff, LogOut } from 'lucide-react';
+import { Check, Eye, EyeOff, LogOut, RefreshCw } from 'lucide-react';
 import { Button } from './ui/button.jsx';
 import { Input } from './ui/input.jsx';
 import { cloudSync } from '../lib/cloudSync.js';
@@ -291,6 +291,17 @@ export default function CloudSyncPanel({ authMode, onAuthModeChange, onChangePas
   };
 
   const status = t(STATUS_LABELS[state.status] || 'Estado de sincronización desconocido');
+  const statusDot = {
+    synced: 'bg-emerald-500',
+    connected: 'bg-emerald-500',
+    loading: 'bg-amber-500',
+    syncing: 'bg-amber-500',
+    saving: 'bg-amber-500',
+    'local-pending': 'bg-amber-500',
+    'needs-choice': 'bg-amber-500',
+    'age-confirmation': 'bg-amber-500',
+    error: 'bg-destructive'
+  }[state.status] || 'bg-muted-foreground';
 
   return (
     <section className={cn('w-full rounded-none border border-border bg-card text-card-foreground', panelPadding)} aria-labelledby="cloud-sync-title">
@@ -302,23 +313,32 @@ export default function CloudSyncPanel({ authMode, onAuthModeChange, onChangePas
         </p>
       ) : state.email ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-border bg-background p-3">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{state.email}</p>
-              <p className="mt-1 text-xs text-muted-foreground" role="status">{status}</p>
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold uppercase text-primary ring-1 ring-inset ring-primary/20">
+                {state.email.slice(0, 1)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{state.email}</p>
+                <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="status">
+                  <span aria-hidden="true" className={cn('h-2 w-2 shrink-0 rounded-full', statusDot)} />
+                  <span className="min-w-0">{status}</span>
+                </p>
+              </div>
             </div>
-            <div className="ml-auto flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" className="gap-2 px-2" title="Cerrar sesión" aria-label="Cerrar sesión" disabled={busy} onClick={() => { setBusy(true); void cloudSync.signOut().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
-                <span>{t('Cerrar sesión')}</span>
-                <LogOut className="h-4 w-4" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+              <Button type="button" size="sm" className="max-sm:flex-1" disabled={busy || state.status === 'loading' || state.status === 'syncing' || (state.status === 'needs-choice' && showSyncPreview) || state.status === 'age-confirmation' || Boolean(state.restoreProgress)} onClick={() => { manualSyncRef.current = true; setShowSyncPreview(true); setFormError(''); if (state.pendingChoice) return; setBusy(true); void cloudSync.syncNow().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
+                <RefreshCw className={cn('mr-2 h-4 w-4', busy && 'animate-spin')} aria-hidden="true" />
+                {t('Sincronizar ahora')}
               </Button>
               {onChangePassword && (
-                <Button type="button" variant="outline" size="sm" onClick={onChangePassword}>
+                <Button type="button" variant="outline" size="sm" className="max-sm:flex-1" onClick={onChangePassword}>
                   {t('Cambiar contraseña')}
                 </Button>
               )}
-              <Button type="button" variant="outline" size="sm" disabled={busy || state.status === 'loading' || state.status === 'syncing' || (state.status === 'needs-choice' && showSyncPreview) || state.status === 'age-confirmation' || Boolean(state.restoreProgress)} onClick={() => { manualSyncRef.current = true; setShowSyncPreview(true); setFormError(''); if (state.pendingChoice) return; setBusy(true); void cloudSync.syncNow().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
-                {t('Sincronizar ahora')}
+              <Button type="button" variant="ghost" size="sm" className="gap-2 max-sm:flex-1" title="Cerrar sesión" aria-label="Cerrar sesión" disabled={busy} onClick={() => { setBusy(true); void cloudSync.signOut().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{t('Cerrar sesión')}</span>
               </Button>
             </div>
           </div>

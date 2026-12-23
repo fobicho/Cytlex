@@ -593,6 +593,59 @@ function mangaPlusTitleDetailJson(bytes) {
   return { success: { titleDetailView: { title, titleImageUrl, overview, chapterListGroup: groups } } };
 }
 
+function mangaPlusViewerJson(bytes) {
+  const decodeText = (value) => new TextDecoder().decode(value);
+  let success;
+  let errorResult;
+  mangaPlusFields(bytes, (field, wire, value) => {
+    if (field === 1 && wire === 2) success = value;
+    else if (field === 2 && wire === 2) errorResult = value;
+  });
+  if (!success) {
+    let popup;
+    if (errorResult) mangaPlusFields(errorResult, (field, wire, value) => {
+      if (field === 2 && wire === 2) popup = value;
+    });
+    const error = { message: 'MANGA Plus devolvió un error de API.' };
+    if (popup) {
+      const englishPopup = {};
+      mangaPlusFields(popup, (field, wire, value) => {
+        if (field === 1 && wire === 2) englishPopup.subject = decodeText(value);
+        else if (field === 2 && wire === 2) englishPopup.body = decodeText(value);
+      });
+      if (englishPopup.subject || englishPopup.body) error.englishPopup = englishPopup;
+    }
+    return { error };
+  }
+
+  let viewer;
+  mangaPlusFields(success, (field, wire, value) => { if (field === 10 && wire === 2) viewer = value; });
+  if (!viewer) throw new Error('MangaPlus viewer has an unexpected response');
+
+  const mangaViewer = { pages: [] };
+  mangaPlusFields(viewer, (field, wire, value) => {
+    if (field === 1 && wire === 2) {
+      let mangaPage;
+      mangaPlusFields(value, (pageField, pageWire, pageValue) => {
+        if (pageField !== 1 || pageWire !== 2) return;
+        mangaPage = {};
+        mangaPlusFields(pageValue, (imageField, imageWire, imageValue) => {
+          if (imageField === 1 && imageWire === 2) mangaPage.imageUrl = decodeText(imageValue);
+          else if (imageField === 5 && imageWire === 2) mangaPage.encryptionKey = decodeText(imageValue);
+        });
+      });
+      if (mangaPage) mangaViewer.pages.push({ mangaPage });
+    } else if (field === 2 && wire === 0) mangaViewer.chapterId = value;
+    else if (field === 5 && wire === 2) mangaViewer.titleName = decodeText(value);
+    else if (field === 6 && wire === 2) mangaViewer.chapterName = decodeText(value);
+    else if (field === 8 && wire === 0) mangaViewer.isVerticalOnly = Boolean(value);
+    else if (field === 9 && wire === 0) mangaViewer.titleId = value;
+    else if (field === 10 && wire === 0) mangaViewer.startFromRight = Boolean(value);
+    else if (field === 19 && wire === 2) mangaViewer.viewToken = decodeText(value);
+  });
+  return { success: { mangaViewer } };
+}
+
 async function fetchBatchItem(item, request) {
   const target = validateTarget(item?.url);
   if (!target) {
@@ -673,11 +726,17 @@ async function fetchBatchItem(item, request) {
       && target.pathname === '/api/title_detailV3'
       && upstream.ok
       && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
+    const isMangaPlusViewer = target.hostname === 'jumpg-webapi.tokyo-cdn.com'
+      && target.pathname === '/api/manga_viewer_v3'
+      && upstream.ok
+      && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
     const text = responseBody
       ? isMangaPlusTitleCatalog
         ? JSON.stringify(mangaPlusTitleCatalogJson(new Uint8Array(await new Response(responseBody).arrayBuffer())))
         : isMangaPlusTitleDetail
           ? JSON.stringify(mangaPlusTitleDetailJson(new Uint8Array(await new Response(responseBody).arrayBuffer())))
+        : isMangaPlusViewer
+          ? JSON.stringify(mangaPlusViewerJson(new Uint8Array(await new Response(responseBody).arrayBuffer())))
         : await new Response(responseBody).text()
       : '';
     const onfCookie = target.hostname === 'onfmangas.com'
@@ -2077,6 +2136,92 @@ function achyChapterData(html, chapterUrl) {
   };
 }
 
+async function handleMangaPlusChapter(request, target) {
+  if (target.hostname !== 'jumpg-webapi.tokyo-cdn.com' || target.pathname !== '/api/manga_viewer_v3'
+    || !/^\d+$/.test(target.searchParams.get('chapter_id') || '')) {
+    return errorResponse('Invalid MangaPlus chapter request', 400);
+  }
+  const deadline = new AbortController();
+  const timeout = setTimeout(() => deadline.abort(), 12000);
+  const signal = AbortSignal.any([request.signal, deadline.signal]);
+  try {
+    const result = await fetchTarget(request, target, 'GET', forwardedHeaders(request, target), undefined, signal, { retries: 0 });
+    if (result.proxyError) return result.proxyError;
+    if (!result.upstream.ok) {
+      return new Response(null, { status: result.upstream.status, headers: { 'x-cytlex-proxy': '1', 'x-cytlex-error-origin': 'source' } });
+    }
+    const raw = await new Response(limitResponseBody(result.upstream.body, PROXY_BATCH_RESPONSE_MAX_BYTES, () => {}, () => deadline.abort())).arrayBuffer();
+    const decoded = mangaPlusViewerJson(new Uint8Array(raw));
+    if (decoded.error) {
+      return new Response(JSON.stringify(decoded.error), {
+        status: 502,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'x-cytlex-proxy': '1', 'x-cytlex-error-origin': 'source' }
+      });
+    }
+    const viewer = decoded.success.mangaViewer;
+    const viewToken = viewer.viewToken || '';
+    const pageData = viewer.pages.map((item) => item.mangaPage).filter((page) => page?.imageUrl);
+    const pages = pageData.map((page) => {
+      const image = new URL(page.imageUrl);
+      if (viewToken) image.searchParams.set('_cytlex_view_token', viewToken);
+      return image.href;
+    });
+    if (!pages.length || pages.length > 1000) return errorResponse('MangaPlus chapter has no valid pages', 422);
+    const initial = pages.slice(0, PROXY_CHAPTER_IMAGE_MAX_WITH_ONE_METADATA);
+    const subrequestBudget = createImageSubrequestBudget(initial.length, PROXY_IMAGE_BATCH_MAX_SUBREQUESTS - 1);
+    const byteBudget = createImageByteBudget();
+    const chapter = {
+      title: viewer.titleName || '',
+      label: viewer.chapterName || '',
+      mangaUrl: viewer.titleId ? `https://mangaplus.shueisha.co.jp/titles/${viewer.titleId}` : '',
+      pages,
+      pageTransforms: pageData.map((page) => /^(?:[\da-f]{2})+$/i.test(page.encryptionKey || '') ? `xor:${page.encryptionKey}` : ''),
+      imageReferer: 'https://mangaplus.shueisha.co.jp/',
+      direction: viewer.startFromRight ? 'rtl' : 'ltr',
+      vertical: Boolean(viewer.isVerticalOnly),
+      combinedImageCount: initial.length
+    };
+    let stopped = false;
+    let next = 0;
+    const encoder = new TextEncoder();
+    const pressure = createStreamPressure();
+    const body = new ReadableStream({
+      pull() { pressure.release(); },
+      start(controller) { void (async () => {
+        const write = (metadata, bytes = new Uint8Array()) => {
+          const data = encoder.encode(JSON.stringify(metadata));
+          const prefix = new Uint8Array(4);
+          new DataView(prefix.buffer).setUint32(0, data.length);
+          controller.enqueue(prefix);
+          controller.enqueue(data);
+          if (bytes.length) controller.enqueue(bytes);
+        };
+        try {
+          write(chapter);
+          await Promise.all(Array.from({ length: Math.min(PROXY_IMAGE_BATCH_CONCURRENCY, initial.length) }, async () => {
+            while (!stopped && next < initial.length) {
+              await pressure.wait(controller);
+              if (stopped) return;
+              const index = next++;
+              const image = await fetchImageBatchItem({ url: initial[index], referer: chapter.imageReferer }, request, subrequestBudget, byteBudget);
+              if (stopped) return;
+              const bytes = image.body ? new Uint8Array(await image.body.arrayBuffer()) : new Uint8Array();
+              write({ index, length: bytes.length, status: image.status, contentType: image.contentType || '' }, bytes);
+            }
+          }));
+          if (!stopped) controller.close();
+        } catch (error) {
+          if (!stopped) { stopped = true; controller.error(error); pressure.release(); }
+        }
+      })(); },
+      cancel() { stopped = true; pressure.release(); }
+    });
+    return new Response(body, { headers: { 'cache-control': 'no-store', 'content-type': 'application/vnd.cytlex.chapter-stream', 'x-cytlex-proxy': '1' } });
+  } catch (error) {
+    return errorResponse('MangaPlus chapter unavailable', deadline.signal.aborted ? 504 : 422);
+  } finally { clearTimeout(timeout); }
+}
+
 async function handleAchyChapter(request, target) {
   if (target.origin !== 'https://achymanga.online' || !/^\/manga\/[^/]+\/[^/]+\/capitulo-[^/]+\/?$/.test(target.pathname)) {
     return errorResponse('Invalid AchyManga chapter', 400);
@@ -3405,6 +3550,10 @@ export async function onRequest(context) {
   if (requestUrl.searchParams.get('chapter') === 'achymanga') {
     if (method !== 'GET') return errorResponse('Method not allowed', 405);
     return handleAchyChapter(request, target);
+  }
+  if (requestUrl.searchParams.get('chapter') === 'mangaplus') {
+    if (method !== 'GET') return errorResponse('Method not allowed', 405);
+    return handleMangaPlusChapter(request, target);
   }
   if (requestUrl.searchParams.get('chapter') === 'anzmanga') {
     if (method !== 'GET') return errorResponse('Method not allowed', 405);

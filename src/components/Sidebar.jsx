@@ -727,15 +727,17 @@ export default function Sidebar({ tutorialNavOnly = false }) {
           {activeUsersEnabled && (
             <div className="relative">
               {theme === 'chainsaw-man' && (
-                <img
+                <motion.img
                   src="/yoru-pochita.png"
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  className="pointer-events-none absolute left-1/2 block select-none"
+                  initial={false}
+                  animate={{ width: Math.max(56, Math.round((collapsed ? 64 : 112) * scale)) }}
+                  transition={sidebarTransition}
+                  className="pointer-events-none absolute left-1/2 z-10 block select-none"
                   style={{
-                    bottom: 'calc(100% - 4px)',
-                    width: `${Math.max(56, Math.round((collapsed ? 64 : 112) * scale))}px`,
+                    bottom: 'calc(100% - 6px)',
                     transform: 'translateX(-50%) rotate(-2deg)',
                     filter: 'drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28))',
                   }}

@@ -172,12 +172,34 @@
     "id": "mangaplus",
     "name": "MANGA Plus",
     "lang": "es",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "type": "module",
     "contentWarning": "SAFE",
     "main": "ext/mangaplus.js",
     "baseUrl": "https://mangaplus.shueisha.co.jp",
     "icon": "https://www.google.com/s2/favicons?domain=mangaplus.shueisha.co.jp&sz=128",
+    "config": {
+      "sources": [
+        {
+          "id": "mangaplus",
+          "name": "MANGA Plus (Espa\u00f1ol)",
+          "lang": "es",
+          "apiLang": "spa",
+          "contentLang": "spa",
+          "language": 1,
+          "languageName": "Espa\u00f1ol"
+        },
+        {
+          "id": "mangaplus-en",
+          "name": "MANGA Plus (English)",
+          "lang": "en",
+          "apiLang": "eng",
+          "contentLang": "eng",
+          "language": 0,
+          "languageName": "Ingl\u00e9s"
+        }
+      ]
+    },
     "desc": "Manga oficial de Shueisha en español."
   }
 ]

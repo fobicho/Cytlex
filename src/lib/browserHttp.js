@@ -639,6 +639,19 @@ function createStreamReader(body, incompleteMessage) {
   };
 }
 
+function createMangaPlusSessionToken() {
+  const random = new Uint8Array(8);
+  globalThis.crypto?.getRandomValues?.(random);
+  const timestamp = BigInt(Date.now()) * 10000n + 0x01b21dd213814000n;
+  const timeLow = Number(timestamp & 0xffffffffn).toString(16).padStart(8, '0');
+  const timeMid = Number((timestamp >> 32n) & 0xffffn).toString(16).padStart(4, '0');
+  const timeHigh = (Number((timestamp >> 48n) & 0x0fffn) | 0x1000).toString(16).padStart(4, '0');
+  const clockSequence = (((random[0] << 8) | random[1]) & 0x3fff) | 0x8000;
+  random[2] |= 1;
+  const node = Array.from(random.slice(2, 8), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${timeLow}-${timeMid}-${timeHigh}-${clockSequence.toString(16).padStart(4, '0')}-${node}`;
+}
+
 function settleProxyImageEntry(entry, method, value) {
   if (entry.settled) return;
   entry.settled = true;
@@ -767,9 +780,10 @@ async function fetchCombinedChapter(url, signal, chapterType, referer = url) {
   endpoint.searchParams.set('chapter', chapterType);
   const headers = new Headers();
   if (chapterType === 'onf' && onfCookieJar) headers.set('x-cytlex-onf-cookie', onfCookieJar);
+  if (chapterType === 'mangaplus') headers.set('session-token', createMangaPlusSessionToken());
   const response = await fetch(endpoint, { signal, headers, credentials: 'omit' });
   if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('application/vnd.cytlex.chapter-stream')) {
-    const sourceName = { onf: 'ONF', inmanga: 'InManga', mangaoni: 'MangaOni', komiwa: 'Komiwa', zonatmo: 'ZonaTMO', olympus: 'Olympus' }[chapterType] || chapterType;
+    const sourceName = { mangaplus: 'MANGA Plus', onf: 'ONF', inmanga: 'InManga', mangaoni: 'MangaOni', komiwa: 'Komiwa', zonatmo: 'ZonaTMO', olympus: 'Olympus' }[chapterType] || chapterType;
     throw Object.assign(new Error(`No se pudo usar la carga combinada de ${sourceName}.`), {
       status: response.status,
       requestOrigin: response.headers.get('x-cytlex-error-origin') || undefined,
@@ -867,6 +881,14 @@ export function fetchLeerCapituloChapter(url, signal) {
 
 export function fetchAnzMangaChapter(url, signal) {
   return fetchCombinedChapter(url, signal, 'anzmanga', url);
+}
+
+export function fetchMangaPlusChapter(url, signal) {
+  const match = new URL(url).pathname.match(/\/viewer\/(\d+)\/(\d+)/);
+  if (!match) throw new Error('No se pudo identificar el capÃ­tulo de MANGA Plus.');
+  const [, , chapterId] = match;
+  const target = `https://jumpg-webapi.tokyo-cdn.com/api/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=spa`;
+  return fetchCombinedChapter(target, signal, 'mangaplus', 'https://mangaplus.shueisha.co.jp/');
 }
 
 export async function fetchMangaLectChapter(url, signal) {

@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { extensions } from './extensions.js';
-import { fetchAchyChapter, fetchAnzMangaChapter, fetchInmangaChapter, fetchKomiwaChapter, fetchLeerCapituloChapter, fetchMangaDexChapter, fetchMangaLectChapter, fetchMangaOniChapter, fetchOlympusChapter, fetchOnfChapter, fetchZonaTmoChapter } from './browserHttp.js';
+import { fetchAchyChapter, fetchAnzMangaChapter, fetchInmangaChapter, fetchKomiwaChapter, fetchLeerCapituloChapter, fetchMangaDexChapter, fetchMangaLectChapter, fetchMangaOniChapter, fetchMangaPlusChapter, fetchOlympusChapter, fetchOnfChapter, fetchZonaTmoChapter } from './browserHttp.js';
 
 export async function fetchChapterPages(chapterUrl, sourceId, signal, { retryFresh = true } = {}) {
   let chapter = null;
@@ -9,6 +9,9 @@ export async function fetchChapterPages(chapterUrl, sourceId, signal, { retryFre
 
   if (canUseOptimizedLoader && sourceId.startsWith('mangadex')) {
     return fetchMangaDexChapter(chapterUrl, signal);
+  }
+  if (canUseOptimizedLoader && sourceId === 'mangaplus') {
+    return fetchMangaPlusChapter(chapterUrl, signal);
   }
   if (canUseOptimizedLoader && sourceId === 'achymanga') {
     try { chapter = await fetchAchyChapter(chapterUrl, signal); } catch (error) { if (signal?.aborted) throw error; optimizedError = error; }
