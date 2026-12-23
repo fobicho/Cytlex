@@ -132,7 +132,8 @@ function normalizeCharacters(connection) {
 
 const TTL_MS = 60 * 1000;
 const RECOMMENDATIONS_TTL_MS = 10 * 60 * 1000;
-const RECOMMENDATIONS_PAGE_SIZE = 30;
+export const RECOMMENDATIONS_PAGE_SIZE = 30;
+export const RECOMMENDATIONS_MAX_PAGE = Math.floor(5000 / RECOMMENDATIONS_PAGE_SIZE);
 
 const cached = (key, run, ttl = Infinity) => {
   const hit = cache.get(key);

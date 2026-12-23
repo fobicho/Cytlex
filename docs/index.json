@@ -172,7 +172,7 @@
     "id": "mangaplus",
     "name": "MANGA Plus",
     "lang": "es",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "type": "module",
     "contentWarning": "SAFE",
     "main": "ext/mangaplus.js",
@@ -182,7 +182,7 @@
       "sources": [
         {
           "id": "mangaplus",
-          "name": "MANGA Plus (Espa\u00f1ol)",
+          "name": "MANGA Plus",
           "lang": "es",
           "languages": [{ "code": "es", "label": "Espa\u00f1ol" }],
           "default": ["es"],
@@ -193,7 +193,7 @@
         },
         {
           "id": "mangaplus-en",
-          "name": "MANGA Plus (English)",
+          "name": "MANGA Plus English",
           "lang": "en",
           "languages": [{ "code": "en", "label": "Ingl\u00e9s" }],
           "default": ["en"],

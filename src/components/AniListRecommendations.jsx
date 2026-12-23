@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, Loader2, MousePointerClick } from 'lucide-react';
-import { anilist } from '../lib/anilist.js';
+import { anilist, RECOMMENDATIONS_MAX_PAGE } from '../lib/anilist.js';
 import { useI18n } from '../lib/i18n.js';
 import { scrollMemory } from '../lib/searchState.js';
 import { Button } from './ui/button.jsx';
@@ -61,27 +61,27 @@ const recommendationPageKey = (filterKey, page) => `${filterKey}|${page}`;
 
 function storedRecommendationPage(search) {
   const page = Number.parseInt(storedRecommendationFilter(search, 'page', '1'), 10);
-  return Number.isInteger(page) && page > 0 ? page : 1;
+  return Number.isInteger(page) && page > 0 ? Math.min(page, RECOMMENDATIONS_MAX_PAGE) : 1;
 }
 
 function estimatedRecommendationPages(pageInfo, page, hasNextPage) {
   const lastPage = Number(pageInfo?.lastPage);
   if (!Number.isInteger(lastPage) || lastPage < page || (hasNextPage ? lastPage <= page : lastPage !== page)) return null;
-  return lastPage;
+  return Math.min(lastPage, RECOMMENDATIONS_MAX_PAGE);
 }
 
 function visibleRecommendationPages(page, totalPages, hasNextPage) {
-  const lastPage = hasNextPage
-    ? (totalPages ? Math.max(page + 1, totalPages) : page + 2)
+  const canContinue = hasNextPage && page < RECOMMENDATIONS_MAX_PAGE;
+  const lastPage = canContinue
+    ? (totalPages ? Math.max(page + 1, Math.min(totalPages, RECOMMENDATIONS_MAX_PAGE)) : page + 1)
     : page;
-  const pages = [...new Set([1, page - 1, page, page + 1, page + 2, lastPage])]
+  const pages = [...new Set([1, page - 1, page, page + 1, lastPage])]
     .filter((value) => value >= 1 && value <= lastPage)
     .sort((a, b) => a - b);
   const items = [];
   pages.forEach((value, index) => {
     const previous = pages[index - 1];
-    if (index && value - previous === 2) items.push(previous + 1);
-    else if (index && value - previous > 2) items.push(`ellipsis-${previous}-${value}`);
+    if (index && value - previous > 1) items.push(`ellipsis-${previous}-${value}`);
     items.push(value);
   });
   return items;
@@ -166,7 +166,7 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
   };
 
   const navigateToPage = (nextPage) => {
-    if (nextPage < 1 || nextPage === page || (nextPage > page && !hasMore)) return;
+    if (nextPage < 1 || nextPage > RECOMMENDATIONS_MAX_PAGE || nextPage === page || (nextPage > page && !hasMore)) return;
     const main =
       Array.from(document.querySelectorAll('.catalog-page-scroll')).find((element) => element.offsetParent !== null) ||
       document.querySelector('main');
@@ -179,6 +179,14 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
+    const requestedPage = Number.parseInt(params.get('page') || '1', 10);
+    if (Number.isInteger(requestedPage) && requestedPage > RECOMMENDATIONS_MAX_PAGE) {
+      params.set('page', String(RECOMMENDATIONS_MAX_PAGE));
+      const search = params.toString();
+      persistRecommendationFilters(search);
+      navigate({ pathname: location.pathname, search: `?${search}` }, { replace: true });
+      return;
+    }
     if (params.get('sort') === 'START_DATE' || params.has('direction')) {
       if (params.get('sort') === 'START_DATE') params.delete('sort');
       params.delete('direction');
@@ -212,7 +220,8 @@ function AniListRecommendations({ onSearch, canSearch = true, scale = 1, coverSi
       .recommendations({ page, genre, status, sort })
       .then((result) => {
         if (!current) return;
-        const hasNextPage = result.hasMore ?? !!result.pageInfo?.hasNextPage;
+        const hasNextPage = page < RECOMMENDATIONS_MAX_PAGE
+          && (result.hasMore ?? !!result.pageInfo?.hasNextPage);
         const estimatedPages = estimatedRecommendationPages(result.pageInfo, page, hasNextPage);
         recommendationCache.set(requestKey, { items: result.items, hasMore: hasNextPage, totalPages: estimatedPages });
         setItems(result.items);
