@@ -1,3 +1,4 @@
+const MANGA_PLUS_API_HOSTS = new Set(['jumpg-api.tokyo-cdn.com', 'jumpg-webapi.tokyo-cdn.com']);
 const ALLOWED_HOSTS = new Set([
   'api.anilist.co',
   'api.mangadex.org',
@@ -19,7 +20,7 @@ const ALLOWED_HOSTS = new Set([
   'intomanga.com',
   'jumpg-assets.tokyo-cdn.com',
   'jumpg-assets3.tokyo-cdn.com',
-  'jumpg-webapi.tokyo-cdn.com',
+  ...MANGA_PLUS_API_HOSTS,
   'manga-oni.com',
   'media.mangavault.lat',
   'mangalect.org',
@@ -293,7 +294,7 @@ function forwardedHeaders(request, target) {
   if (target.hostname === 'anzmanga25.com' || target.hostname === 'www.anzmanga25.com') {
     headers.set('referer', anzMangaReferer(request));
   }
-  if (target.hostname === 'jumpg-webapi.tokyo-cdn.com') {
+  if (MANGA_PLUS_API_HOSTS.has(target.hostname)) {
     headers.set('origin', 'https://mangaplus.shueisha.co.jp');
     headers.set('referer', 'https://mangaplus.shueisha.co.jp/');
     const sessionToken = request.headers.get('session-token');
@@ -718,15 +719,15 @@ async function fetchBatchItem(item, request) {
       () => { responseTooLarge = true; deadline.abort(); }
     ) : null;
     streaming = Boolean(responseBody);
-    const isMangaPlusTitleCatalog = target.hostname === 'jumpg-webapi.tokyo-cdn.com'
+    const isMangaPlusTitleCatalog = MANGA_PLUS_API_HOSTS.has(target.hostname)
       && target.pathname === '/api/title_list/allV2'
       && upstream.ok
       && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
-    const isMangaPlusTitleDetail = target.hostname === 'jumpg-webapi.tokyo-cdn.com'
+    const isMangaPlusTitleDetail = MANGA_PLUS_API_HOSTS.has(target.hostname)
       && target.pathname === '/api/title_detailV3'
       && upstream.ok
       && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
-    const isMangaPlusViewer = target.hostname === 'jumpg-webapi.tokyo-cdn.com'
+    const isMangaPlusViewer = MANGA_PLUS_API_HOSTS.has(target.hostname)
       && target.pathname === '/api/manga_viewer_v3'
       && upstream.ok
       && /application\/x-protobuf/i.test(upstream.headers.get('content-type') || '');
@@ -821,6 +822,8 @@ function bytesToBase64(bytes) {
 
 function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
   const candidates = new Set();
+  let requestLanguage = '';
+  try { requestLanguage = new URL(pageUrl).searchParams.get('lang') || ''; } catch {}
   const imageKey = /cover|portada|poster|thumbnail|thumb|image|imagen|img/i;
   const imageAttributes = (tag) => new Map([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)]
     .map((match) => [match[1].toLowerCase(), match[2] ?? match[3] ?? match[4] ?? '']));
@@ -1084,7 +1087,7 @@ function catalogImageCandidates(text, contentType, sourceId, pageUrl, limit) {
     try {
       const data = JSON.parse(text);
       const groups = data?.success?.allTitlesViewV2?.allTitlesGroup || data?.success?.allTitlesView?.allTitlesGroup || [];
-      const language = sourceId === 'mangaplus-en' ? 0 : 1;
+      const language = sourceId === 'mangaplus-en' || requestLanguage === 'eng' ? 0 : 1;
       for (const group of groups) {
         for (const entry of group.titles || []) {
           const title = entry.title || entry;
@@ -2155,7 +2158,7 @@ function achyChapterData(html, chapterUrl) {
 }
 
 async function handleMangaPlusChapter(request, target) {
-  if (target.hostname !== 'jumpg-webapi.tokyo-cdn.com' || target.pathname !== '/api/manga_viewer_v3'
+  if (!MANGA_PLUS_API_HOSTS.has(target.hostname) || target.pathname !== '/api/manga_viewer_v3'
     || !/^\d+$/.test(target.searchParams.get('chapter_id') || '')) {
     return errorResponse('Invalid MangaPlus chapter request', 400);
   }

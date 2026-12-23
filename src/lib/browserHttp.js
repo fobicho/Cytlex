@@ -887,7 +887,7 @@ export function fetchMangaPlusChapter(url, signal) {
   const match = new URL(url).pathname.match(/\/viewer\/(\d+)\/(\d+)/);
   if (!match) throw new Error('No se pudo identificar el capÃ­tulo de MANGA Plus.');
   const [, , chapterId] = match;
-  const target = `https://jumpg-webapi.tokyo-cdn.com/api/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=spa`;
+  const target = `https://jumpg-api.tokyo-cdn.com/api/manga_viewer_v3?chapter_id=${encodeURIComponent(chapterId)}&split=no&img_quality=low&clang=spa`;
   return fetchCombinedChapter(target, signal, 'mangaplus', 'https://mangaplus.shueisha.co.jp/');
 }
 
