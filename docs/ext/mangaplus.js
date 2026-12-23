@@ -8,7 +8,7 @@ export default function createSource(context) {
   }
   const { fetchText, id: baseId, config = {} } = context;
   const site = 'https://mangaplus.shueisha.co.jp';
-  const api = 'https://jumpg-api.tokyo-cdn.com/api';
+  const api = 'https://jumpg-webapi.tokyo-cdn.com/api';
   const pageSize = 40;
   const language = Number(config.language ?? (baseId === 'mangaplus-en' ? 0 : 1));
   const apiLang = config.apiLang || (language === 0 ? 'eng' : 'spa');
