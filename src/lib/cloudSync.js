@@ -223,6 +223,44 @@ function normalizeSnapshot(value) {
   };
 }
 
+function alignCategoryIds(primaryValue, secondaryValue) {
+  const primary = normalizeSnapshot(primaryValue);
+  const secondary = normalizeSnapshot(secondaryValue);
+  const categoryName = (category) => String(category?.name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const uniqueCategoriesByName = (categories) => {
+    const grouped = new Map();
+    categories.forEach((category) => {
+      const name = categoryName(category);
+      if (!name) return;
+      const matches = grouped.get(name) || [];
+      matches.push(category);
+      grouped.set(name, matches);
+    });
+    return new Map([...grouped].filter(([, matches]) => matches.length === 1).map(([name, matches]) => [name, matches[0]]));
+  };
+  const primaryByName = uniqueCategoriesByName(primary.categories);
+  const secondaryByName = uniqueCategoriesByName(secondary.categories);
+  const aliases = new Map();
+  secondaryByName.forEach((category, name) => {
+    const matching = primaryByName.get(name);
+    if (matching && matching.id !== category.id) aliases.set(category.id, matching.id);
+  });
+  if (!aliases.size) return [primary, secondary];
+  const remap = (id) => aliases.get(id) || id;
+  return [primary, {
+    ...secondary,
+    categories: secondary.categories.map((category) => aliases.has(category.id) ? { ...category, id: remap(category.id) } : category),
+    favorites: secondary.favorites.map((manga) => ({
+      ...manga,
+      cats: Array.isArray(manga.cats) ? [...new Set(manga.cats.map(remap))] : manga.cats
+    })),
+    tombstones: {
+      ...secondary.tombstones,
+      categories: Object.fromEntries(Object.entries(secondary.tombstones.categories).map(([id, timestamp]) => [remap(id), timestamp]))
+    }
+  }];
+}
+
 function stableJson(value) {
   const sortKeys = (item) => {
     if (Array.isArray(item)) return item.map(sortKeys);
@@ -240,6 +278,11 @@ const meaningfulProgressEntry = (entry) => {
 };
 
 const serializeSnapshot = (value) => stableJson(normalizeSnapshot(value));
+
+function snapshotsMeaningfullyEqual(first, second) {
+  const [alignedFirst, alignedSecond] = alignCategoryIds(first, second);
+  return serializeMeaningfulSnapshot(alignedFirst) === serializeMeaningfulSnapshot(alignedSecond);
+}
 
 function serializeMeaningfulSnapshot(value) {
   const snapshot = normalizeSnapshot(value);
@@ -261,8 +304,7 @@ function serializeMeaningfulSnapshot(value) {
 const mangaKey = (manga) => libraryKey(manga.url, manga.sourceId || 'leercapitulo');
 
 function summarizeSnapshotChanges(beforeValue, afterValue, { compareAccount = false } = {}) {
-  const before = normalizeSnapshot(beforeValue);
-  const after = normalizeSnapshot(afterValue);
+  const [before, after] = alignCategoryIds(beforeValue, afterValue);
   const groups = [];
   const wasDeletedAfterSnapshot = (snapshot, kind, key, item, timestampFor) =>
     Number(snapshot.tombstones[kind]?.[key]) > (Number(timestampFor(item)) || 0);
@@ -375,8 +417,7 @@ function summarizeSnapshotChanges(beforeValue, afterValue, { compareAccount = fa
 }
 
 function mergeSnapshots(localValue, cloudValue) {
-  const local = normalizeSnapshot(localValue);
-  const cloud = normalizeSnapshot(cloudValue);
+  const [cloud, local] = alignCategoryIds(cloudValue, localValue);
   const tombstones = { favorites: {}, categories: {}, progress: {}, extensions: {} };
   Object.keys(tombstones).forEach((kind) => {
     const keys = new Set([...Object.keys(local.tombstones[kind]), ...Object.keys(cloud.tombstones[kind])]);
@@ -772,7 +813,7 @@ async function initializeUser(user, force = false) {
     revision = remote?.revision || 0;
     lastLocalSnapshot = JSON.stringify(local);
     const comparableLocal = remote && !remote.payload.settings ? { ...local, settings: null } : local;
-    const different = remote ? serializeMeaningfulSnapshot(comparableLocal) !== serializeMeaningfulSnapshot(remote.payload) : hasLocalData(local);
+    const different = remote ? !snapshotsMeaningfullyEqual(comparableLocal, remote.payload) : hasLocalData(local);
     initialized = true;
     localChangesPending = different;
     updateState({ status: different ? 'local-pending' : 'connected', revision, localChanges: remote ? summarizeSnapshotChanges(remote.payload, local, { compareAccount: true }) : [] });
@@ -827,7 +868,7 @@ function onLocalChange(event) {
     updateState({ status: 'local-pending', pendingChoice: null, localChanges: summarizeSnapshotChanges(pendingChoice.remote.payload, snapshot, { compareAccount: true }) });
     return;
   }
-  if (previous && serializeMeaningfulSnapshot(snapshot) === serializeMeaningfulSnapshot(previous)) {
+  if (previous && snapshotsMeaningfullyEqual(snapshot, previous)) {
     updateState({ status: 'syncing', localChanges: [] });
     scheduleLocalResync();
     return;
