@@ -1016,8 +1016,11 @@ export const cloudSync = {
           return;
         }
         const accountState = remote || { payload: normalizeSnapshot(null), revision: 0, hasTracking: false };
-        const localChanges = summarizeSnapshotChanges(accountState.payload, local, { compareAccount: true });
-        if (!localChanges.length) {
+        const hasMeaningfulDifferences = !snapshotsMeaningfullyEqual(accountState.payload, local);
+        const localChanges = hasMeaningfulDifferences
+          ? summarizeSnapshotChanges(accountState.payload, local, { compareAccount: true })
+          : [];
+        if (!hasMeaningfulDifferences) {
           const merged = mergeSnapshots(local, accountState.payload);
           if (!remote || serializeSnapshot(merged) !== serializeSnapshot(accountState.payload)) {
             await persistSnapshot(merged, accountState.revision);
