@@ -784,7 +784,8 @@ export function createSearchCoverBatch() {
             return;
           }
           if (!blob) {
-            if (attempt < 2 && ![400, 401, 403, 404].includes(error?.status)) retry.push({ entry, attempt: attempt + 1 });
+            const retriesHandledByProxy = new URL(entry.url).hostname === 'd33y4i2dmzjqjh.cloudfront.net';
+            if (attempt < 2 && !retriesHandledByProxy && ![400, 401, 403, 404].includes(error?.status)) retry.push({ entry, attempt: attempt + 1 });
             else fail(entry);
             return;
           }

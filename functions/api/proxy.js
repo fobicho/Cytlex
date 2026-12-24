@@ -1634,7 +1634,7 @@ async function fetchImageBatchItem(item, request, subrequestBudget, byteBudget, 
       forwardedHeaders(metadataRequest, target),
       undefined,
       signal,
-      { subrequestBudget, retries }
+      { subrequestBudget, retries: target.hostname === 'd33y4i2dmzjqjh.cloudfront.net' ? 4 : retries }
     );
     if (proxyError) {
       await proxyError.body?.cancel();

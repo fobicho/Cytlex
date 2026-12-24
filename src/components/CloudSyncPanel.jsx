@@ -336,7 +336,7 @@ export default function CloudSyncPanel({ authMode, onAuthModeChange, onChangePas
                   {t('Cambiar contraseña')}
                 </Button>
               )}
-              <Button type="button" variant="ghost" size="sm" className="gap-2 max-sm:flex-1" title="Cerrar sesión" aria-label="Cerrar sesión" disabled={busy} onClick={() => { setBusy(true); void cloudSync.signOut().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
+              <Button type="button" variant="ghost" size="sm" className="gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:flex-1" title="Cerrar sesión" aria-label="Cerrar sesión" disabled={busy} onClick={() => { setBusy(true); void cloudSync.signOut().catch((error) => setFormError(error.message)).finally(() => setBusy(false)); }}>
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span>{t('Cerrar sesión')}</span>
               </Button>

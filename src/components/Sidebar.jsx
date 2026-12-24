@@ -44,30 +44,36 @@ const CONTENT_EASE = [0.23, 1, 0.32, 1];
 const SIDEBAR_TRANSITION = { type: 'spring', duration: 0.38, bounce: 0 };
 const SIDEBAR_SCALE_MIN = 0.72;
 
-function KusuriyaFallingHerbs({ reduceMotion, top }) {
+export function KusuriyaFallingHerbs({ reduceMotion, top, mobile = false }) {
+  const leafCount = mobile ? 9 : 7;
   const [leaves] = useState(() =>
-    Array.from({ length: 7 }, (_, index) => {
+    Array.from({ length: leafCount }, (_, index) => {
       const windDirection = Math.random() < 0.5 ? -1 : 1;
+      const rotationAxis = mobile
+        ? (Math.random() < 0.5 ? -1 : 1) * randomInRange(76, 104)
+        : randomInRange(-18, 18);
       return {
-        left: randomInRange(8, 88),
+        left: mobile
+          ? ((index + 0.5) / leafCount) * 100 + randomInRange(-4, 4)
+          : randomInRange(8, 88),
         duration: randomInRange(18, 32),
         delay: randomInRange(-30, 0),
-        size: randomInRange(14, 22),
+        size: randomInRange(mobile ? 12 : 14, mobile ? 17 : 22),
         stillTop: randomInRange(18, 82),
-        swayOne: windDirection * randomInRange(10, 20),
-        swayTwo: -windDirection * randomInRange(12, 24),
-        swayThree: windDirection * randomInRange(6, 14),
-        rotationStart: randomInRange(-18, 18),
-        rotationMiddle: randomInRange(-34, 34),
-        rotationEnd: randomInRange(-48, 48),
+        swayOne: windDirection * randomInRange(mobile ? 2 : 5, mobile ? 6 : 12),
+        swayTwo: -windDirection * randomInRange(mobile ? 3 : 6, mobile ? 7 : 14),
+        swayThree: windDirection * randomInRange(mobile ? 1 : 3, mobile ? 4 : 9),
+        rotationAxis,
+        rotationSway: randomInRange(mobile ? 5 : 6, mobile ? 10 : 12) * (Math.random() < 0.5 ? -1 : 1),
+        rockDuration: randomInRange(mobile ? 14 : 12, mobile ? 22 : 20),
         tone: index % 5 === 0 ? 'vermillion' : index % 3 === 0 ? 'gold' : 'jade',
       };
     }),
   );
-  const visibleLeaves = reduceMotion ? leaves.slice(0, 3) : leaves;
+  const visibleLeaves = reduceMotion ? leaves.filter((_, index) => index % 3 === 0) : leaves;
 
   return (
-    <div aria-hidden="true" className="kusuriya-falling-herbs" style={{ top }}>
+    <div aria-hidden="true" className={cn('kusuriya-falling-herbs', mobile && 'kusuriya-mobile-herbs')} style={{ top }}>
       {visibleLeaves.map((leaf, index) => (
         <svg
           key={index}
@@ -83,9 +89,9 @@ function KusuriyaFallingHerbs({ reduceMotion, top }) {
             '--sway-one': `${leaf.swayOne}px`,
             '--sway-two': `${leaf.swayTwo}px`,
             '--sway-three': `${leaf.swayThree}px`,
-            '--rotation-start': `${leaf.rotationStart}deg`,
-            '--rotation-middle': `${leaf.rotationMiddle}deg`,
-            '--rotation-end': `${leaf.rotationEnd}deg`,
+            '--rotation-axis': `${leaf.rotationAxis}deg`,
+            '--rotation-sway': `${leaf.rotationSway}deg`,
+            '--rock-duration': `${leaf.rockDuration}s`,
           }}
         >
           <path d="M16 3C30 11 33 30 16 49C-1 30 2 11 16 3Z" fill="currentColor" />
@@ -534,7 +540,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         </AnimatePresence>
       </div>
       <MatrixCodeRain reducedMotion={reduceMotion} top={headerHeight} />
-      {theme === 'kusuriya-no-hitorigoto' && !collapsed && (
+      {theme === 'kusuriya-no-hitorigoto' && (
         <KusuriyaFallingHerbs reduceMotion={reduceMotion} top={headerHeight} />
       )}
       <nav
@@ -835,35 +841,50 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                 fontSize: fontPx(12, scale, 10),
               }}
             >
-              <span className="sidebar-active-users-pulse" aria-hidden="true" />
-              <span className="sidebar-active-users-count shrink-0 font-semibold tabular-nums">
-                {activeUsersCount}
+              <span className={cn('flex shrink-0 items-center', collapsed && 'absolute inset-0 justify-center')} style={{ gap: `${Math.max(5, Math.round(6 * scale))}px` }}>
+                <span className="sidebar-active-users-pulse" aria-hidden="true" />
+                <span className="sidebar-active-users-count shrink-0 font-semibold tabular-nums">
+                  {activeUsersCount}
+                </span>
               </span>
-              {collapsed ? (
-                <span className="sr-only">{activeUsersStatus}</span>
-              ) : (
-                <>
-                  <span className="sidebar-active-users-label min-w-0 truncate">{activeUsersStatus}</span>
-                  <span aria-hidden="true" className="sidebar-active-users-glyphs">
-                    <span
-                      className={cn(`sidebar-glyph-track sidebar-glyph-track-${sidebarGlyphLanguage}`, reduceMotion && 'sidebar-glyph-track-static')}
-                      style={{ animationDelay: glyphAnimationDelay }}
-                    >
-                      {[0, 1, 2, 3].map((copy) => (
-                        <span key={copy}>{sidebarGlyphs}</span>
-                      ))}
-                    </span>
-                    <span
-                      className={cn('sidebar-glyph-track sidebar-glyph-track-binary', reduceMotion && 'sidebar-glyph-track-static')}
-                      style={{ animationDelay: glyphAnimationDelay }}
-                    >
-                      {[0, 1, 2, 3].map((copy) => (
-                        <span key={copy}>{routeGlyphs.binary}</span>
-                      ))}
+              {collapsed && <span className="sr-only">{activeUsersStatus}</span>}
+              <motion.span
+                aria-hidden={collapsed}
+                animate={{ opacity: collapsed ? 0 : 1 }}
+                initial={false}
+                transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 }}
+                className="min-w-0 whitespace-nowrap overflow-hidden leading-normal"
+                style={{
+                  flex: collapsed ? '0 1 0px' : '1 1 0px',
+                  transitionProperty: 'flex',
+                  transitionDuration: reduceMotion ? '0ms' : '320ms',
+                  transitionTimingFunction: 'cubic-bezier(0.77, 0, 0.175, 1)',
+                }}
+              >
+                {!collapsed && (
+                  <span className="flex min-w-0 flex-1 items-center overflow-hidden">
+                    <span className="sidebar-active-users-label min-w-0 truncate">{activeUsersStatus}</span>
+                    <span aria-hidden="true" className="sidebar-active-users-glyphs">
+                      <span
+                        className={cn(`sidebar-glyph-track sidebar-glyph-track-${sidebarGlyphLanguage}`, reduceMotion && 'sidebar-glyph-track-static')}
+                        style={{ animationDelay: glyphAnimationDelay }}
+                      >
+                        {[0, 1, 2, 3].map((copy) => (
+                          <span key={copy}>{sidebarGlyphs}</span>
+                        ))}
+                      </span>
+                      <span
+                        className={cn('sidebar-glyph-track sidebar-glyph-track-binary', reduceMotion && 'sidebar-glyph-track-static')}
+                        style={{ animationDelay: glyphAnimationDelay }}
+                      >
+                        {[0, 1, 2, 3].map((copy) => (
+                          <span key={copy}>{routeGlyphs.binary}</span>
+                        ))}
+                      </span>
                     </span>
                   </span>
-                </>
-              )}
+                )}
+              </motion.span>
             </div>
             </div>
           )}

@@ -1436,6 +1436,11 @@ input.tracking-list-search {
 }
 
 @media (max-width: 767px) {
+  .app-shell--web {
+    position: relative;
+    isolation: isolate;
+  }
+
   .app-shell--web:not(:has(.browser-main--reader)) {
     padding-bottom: calc(56px + env(safe-area-inset-bottom));
   }
@@ -2355,6 +2360,11 @@ input.tracking-list-search {
   box-shadow: inset 0 0 0 1px hsl(var(--kusuriya-gold) / 32%);
 }
 
+:root[data-theme='kusuriya-no-hitorigoto'] .sidebar-active-users-glyphs {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 86%, transparent 100%);
+}
+
 :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-herbs {
   position: absolute;
   z-index: 0;
@@ -2363,17 +2373,35 @@ input.tracking-list-search {
   pointer-events: none;
 }
 
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-mobile-herbs {
+  position: absolute;
+  z-index: 0;
+  inset: 0 0 calc(56px + env(safe-area-inset-bottom));
+  opacity: 0.68;
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-mobile-herbs .kusuriya-falling-leaf {
+  opacity: 0;
+}
+
+@media (min-width: 768px) {
+  :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-mobile-herbs {
+    display: none;
+  }
+}
+
 :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf {
   position: absolute;
   top: -28px;
   opacity: 0;
-  animation-name: cx-kusuriya-herb-fall, cx-kusuriya-herb-sway;
-  animation-duration: var(--fall-duration, 24s), var(--fall-duration, 24s);
-  animation-timing-function: linear, cubic-bezier(0.77, 0, 0.175, 1);
-  animation-delay: var(--fall-delay, 0s), var(--fall-delay, 0s);
+  rotate: var(--rotation-axis, 0deg);
+  animation-name: cx-kusuriya-herb-fall, cx-kusuriya-herb-sway, cx-kusuriya-herb-rock;
+  animation-duration: var(--fall-duration, 24s), var(--fall-duration, 24s), var(--rock-duration, 16s);
+  animation-timing-function: linear, cubic-bezier(0.77, 0, 0.175, 1), ease-in-out;
+  animation-delay: var(--fall-delay, 0s), var(--fall-delay, 0s), var(--fall-delay, 0s);
   animation-iteration-count: infinite;
   animation-direction: normal;
-  will-change: transform, translate, opacity;
+  will-change: transform, translate, rotate, opacity;
 }
 
 :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-jade {
@@ -2392,33 +2420,33 @@ input.tracking-list-search {
   top: var(--still-top);
   opacity: 0.22;
   animation: none;
-  transform: rotate(var(--rotation-middle));
+  rotate: var(--rotation-axis, 0deg);
   will-change: auto;
 }
 
 @keyframes cx-kusuriya-herb-fall {
   0% {
     opacity: 0;
-    transform: translate3d(0, -5vh, 0) rotate(var(--rotation-start));
+    transform: translate3d(0, -5vh, 0);
   }
   9% {
     opacity: 0.48;
   }
   28% {
-    transform: translate3d(0, 27vh, 0) rotate(var(--rotation-middle));
+    transform: translate3d(0, 27vh, 0);
   }
   52% {
-    transform: translate3d(0, 53vh, 0) rotate(var(--rotation-middle));
+    transform: translate3d(0, 53vh, 0);
   }
   76% {
-    transform: translate3d(0, 79vh, 0) rotate(var(--rotation-end));
+    transform: translate3d(0, 79vh, 0);
   }
   91% {
     opacity: 0.42;
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, 104vh, 0) rotate(var(--rotation-end));
+    transform: translate3d(0, 104vh, 0);
   }
 }
 
@@ -2437,6 +2465,15 @@ input.tracking-list-search {
   }
   100% {
     translate: 0 0;
+  }
+}
+
+@keyframes cx-kusuriya-herb-rock {
+  0%, 100% {
+    rotate: calc(var(--rotation-axis, 0deg) - var(--rotation-sway, 18deg));
+  }
+  50% {
+    rotate: calc(var(--rotation-axis, 0deg) + var(--rotation-sway, 18deg));
   }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useCallback, useRef, useSyncExternalStore, Component } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import Sidebar from './components/Sidebar.jsx';
+import Sidebar, { KusuriyaFallingHerbs } from './components/Sidebar.jsx';
 import BrowserMobileNav from './components/BrowserMobileNav.jsx';
 import TitleBar from './components/TitleBar.jsx';
 import Library from './pages/Library.jsx';
@@ -427,7 +427,7 @@ export default function App({ tutorialMode = false }) {
   return (
     <div className={`app-shell flex flex-col overflow-hidden${isElectronApp ? '' : ' app-shell--web'}`}>
       {isElectronApp && !isFullscreen && <div inert={tutorialMode}><TitleBar /></div>}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative z-[1] flex min-h-0 flex-1 overflow-hidden">
         {!isReader && <div className={isElectronApp ? 'flex shrink-0' : 'hidden shrink-0 md:flex'}><Sidebar tutorialNavOnly={tutorialMode} /></div>}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <main
@@ -510,6 +510,9 @@ export default function App({ tutorialMode = false }) {
         </div>
       </div>
       {!tutorialMode && !isElectronApp && !isReader && <BrowserMobileNav />}
+      {!tutorialMode && !isElectronApp && !isReader && theme === 'kusuriya-no-hitorigoto' && (
+        <KusuriyaFallingHerbs reduceMotion={reduceMotion} mobile />
+      )}
       <CloudSyncAgeConfirmation scale={scale} />
       <AnimatePresence>
         {quickSearchOpen && (
