@@ -97,10 +97,11 @@ export const lib = {
       const categories = loadCats();
       const fallbackCategoryId = categories[0]?.id;
       const normalized = list.map((manga) => {
-        const cats = Array.isArray(manga.cats) ? [...new Set(manga.cats)] : [];
+        const hasSavedCategories = Array.isArray(manga.cats);
+        const cats = hasSavedCategories ? [...new Set(manga.cats)] : [];
         return {
           ...manga,
-          cats: cats.length ? cats : fallbackCategoryId ? [fallbackCategoryId] : []
+          cats: hasSavedCategories ? cats : fallbackCategoryId ? [fallbackCategoryId] : []
         };
       });
       favoritesRaw = raw;
