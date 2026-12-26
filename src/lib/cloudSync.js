@@ -284,20 +284,39 @@ function snapshotsMeaningfullyEqual(first, second) {
   return serializeMeaningfulSnapshot(alignedFirst) === serializeMeaningfulSnapshot(alignedSecond);
 }
 
+function snapshotsDifferOnlyByCategories(first, second) {
+  const [alignedFirst, alignedSecond] = alignCategoryIds(first, second);
+  const withoutCategories = (value) => {
+    const snapshot = normalizeSnapshot(value);
+    return serializeMeaningfulSnapshot({
+      ...snapshot,
+      categories: [],
+      favorites: snapshot.favorites.map(({ cats, ...manga }) => manga),
+      tombstones: { favorites: {}, categories: {}, progress: {}, extensions: {} }
+    });
+  };
+  return withoutCategories(alignedFirst) === withoutCategories(alignedSecond);
+}
+
 function serializeMeaningfulSnapshot(value) {
   const snapshot = normalizeSnapshot(value);
   const without = (item, fields) => item && typeof item === 'object'
     ? Object.fromEntries(Object.entries(item).filter(([field]) => !fields.includes(field)))
     : item;
+  const favorites = snapshot.favorites.map((item) => ({
+    ...without(item, FAVORITE_METADATA_FIELDS),
+    ...(Array.isArray(item.cats) ? { cats: [...new Set(item.cats)].sort() } : {})
+  }));
   return stableJson({
     ...snapshot,
-    favorites: snapshot.favorites.map((item) => without(item, FAVORITE_METADATA_FIELDS)),
+    favorites,
     categories: snapshot.categories.map((item) => without(item, ['updatedAt'])),
     progress: Object.fromEntries(Object.entries(snapshot.progress).flatMap(([key, item]) => {
       const value = meaningfulProgressEntry(item);
       return value === null ? [] : [[key, value]];
     })),
     extensions: snapshot.extensions.map((item) => without(item, ['installedAt']))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
   });
 }
 
@@ -306,39 +325,42 @@ const mangaKey = (manga) => libraryKey(manga.url, manga.sourceId || 'leercapitul
 function summarizeSnapshotChanges(beforeValue, afterValue, { compareAccount = false } = {}) {
   const [before, after] = alignCategoryIds(beforeValue, afterValue);
   const groups = [];
-  const wasDeletedAfterSnapshot = (snapshot, kind, key, item, timestampFor) =>
-    Number(snapshot.tombstones[kind]?.[key]) > (Number(timestampFor(item)) || 0);
-  const oneSidedAction = (kind, key, item, side, timestampFor) => {
-    if (!compareAccount) return side === 'before' ? 'Eliminado' : 'Agregado';
-    if (side === 'before') return wasDeletedAfterSnapshot(after, kind, key, item, timestampFor) ? 'Eliminado' : 'Agregado';
-    return wasDeletedAfterSnapshot(before, kind, key, item, timestampFor) ? 'Eliminado' : 'Agregado';
-  };
-  const compareRows = (label, previousRows, currentRows, keyFor, nameFor, ignoredFields = [], kind, timestampFor = () => 0) => {
+  const oneSidedAction = (side) => side === 'before' ? 'Eliminado' : 'Agregado';
+  const compareRows = (label, previousRows, currentRows, keyFor, nameFor, ignoredFields = []) => {
     const previous = new Map(previousRows.map((item) => [keyFor(item), item]));
     const current = new Map(currentRows.map((item) => [keyFor(item), item]));
     const changes = [];
     previous.forEach((item, key) => {
       const next = current.get(key);
-      if (!next) changes.push({ action: oneSidedAction(kind, key, item, 'before', timestampFor), name: nameFor(item) });
+      if (!next) changes.push({ action: oneSidedAction('before'), name: nameFor(item) });
       else {
-        const stripMetadata = (value) => Object.fromEntries(Object.entries(value).filter(([field]) => !ignoredFields.includes(field)));
+        const stripMetadata = (value) => {
+          const row = Object.fromEntries(Object.entries(value).filter(([field]) => !ignoredFields.includes(field)));
+          if (Array.isArray(row.cats)) row.cats = [...new Set(row.cats)].sort();
+          return row;
+        };
         if (stableJson(stripMetadata(item)) !== stableJson(stripMetadata(next))) {
           const fields = [...new Set([...Object.keys(item), ...Object.keys(next)])]
-            .filter((field) => !ignoredFields.includes(field) && stableJson(item[field]) !== stableJson(next[field]));
+            .filter((field) => {
+              if (ignoredFields.includes(field)) return false;
+              const previousValue = field === 'cats' && Array.isArray(item[field]) ? [...new Set(item[field])].sort() : item[field];
+              const currentValue = field === 'cats' && Array.isArray(next[field]) ? [...new Set(next[field])].sort() : next[field];
+              return stableJson(previousValue) !== stableJson(currentValue);
+            });
           changes.push({ action: 'Modificado', name: nameFor(next), fields });
         }
       }
     });
     current.forEach((item, key) => {
-      if (!previous.has(key)) changes.push({ action: oneSidedAction(kind, key, item, 'after', timestampFor), name: nameFor(item) });
+      if (!previous.has(key)) changes.push({ action: oneSidedAction('after'), name: nameFor(item) });
     });
     if (changes.length) groups.push({ label, count: changes.length, items: changes.slice(0, 6), more: Math.max(0, changes.length - 6) });
   };
 
   compareRows('Biblioteca', before.favorites, after.favorites, mangaKey, (manga) => manga.title || manga.url,
-    FAVORITE_METADATA_FIELDS, 'favorites', (manga) => manga.savedAt || 0);
+    FAVORITE_METADATA_FIELDS);
   compareRows('Categorías', before.categories, after.categories, (category) => category.id, (category) => category.name || category.id, ['updatedAt'], 'categories', (category) => category.updatedAt || 0);
-  compareRows('Extensiones', before.extensions, after.extensions, (extension) => extension.id, (extension) => extensions.manifest(extension.id).name || extension.id, ['installedAt'], 'extensions', (extension) => extension.installedAt || 0);
+  compareRows('Extensiones', before.extensions, after.extensions, (extension) => extension.id, (extension) => extensions.manifest(extension.id).name || extension.id, ['installedAt']);
 
   if (before.settings && after.settings) {
     const changed = SYNCED_SETTINGS.filter((key) => stableJson(before.settings[key]) !== stableJson(after.settings[key]));
@@ -355,8 +377,8 @@ function summarizeSnapshotChanges(beforeValue, afterValue, { compareAccount = fa
     const previous = meaningfulProgressEntry(before.progress[key]);
     const current = meaningfulProgressEntry(after.progress[key]);
     if (stableJson(previous) === stableJson(current)) return;
-    if (previous === null) progressChanges[oneSidedAction('progress', key, after.progress[key], 'after', (entry) => entry?.updatedAt || entry?.readAt || 0)] += 1;
-    else if (current === null) progressChanges[oneSidedAction('progress', key, before.progress[key], 'before', (entry) => entry?.updatedAt || entry?.readAt || 0)] += 1;
+    if (previous === null) progressChanges[oneSidedAction('after')] += 1;
+    else if (current === null) progressChanges[oneSidedAction('before')] += 1;
     else progressChanges.Modificado += 1;
   });
   const progressItems = Object.entries(progressChanges)
@@ -1033,6 +1055,23 @@ export const cloudSync = {
           updateState({ status: localChangesPending ? 'local-pending' : 'synced', revision, pendingChoice: null, localChanges: [], error: '' });
           return;
         }
+        if (snapshotsDifferOnlyByCategories(accountState.payload, local)) {
+          const merged = mergeSnapshots(local, accountState.payload);
+          if (!snapshotsMeaningfullyEqual(merged, local)) {
+            await applySnapshot(merged, { syncExtensions: false, expectedRevision: localRevision, expectedUser: userId });
+          }
+          if (activeUserId !== userId || localChangeRevision !== localRevision) {
+            updateState({ status: 'local-pending', pendingChoice: null, localChanges: [] });
+            return;
+          }
+          if (serializeSnapshot(merged) !== serializeSnapshot(accountState.payload)) {
+            await persistSnapshot(merged, accountState.revision);
+          } else revision = accountState.revision;
+          lastLocalSnapshot = JSON.stringify(localSnapshot());
+          localChangesPending = localChangeRevision !== localRevision;
+          updateState({ status: localChangesPending ? 'local-pending' : 'synced', revision, pendingChoice: null, localChanges: [], error: '' });
+          return;
+        }
         updateState({ status: 'needs-choice', pendingChoice: { local, remote: accountState, localChanges, localRevision }, localChanges, revision: accountState.revision });
       } catch (error) {
         if (controller.signal.aborted) {
@@ -1085,7 +1124,18 @@ export const cloudSync = {
         warning = await applySnapshot(cloudSnapshot);
       } else if (choice === 'backup') {
         revision = await writeRemote(pending.local, pending.remote.revision);
-        lastLocalSnapshot = JSON.stringify(pending.local);
+        const saved = await fetchRemote(userId);
+        if (activeUserId !== userId) return;
+        if (localChangeRevision !== pending.localRevision) {
+          updateState({ status: 'local-pending', revision: saved?.revision || revision, error: 'Los datos cambiaron mientras se guardaban. Sincroniza de nuevo para revisarlos.' });
+          return;
+        }
+        if (!saved || !snapshotsMeaningfullyEqual(pending.local, saved.payload)) {
+          updateState({ status: 'local-pending', revision: saved?.revision || revision, error: 'La cuenta no devolvió los mismos datos que se guardaron. Sincroniza de nuevo para revisarlos.' });
+          return;
+        }
+        revision = saved.revision;
+        lastLocalSnapshot = JSON.stringify(localSnapshot());
       } else return;
       if (choice !== 'cloud') localStorage.setItem(ACCOUNT_KEY, userId);
       initialized = true;

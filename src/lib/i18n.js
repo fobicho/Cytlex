@@ -9,6 +9,7 @@ export function I18nProvider({ languageOverride, children }) {
 
 const messages = {
   en: {
+    'Campos': 'Fields',
     'Apariencia': 'Appearance', 'Biblioteca': 'Library', 'Lector': 'Reader', 'Categorías': 'Categories', 'Perfil': 'Profile', 'Novedades': 'Updates', '¿Deseas apoyar a Cytlex?': 'Would you like to support Cytlex?',
     'Novedades de Cytlex': 'Cytlex updates', 'Cambios publicados en el repositorio oficial en GitHub.': 'Changes published in the official repository on GitHub.',
     'Repositorio': 'Repository', 'Actualizado {date}': 'Updated {date}', 'Cargando novedades…': 'Loading updates…',

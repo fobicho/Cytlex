@@ -110,6 +110,7 @@ function ChangeSummary({ groups, t, scale }) {
                     : group.label === 'Progreso de lectura'
                       ? t(item.count === 1 ? '1 capítulo' : '{count} capítulos', { count: item.count })
                       : item.name}
+                  {item.fields?.length > 0 && <span className="ml-1">({t('Campos')}: {item.fields.join(', ')})</span>}
                 </li>
               ))}
               {group.more > 0 && <li>{t('+{count} más', { count: group.more })}</li>}
