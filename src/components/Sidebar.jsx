@@ -45,28 +45,28 @@ const SIDEBAR_TRANSITION = { type: 'spring', duration: 0.38, bounce: 0 };
 const SIDEBAR_SCALE_MIN = 0.72;
 
 export function KusuriyaFallingHerbs({ reduceMotion, top, mobile = false }) {
-  const leafCount = mobile ? 9 : 7;
+  const leafCount = mobile ? 12 : 11;
   const [leaves] = useState(() =>
     Array.from({ length: leafCount }, (_, index) => {
       const windDirection = Math.random() < 0.5 ? -1 : 1;
-      const rotationAxis = mobile
-        ? (Math.random() < 0.5 ? -1 : 1) * randomInRange(76, 104)
-        : randomInRange(-18, 18);
+      const rotationAxis = (Math.random() < 0.5 ? -1 : 1) * randomInRange(55, 105);
       return {
         left: mobile
           ? ((index + 0.5) / leafCount) * 100 + randomInRange(-4, 4)
-          : randomInRange(8, 88),
-        duration: randomInRange(18, 32),
-        delay: randomInRange(-30, 0),
+          : ((index + 0.5) / leafCount) * 84 + 4 + randomInRange(-4, 4),
+        duration: randomInRange(21, 34),
+        delay: -((index / leafCount) * 28 + randomInRange(0, 3)),
         size: randomInRange(mobile ? 12 : 14, mobile ? 17 : 22),
         stillTop: randomInRange(18, 82),
-        swayOne: windDirection * randomInRange(mobile ? 2 : 5, mobile ? 6 : 12),
-        swayTwo: -windDirection * randomInRange(mobile ? 3 : 6, mobile ? 7 : 14),
-        swayThree: windDirection * randomInRange(mobile ? 1 : 3, mobile ? 4 : 9),
+        swayOne: windDirection * randomInRange(3, 8),
+        swayTwo: -windDirection * randomInRange(4, 10),
+        swayThree: windDirection * randomInRange(2, 6),
+        swayDuration: randomInRange(9, 16),
         rotationAxis,
-        rotationSway: randomInRange(mobile ? 5 : 6, mobile ? 10 : 12) * (Math.random() < 0.5 ? -1 : 1),
-        rockDuration: randomInRange(mobile ? 14 : 12, mobile ? 22 : 20),
-        tone: index % 5 === 0 ? 'vermillion' : index % 3 === 0 ? 'gold' : 'jade',
+        rotationSway: randomInRange(6, 12) * (Math.random() < 0.5 ? -1 : 1),
+        rockDuration: randomInRange(7, 13),
+        flower: !mobile && index === 2,
+        tone: (!mobile && index === 2) || index % 5 === 0 ? 'vermillion' : index % 3 === 0 ? 'gold' : 'jade',
       };
     }),
   );
@@ -75,10 +75,9 @@ export function KusuriyaFallingHerbs({ reduceMotion, top, mobile = false }) {
   return (
     <div aria-hidden="true" className={cn('kusuriya-falling-herbs', mobile && 'kusuriya-mobile-herbs')} style={{ top }}>
       {visibleLeaves.map((leaf, index) => (
-        <svg
+        <span
           key={index}
           className={cn('kusuriya-falling-leaf', `kusuriya-falling-leaf-${leaf.tone}`, reduceMotion && 'kusuriya-falling-leaf-static')}
-          viewBox="0 0 32 52"
           style={{
             left: `${leaf.left}%`,
             width: `${leaf.size}px`,
@@ -89,14 +88,27 @@ export function KusuriyaFallingHerbs({ reduceMotion, top, mobile = false }) {
             '--sway-one': `${leaf.swayOne}px`,
             '--sway-two': `${leaf.swayTwo}px`,
             '--sway-three': `${leaf.swayThree}px`,
+            '--sway-duration': `${leaf.swayDuration}s`,
             '--rotation-axis': `${leaf.rotationAxis}deg`,
             '--rotation-sway': `${leaf.rotationSway}deg`,
             '--rock-duration': `${leaf.rockDuration}s`,
           }}
         >
-          <path d="M16 3C30 11 33 30 16 49C-1 30 2 11 16 3Z" fill="currentColor" />
-          <path d="M16 46C16 33 17 19 16 7M16 33l8-9M16 25l-7-8" fill="none" stroke="hsl(var(--sidebar-background))" strokeOpacity=".62" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
+          <svg className="kusuriya-falling-leaf-shape" viewBox="0 0 32 52" width="100%" height="100%">
+          {leaf.flower ? (
+            <g transform="translate(1 10)" fill="currentColor">
+              <ellipse cx="15" cy="8" rx="4.5" ry="7" /><ellipse cx="15" cy="22" rx="4.5" ry="7" />
+              <ellipse cx="8" cy="15" rx="7" ry="4.5" /><ellipse cx="22" cy="15" rx="7" ry="4.5" />
+              <circle cx="15" cy="15" r="3" fill="hsl(var(--kusuriya-gold))" />
+            </g>
+          ) : (
+            <>
+              <path d="M16 3C30 11 33 30 16 49C-1 30 2 11 16 3Z" fill="currentColor" />
+              <path d="M16 46C16 33 17 19 16 7M16 33l8-9M16 25l-7-8" fill="none" stroke="hsl(var(--sidebar-background))" strokeOpacity=".62" strokeWidth="1.2" strokeLinecap="round" />
+            </>
+          )}
+          </svg>
+        </span>
       ))}
     </div>
   );
@@ -810,6 +822,11 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         </motion.span>
 
         <div className="relative z-[1] mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
+          {theme === 'kusuriya-no-hitorigoto' && !collapsed && (
+            <div aria-hidden="true" className="kusuriya-apothecary">
+              <img src="/kusuriya-maomao.png" alt="" draggable={false} />
+            </div>
+          )}
           {activeUsersEnabled && (
             <div className="relative">
               {theme === 'chainsaw-man' && (
@@ -823,7 +840,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                   transition={sidebarTransition}
                   className="pointer-events-none absolute left-1/2 z-10 block select-none"
                   style={{
-                    bottom: 'calc(100% - 2px)',
+                    bottom: 'calc(100% + 6px)',
                     transform: 'translateX(-50%) rotate(-2deg)',
                     filter: 'drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28))',
                   }}

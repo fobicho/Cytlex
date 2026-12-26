@@ -2365,6 +2365,26 @@ input.tracking-list-search {
   mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 86%, transparent 100%);
 }
 
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-apothecary {
+  pointer-events: none;
+  align-self: center;
+  width: min(100%, 160px);
+  padding: 0 4px 2px;
+  transform: translateY(6px);
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-apothecary img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  filter: drop-shadow(0 2px 2px hsl(var(--foreground) / .16));
+}
+
+@media (max-height: 600px) {
+  :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-apothecary { display: none; }
+}
+
 :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-herbs {
   position: absolute;
   z-index: 0;
@@ -2394,14 +2414,18 @@ input.tracking-list-search {
   position: absolute;
   top: -28px;
   opacity: 0;
-  rotate: var(--rotation-axis, 0deg);
-  animation-name: cx-kusuriya-herb-fall, cx-kusuriya-herb-sway, cx-kusuriya-herb-rock;
-  animation-duration: var(--fall-duration, 24s), var(--fall-duration, 24s), var(--rock-duration, 16s);
-  animation-timing-function: linear, cubic-bezier(0.77, 0, 0.175, 1), ease-in-out;
-  animation-delay: var(--fall-delay, 0s), var(--fall-delay, 0s), var(--fall-delay, 0s);
+  animation-name: cx-kusuriya-herb-fall, cx-kusuriya-herb-sway;
+  animation-duration: var(--fall-duration, 24s), var(--sway-duration, 12s);
+  animation-timing-function: linear, ease-in-out;
+  animation-delay: var(--fall-delay, 0s), var(--fall-delay, 0s);
   animation-iteration-count: infinite;
   animation-direction: normal;
-  will-change: transform, translate, rotate, opacity;
+  will-change: transform, translate, opacity;
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-shape {
+  display: block;
+  animation: cx-kusuriya-herb-rock var(--rock-duration, 10s) ease-in-out var(--fall-delay, 0s) infinite;
 }
 
 :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-jade {
@@ -2420,8 +2444,12 @@ input.tracking-list-search {
   top: var(--still-top);
   opacity: 0.22;
   animation: none;
-  rotate: var(--rotation-axis, 0deg);
   will-change: auto;
+}
+
+:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-leaf-static .kusuriya-falling-leaf-shape {
+  animation: none;
+  rotate: var(--rotation-axis, 0deg);
 }
 
 @keyframes cx-kusuriya-herb-fall {
