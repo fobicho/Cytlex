@@ -295,6 +295,7 @@ function serializeMeaningfulSnapshot(value) {
   })).sort((a, b) => mangaKey(a).localeCompare(mangaKey(b)));
   return stableJson({
     ...snapshot,
+    tombstones: undefined,
     favorites,
     categories: snapshot.categories.map((item) => without(item, ['updatedAt'])),
     progress: Object.fromEntries(Object.entries(snapshot.progress).flatMap(([key, item]) => {
@@ -311,7 +312,7 @@ const mangaKey = (manga) => libraryKey(manga.url, manga.sourceId || 'leercapitul
 function summarizeSnapshotChanges(beforeValue, afterValue, { compareAccount = false } = {}) {
   const [before, after] = alignCategoryIds(beforeValue, afterValue);
   const groups = [];
-  const oneSidedAction = (side) => side === 'before' ? 'Eliminado' : 'Agregado';
+  const oneSidedAction = (side) => (side === 'before') === compareAccount ? 'Agregado' : 'Eliminado';
   const compareRows = (label, previousRows, currentRows, keyFor, nameFor, ignoredFields = []) => {
     const previous = new Map(previousRows.map((item) => [keyFor(item), item]));
     const current = new Map(currentRows.map((item) => [keyFor(item), item]));
@@ -491,11 +492,12 @@ function mergeSnapshots(localValue, cloudValue) {
   clearTombstoneForNewer(categories.values(), (item) => item.id, 'categories', (item) => item.updatedAt || 0);
   clearTombstoneForNewer(Object.entries(mergedProgress).map(([key, item]) => ({ key, item })), (row) => row.key, 'progress', (row) => row.item?.updatedAt || row.item?.readAt || 0);
   clearTombstoneForNewer(installed.values(), (item) => item.id, 'extensions', (item) => item.installedAt || 0);
-  const categoryRows = [...categories.entries()].filter(([id, category]) => id === 'todos' || Number(category.updatedAt || 0) > (Number(tombstones.categories[id]) || 0));
+  const isNotDeleted = (deletedAt, updatedAt) => !Number(deletedAt) || Number(updatedAt || 0) > Number(deletedAt);
+  const categoryRows = [...categories.entries()].filter(([id, category]) => id === 'todos' || isNotDeleted(tombstones.categories[id], category.updatedAt));
   const validCategoryIds = new Set(categoryRows.map(([id]) => id));
   const fallbackCategoryId = validCategoryIds.has('todos') ? 'todos' : categoryRows[0]?.[0];
   const favoriteRows = [...favorites.entries()]
-    .filter(([key, manga]) => Number(manga.savedAt || 0) > (Number(tombstones.favorites[key]) || 0))
+    .filter(([key, manga]) => isNotDeleted(tombstones.favorites[key], manga.savedAt))
     .map(([key, manga]) => {
       const savedCats = [...new Set(Array.isArray(manga.cats) ? manga.cats : [])];
       const cats = savedCats.filter((id) => validCategoryIds.has(id));
@@ -508,8 +510,8 @@ function mergeSnapshots(localValue, cloudValue) {
             : [];
       return [key, { ...manga, cats: resolvedCats }];
     });
-  const progressRows = Object.entries(mergedProgress).filter(([key, entry]) => Number(entry?.updatedAt || entry?.readAt || 0) > (Number(tombstones.progress[key]) || 0));
-  const extensionRows = [...installed.entries()].filter(([id, item]) => Number(item.installedAt || 0) > (Number(tombstones.extensions[id]) || 0));
+  const progressRows = Object.entries(mergedProgress).filter(([key, entry]) => isNotDeleted(tombstones.progress[key], entry?.updatedAt || entry?.readAt));
+  const extensionRows = [...installed.entries()].filter(([id, item]) => isNotDeleted(tombstones.extensions[id], item.installedAt));
   return {
     schemaVersion: 1,
     favorites: favoriteRows.map(([, manga]) => manga),
@@ -884,13 +886,6 @@ function onLocalChange(event) {
   const hasChanges = !previous || serializeSnapshot(snapshot) !== serializeSnapshot(previous);
   if (!hasChanges) {
     if (pendingChoice) return;
-    localChangesPending = false;
-    backupImportPending = false;
-    localStorage.removeItem(BACKUP_PENDING_KEY);
-    if (localChangeSyncTimer) window.clearTimeout(localChangeSyncTimer);
-    localChangeSyncTimer = null;
-    localChangeSyncDelay = 0;
-    updateState({ status: 'synced', localChanges: [] });
     return;
   }
   localChangesPending = true;
@@ -1052,12 +1047,7 @@ export const cloudSync = {
           ? summarizeSnapshotChanges(accountState.payload, local, { compareAccount: true })
           : [];
         if (!hasMeaningfulDifferences) {
-          const merged = mergeSnapshots(local, accountState.payload);
-          if (!remote || serializeSnapshot(merged) !== serializeSnapshot(accountState.payload)) {
-            await persistSnapshot(merged, accountState.revision);
-          } else {
-            revision = accountState.revision;
-          }
+          revision = remote ? accountState.revision : await writeRemote(local, accountState.revision);
           if (activeUserId !== userId) return;
           lastLocalSnapshot = JSON.stringify(local);
           localChangesPending = localChangeRevision !== localRevision;
@@ -1113,20 +1103,35 @@ export const cloudSync = {
         revision = pending.remote.hasTracking
           ? pending.remote.revision
           : await writeRemote(cloudSnapshot, pending.remote.revision);
-        warning = await applySnapshot(cloudSnapshot);
+        warning = await applySnapshot(cloudSnapshot, { expectedRevision: pending.localRevision, expectedUser: userId });
+        const latestRevision = await fetchRemoteRevision(userId);
+        if (activeUserId !== userId) return;
+        if (latestRevision !== revision) {
+          revision = latestRevision;
+          localChangesPending = true;
+          updateState({ status: 'local-pending', revision, warning, error: 'Los datos de la cuenta cambiaron durante la carga. Sincroniza de nuevo para revisarlos.' });
+          return;
+        }
       } else if (choice === 'backup') {
-        revision = await writeRemote(pending.local, pending.remote.revision);
+        const snapshot = normalizeSnapshot(pending.local);
+        const tombstones = Object.fromEntries(Object.entries(snapshot.tombstones).map(([kind, rows]) => [kind, { ...rows }]));
+        snapshot.favorites.forEach((item) => { delete tombstones.favorites[mangaKey(item)]; });
+        snapshot.categories.forEach((item) => { delete tombstones.categories[item.id]; });
+        snapshot.extensions.forEach((item) => { delete tombstones.extensions[item.id]; });
+        Object.keys(snapshot.progress).forEach((key) => { delete tombstones.progress[key]; });
+        revision = await writeRemote({ ...snapshot, tombstones }, pending.remote.revision);
         const saved = await fetchRemote(userId);
         if (activeUserId !== userId) return;
         if (localChangeRevision !== pending.localRevision) {
           updateState({ status: 'local-pending', revision: saved?.revision || revision, error: 'Los datos cambiaron mientras se guardaban. Sincroniza de nuevo para revisarlos.' });
           return;
         }
-        if (!saved || !snapshotsMeaningfullyEqual(pending.local, saved.payload)) {
+        if (!saved || saved.revision !== revision || !snapshotsMeaningfullyEqual(pending.local, saved.payload)) {
           updateState({ status: 'local-pending', revision: saved?.revision || revision, error: 'La cuenta no devolvió los mismos datos que se guardaron. Sincroniza de nuevo para revisarlos.' });
           return;
         }
         revision = saved.revision;
+        localStorage.setItem(tombstonesStorageKey(), JSON.stringify(tombstones));
         lastLocalSnapshot = JSON.stringify(localSnapshot());
       } else return;
       if (choice !== 'cloud') localStorage.setItem(ACCOUNT_KEY, userId);
