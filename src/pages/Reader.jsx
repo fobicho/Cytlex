@@ -173,7 +173,7 @@ function OnfChapterLink({ href }) {
   </a>;
 }
 
-function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFailed, preloadError, sourceName, blockedChapterUrl, alternativeSourcesUrl, fallbackSrc = '', alt, loading = 'eager', imageReferer, imageCookie, imageClassName, wrapperClassName, placeholderStyle, onContextMenu, onLoaded, onRetry }) {
+function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, imageTransform, combinedImage, preloadFailed, preloadError, sourceName, blockedChapterUrl, alternativeSourcesUrl, fallbackSrc = '', alt, loading = 'eager', imageReferer, imageCookie, imageClassName, wrapperClassName, placeholderStyle, onContextMenu, onLoaded, onRetry }) {
   const { t } = useI18n();
   const [status, setStatus] = useState(() => displaySrc ? 'loaded' : 'loading');
   const [imageError, setImageError] = useState('');
@@ -216,7 +216,7 @@ function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFa
   }, []);
 
   useEffect(() => {
-    if (!browserProxyImage || forcePreload || displaySrc) return undefined;
+    if ((!browserProxyImage && !forcePreload) || displaySrc) return undefined;
     const controller = new AbortController();
     let alive = true;
     const load = async () => {
@@ -224,13 +224,17 @@ function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFa
       setImageError('');
       setStatus('loading');
       let failure;
-      const candidates = fallbackSrc && fallbackSrc !== src ? [src, fallbackSrc] : [src];
+      const candidates = combinedImage ? [src] : fallbackSrc && fallbackSrc !== src ? [src, fallbackSrc] : [src];
       for (const candidate of candidates) {
         try {
-          const blob = await fetchImageBlob(candidate, controller.signal, imageReferer, imageCookie);
+          const blob = combinedImage
+            ? await combinedImage
+            : await fetchImageBlob(candidate, controller.signal, imageReferer, imageCookie);
           if (!blob) throw new Error('La fuente no devolvió una imagen válida.');
           if (!alive || controller.signal.aborted) return;
-          const objectUrl = URL.createObjectURL(blob);
+          const image = imageTransform ? await transformReaderImage(blob, imageTransform) : blob;
+          if (!alive || controller.signal.aborted) return;
+          const objectUrl = URL.createObjectURL(image);
           proxyObjectUrl.current = objectUrl;
           setUsingFallback(candidate !== src);
           setProxyDisplaySrc(objectUrl);
@@ -269,7 +273,7 @@ function ReaderPanel({ id, src, displaySrc = '', forcePreload = false, preloadFa
       if (proxyObjectUrl.current) URL.revokeObjectURL(proxyObjectUrl.current);
       proxyObjectUrl.current = '';
     };
-  }, [attempt, browserProxyImage, displaySrc, fallbackSrc, forcePreload, imageCookie, imageReferer, loading, sourceName, src]);
+  }, [attempt, browserProxyImage, combinedImage, displaySrc, fallbackSrc, forcePreload, imageCookie, imageReferer, imageTransform, loading, sourceName, src]);
 
   const finishImageLoad = useCallback(() => {
     imageFallback.current?.abort();
@@ -504,6 +508,7 @@ export default function Reader() {
   const useDouble = paginated && doublePage;
   const { toast } = useToast();
   const [page, setPage] = useState(0);
+  const [verticalEntryPage, setVerticalEntryPage] = useState(null);
   const scale = useScale();
   useEffect(() => settings.subscribe((s) => {
     try {
@@ -531,7 +536,9 @@ export default function Reader() {
   const readerCompletedChaptersRef = useRef(new Set());
   const [verticalAtEnd, setVerticalAtEnd] = useState(false);
   const [lastSeen, setLastSeen] = useState(0);
+  const verticalScrollFrameRef = useRef(0);
   const pendingScrollRef = useRef(null);
+  const verticalScrollAnchorRef = useRef(null);
   const [restoringVerticalPage, setRestoringVerticalPage] = useState(false);
   const pageRef = useRef({ page, useDouble });
   pageRef.current = { page, useDouble };
@@ -649,6 +656,7 @@ export default function Reader() {
     const combinedController = new AbortController();
     setErr('');
     setChapterImageReady(false);
+    setVerticalEntryPage(null);
     (async () => {
       try {
         let r = await readOfflineChapter(localChapterKey);
@@ -678,6 +686,7 @@ export default function Reader() {
         preloadedPagesRef.current.clear();
         setPreloadRevision((revision) => revision + 1);
         pendingScrollRef.current = null;
+        verticalScrollAnchorRef.current = null;
         setRestoringVerticalPage(false);
         setIsRead(!!progress.get(chapterUrl, sourceId)?.read);
         hasLoadedChapterRef.current = true;
@@ -697,9 +706,12 @@ export default function Reader() {
         const sp0 = saved && !saved.read ? Math.min(Math.max(saved.page ?? 0, 0), total - 1) : 0;
         const sp = useDouble ? sp0 - (sp0 % 2) : sp0;
         setPage(sp);
+        setVerticalEntryPage(sp);
         scrollToTop();
         if (sp > 0) {
           pendingScrollRef.current = sp;
+          if (mode === 'vertical') verticalScrollAnchorRef.current = sp;
+          setRestoringVerticalPage(mode === 'vertical');
           toast({ title: `Continuando desde la página ${sp + 1}`, variant: 'info', duration: 2600 });
         }
       } catch (e) {
@@ -720,41 +732,45 @@ export default function Reader() {
       && lastPage.getBoundingClientRect().bottom <= mainEl.getBoundingClientRect().bottom + 24);
   }, [ch]);
 
-  useEffect(() => {
+  const handleVerticalScroll = useCallback(() => {
     const mainEl = verticalScrollerRef.current;
     if (!mainEl || !ch?.pages?.length || chUrl !== chapterUrl) return undefined;
-    let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        if (pendingScrollRef.current != null) return;
-        updateVerticalEnd();
-        let best = 0;
-        const line = mainEl.getBoundingClientRect().top;
-        let low = 0;
-        let high = ch.pages.length - 1;
-        while (low <= high) {
-          const middle = Math.floor((low + high) / 2);
-          const el = document.getElementById(`pg-${middle}`);
-          if (el && el.getBoundingClientRect().top <= line + 24) {
-            best = middle;
-            low = middle + 1;
-          } else {
-            high = middle - 1;
-          }
+    cancelAnimationFrame(verticalScrollFrameRef.current);
+    verticalScrollFrameRef.current = requestAnimationFrame(() => {
+      if (pendingScrollRef.current != null) return;
+      const anchor = verticalScrollAnchorRef.current;
+      if (anchor != null) {
+        const anchoredPanel = document.getElementById(`pg-${anchor}`);
+        if (anchoredPanel && Math.abs(anchoredPanel.getBoundingClientRect().top - mainEl.getBoundingClientRect().top) > 40) {
+          verticalScrollAnchorRef.current = null;
         }
-        setLastSeen(best);
-        setPage(best);
-        progress.savePage(chapterUrl, sourceId, best, ch.pages.length);
-      });
-    };
-    mainEl.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => {
-      cancelAnimationFrame(raf);
-      mainEl.removeEventListener('scroll', onScroll);
-    };
+      }
+      updateVerticalEnd();
+      let best = 0;
+      const line = mainEl.getBoundingClientRect().top;
+      let low = 0;
+      let high = ch.pages.length - 1;
+      while (low <= high) {
+        const middle = Math.floor((low + high) / 2);
+        const el = document.getElementById(`pg-${middle}`);
+        if (el && el.getBoundingClientRect().top <= line + 24) {
+          best = middle;
+          low = middle + 1;
+        } else {
+          high = middle - 1;
+        }
+      }
+      setLastSeen(best);
+      setPage(best);
+      progress.savePage(chapterUrl, sourceId, best, ch.pages.length);
+    });
   }, [ch, chUrl, chapterUrl, sourceId, mode, updateVerticalEnd]);
+
+  useEffect(() => {
+    if (mode !== 'vertical') return undefined;
+    handleVerticalScroll();
+    return () => cancelAnimationFrame(verticalScrollFrameRef.current);
+  }, [handleVerticalScroll, mode]);
 
   useEffect(() => {
     if (!ch || mode !== 'paginado' && mode !== 'paginado-rtl') return;
@@ -796,23 +812,41 @@ export default function Reader() {
     const scroller = verticalScrollerRef.current;
     const content = scroller?.firstElementChild;
     if (!scroller || !content) return undefined;
+    let settleTimer = 0;
+    let disposed = false;
 
     const restorePosition = () => {
-      if (pendingScrollRef.current !== target) return;
+      if (disposed || (pendingScrollRef.current !== target && verticalScrollAnchorRef.current !== target)) return;
       const panel = document.getElementById(`pg-${target}`);
       if (!panel) return;
       const panelTop = scroller.scrollTop + panel.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
       const maxScroll = scroller.scrollHeight - scroller.clientHeight;
-      if (panelTop > maxScroll) return;
-      scroller.scrollTop = panelTop;
-      pendingScrollRef.current = null;
-      setRestoringVerticalPage(false);
+      scroller.scrollTop = Math.min(panelTop, maxScroll);
+      const previousPagesReady = Array.from({ length: target + 1 }, (_, index) => {
+        const previousPanel = document.getElementById(`pg-${index}`);
+        return previousPanel?.querySelector('img')?.naturalWidth > 0 || !!previousPanel?.querySelector('[role="alert"]');
+      }).every(Boolean);
+      const targetAligned = Math.abs(panel.getBoundingClientRect().top - scroller.getBoundingClientRect().top) < 40;
+      if (!previousPagesReady || (!targetAligned && scroller.scrollTop < maxScroll - 1)) {
+        clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(restorePosition, 100);
+        return;
+      }
+      clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        if (pendingScrollRef.current === target) pendingScrollRef.current = null;
+        setRestoringVerticalPage(false);
+      }, 220);
     };
 
     restorePosition();
     const observer = new ResizeObserver(restorePosition);
     observer.observe(content);
-    return () => observer.disconnect();
+    return () => {
+      disposed = true;
+      clearTimeout(settleTimer);
+      observer.disconnect();
+    };
   }, [ch, mode]);
 
   const pageSources = ch?.pages;
@@ -826,6 +860,7 @@ export default function Reader() {
     : '';
   useEffect(() => {
     if (!pageSources?.length || chUrl !== chapterUrl) return;
+    if (mode === 'vertical') return;
     if (!window.cytlex?.fetchImage) {
       let cancelled = false;
       const controller = new AbortController();
@@ -1103,7 +1138,7 @@ export default function Reader() {
         if (typeof objectUrl === 'string') URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [pageSources, pageFallbacks, pageTransforms, imageReferer, imageCookie, chUrl, chapterUrl, onfChapterUrl]);
+  }, [pageSources, pageFallbacks, pageTransforms, imageReferer, imageCookie, chUrl, chapterUrl, onfChapterUrl, mode, mode === 'vertical' ? Math.floor(page / 4) : null]);
 
   useEffect(() => {
     pumpPreloadedPagesRef.current?.();
@@ -1111,14 +1146,17 @@ export default function Reader() {
 
   const panelImageProps = (src, index) => {
     const result = preloadedPagesRef.current.get(src);
+    const verticalMode = mode === 'vertical';
     const forcePreload = !!ch?.combinedImages?.[index] || !!pageTransforms?.[index]
-      || (!window.cytlex?.fetchImage && browserImageUrl(src, imageReferer) !== src);
+      || (!verticalMode && !window.cytlex?.fetchImage && browserImageUrl(src, imageReferer) !== src);
     return {
       forcePreload,
-      displaySrc: typeof result === 'string' ? result : '',
-      preloadFailed: !!result && typeof result !== 'string',
-      preloadError: result?.failure ? sourceErrorMessage(result.failure, sourceName) : '',
-      blockedChapterUrl: result?.accessRejected ? onfChapterUrl : '',
+      imageTransform: pageTransforms?.[index],
+      combinedImage: ch?.combinedImages?.[index],
+      displaySrc: !verticalMode && typeof result === 'string' ? result : '',
+      preloadFailed: !verticalMode && !!result && typeof result !== 'string',
+      preloadError: !verticalMode && result?.failure ? sourceErrorMessage(result.failure, sourceName) : '',
+      blockedChapterUrl: !verticalMode && result?.accessRejected ? onfChapterUrl : '',
       sourceName,
       alternativeSourcesUrl,
       fallbackSrc: pageFallbacks?.[index],
@@ -1126,7 +1164,7 @@ export default function Reader() {
       imageCookie,
       onRetry: sourceId.startsWith('mangadex') || sourceId === 'onfmangas'
         ? retryChapterImages
-        : forcePreload || browserImageUrl(src, imageReferer) !== src
+        : mode !== 'vertical' && (forcePreload || browserImageUrl(src, imageReferer) !== src)
           ? () => retryPreloadedPageRef.current?.(src)
           : undefined
     };
@@ -1183,6 +1221,12 @@ export default function Reader() {
     if (useDouble) p = p - (p % 2);
     if (p < 0) p = 0;
     if (p > ch.pages.length - 1) p = ch.pages.length - 1;
+    if (mode === 'vertical') {
+      setVerticalEntryPage(p);
+      verticalScrollAnchorRef.current = null;
+      pendingScrollRef.current = null;
+      setRestoringVerticalPage(false);
+    }
     setPage(p);
     if (p !== page) {
       setInstantZoomReset(true);
@@ -1578,10 +1622,13 @@ export default function Reader() {
                 setPan(panRef.current);
               }
               if (m === 'vertical') {
+                setVerticalEntryPage(page);
                 pendingScrollRef.current = page;
+                verticalScrollAnchorRef.current = page;
                 setRestoringVerticalPage(true);
               } else {
                 pendingScrollRef.current = null;
+                verticalScrollAnchorRef.current = null;
                 setRestoringVerticalPage(false);
                 if (doublePage) setPage(page - (page % 2));
               }
@@ -1714,6 +1761,7 @@ export default function Reader() {
           id="reader-vertical-scroll"
           ref={verticalScrollerRef}
           className="min-h-0 flex-1 overflow-auto overscroll-contain md:p-3"
+          onScroll={handleVerticalScroll}
           onClick={(e) => {
             if (e.detail > 1) {
               clearTimeout(verticalClickTimerRef.current);
@@ -1728,6 +1776,28 @@ export default function Reader() {
               verticalClickTimerRef.current = null;
               navigateReading(direction, true);
             }, 250);
+          }}
+          onWheel={() => {
+            verticalScrollAnchorRef.current = null;
+            pendingScrollRef.current = null;
+            setRestoringVerticalPage(false);
+          }}
+          onTouchStart={() => {
+            verticalScrollAnchorRef.current = null;
+            pendingScrollRef.current = null;
+            setRestoringVerticalPage(false);
+          }}
+          onPointerDown={() => {
+            verticalScrollAnchorRef.current = null;
+            pendingScrollRef.current = null;
+            setRestoringVerticalPage(false);
+          }}
+          onKeyDown={(event) => {
+            if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)) {
+              verticalScrollAnchorRef.current = null;
+              pendingScrollRef.current = null;
+              setRestoringVerticalPage(false);
+            }
           }}
         >
           <div
@@ -1749,10 +1819,18 @@ export default function Reader() {
                 src={src}
                 {...panelImageProps(src, i)}
                 alt={`Página ${i + 1}`}
-                loading="lazy"
+                loading={i === verticalEntryPage || restoringVerticalPage && i < verticalEntryPage ? 'eager' : 'lazy'}
                 onContextMenu={(e, url) => openPanelMenu(e, url, `Página ${i + 1}`)}
                 onLoaded={() => {
                   markChapterImageReady(i);
+                  if (pendingScrollRef.current === i) {
+                    requestAnimationFrame(() => {
+                      const scroller = verticalScrollerRef.current;
+                      const panel = document.getElementById(`pg-${i}`);
+                      if (!scroller || !panel || pendingScrollRef.current !== i) return;
+                      scroller.scrollTop += panel.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+                    });
+                  }
                   if (i === ch.pages.length - 1) requestAnimationFrame(updateVerticalEnd);
                 }}
                 wrapperClassName="w-full md:mb-2.5"
@@ -1953,7 +2031,7 @@ export default function Reader() {
           </motion.div>
         )}
       </AnimatePresence>
-      {(!ch || chUrl !== chapterUrl || !chapterImageReady || chapterNavigationTarget || restoringVerticalPage) && !err && (
+      {(!ch || chUrl !== chapterUrl || !chapterImageReady || chapterNavigationTarget) && !err && (
         <div role="status" aria-label={t('Cargando capítulo')} className="absolute inset-0 z-10 grid place-items-center bg-background">
           <ReaderLoadingAnimation />
         </div>
