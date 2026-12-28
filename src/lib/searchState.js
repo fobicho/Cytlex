@@ -39,7 +39,9 @@ export function rememberExploreLocation(location) {
     if (back?.startsWith('/explorar?')) {
       const backParams = new URLSearchParams(back.split('?')[1] || '');
       const backTab = backParams.get('tab');
-      lastExploreLocation = back;
+      lastExploreLocation = backTab === 'recomendaciones'
+        ? `${location.pathname}${location.search || ''}`
+        : back;
       rememberExploreTab(backTab);
       return;
     }

@@ -833,11 +833,6 @@ export default function Sidebar({ tutorialNavOnly = false }) {
         </motion.span>
 
         <div className="relative z-[1] mt-auto flex shrink-0 flex-col" style={{ gap: px(8, scale, 6) }}>
-          {theme === 'kusuriya-no-hitorigoto' && !collapsed && (
-            <div aria-hidden="true" className="kusuriya-apothecary">
-              <img src="/kusuriya-maomao.png" alt="" draggable={false} />
-            </div>
-          )}
           {activeUsersEnabled && (
             <div className="relative">
               {theme === 'chainsaw-man' && (

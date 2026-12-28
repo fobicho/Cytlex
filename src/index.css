@@ -2365,26 +2365,6 @@ input.tracking-list-search {
   mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 86%, transparent 100%);
 }
 
-:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-apothecary {
-  pointer-events: none;
-  align-self: center;
-  width: min(100%, 160px);
-  padding: 0 4px 2px;
-  transform: translateY(6px);
-}
-
-:root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-apothecary img {
-  display: block;
-  width: 100%;
-  height: auto;
-  user-select: none;
-  filter: drop-shadow(0 2px 2px hsl(var(--foreground) / .16));
-}
-
-@media (max-height: 600px) {
-  :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-apothecary { display: none; }
-}
-
 :root[data-theme='kusuriya-no-hitorigoto'] .kusuriya-falling-herbs {
   position: absolute;
   z-index: 0;
