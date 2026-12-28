@@ -62,14 +62,15 @@ applyPerformanceMode(boot.performanceMode);
 if (window.cytlex?.saveTheme) window.cytlex.saveTheme({ theme: boot.theme, mode: boot.mode, effectiveMode: resolveMode(boot.mode) });
 
 function Root() {
-  const [splashDone, setSplashDone] = useState(false);
+  const skipSplashAnimation = settings.get().disableSplashAnimation;
+  const [splashDone, setSplashDone] = useState(skipSplashAnimation);
   const [splashExiting, setSplashExiting] = useState(false);
   const [showTutorial, setShowTutorial] = useState(() => !settings.get().tutorialSeen);
   const [tutorialLanguage, setTutorialLanguage] = useState('es');
   const [tutorialImportBusy, setTutorialImportBusy] = useState(false);
   const [tutorialImportProgress, setTutorialImportProgress] = useState(null);
-  const [appVisible, setAppVisible] = useState(false);
-  const [appMounted, setAppMounted] = useState(false);
+  const [appVisible, setAppVisible] = useState(skipSplashAnimation);
+  const [appMounted, setAppMounted] = useState(skipSplashAnimation);
   const ActiveRouter = showTutorial && Router === BrowserRouter ? MemoryRouter : Router;
   const revealApp = useCallback(() => {
     setAppMounted(true);

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePerformanceMode } from '../lib/usePerformanceMode.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -122,7 +122,6 @@ function ActiveRouteLabel({
   glyphs,
   glyphLanguage = 'japanese',
   binaryGlyphs,
-  glyphAnimationDelay,
   glyphViewportHeight,
 }) {
   const [glitchBurst, setGlitchBurst] = useState('');
@@ -131,6 +130,10 @@ function ActiveRouteLabel({
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = performanceMode || systemReducedMotion;
   const matrixTheme = document.documentElement.dataset.theme === 'matrix';
+  const tickerAnimationDelay = useMemo(() => {
+    const duration = matrixTheme ? 24000 : 12000;
+    return `${-((Date.now() - SIDEBAR_GLYPH_EPOCH) % duration) / 1000}s`;
+  }, [glyphLanguage, matrixTheme]);
 
   useEffect(() => {
     if (!active || reduceMotion) {
@@ -249,11 +252,12 @@ function ActiveRouteLabel({
             }
           >
             <span
+              key={`glyph-track-${glyphLanguage}`}
               className={cn(
                 `sidebar-glyph-track sidebar-glyph-track-${glyphLanguage}`,
                 reduceMotion && 'sidebar-glyph-track-static',
               )}
-              style={{ animationDelay: glyphAnimationDelay }}
+              style={{ animationDelay: tickerAnimationDelay }}
             >
               {[0, 1, 2, 3].map((copy) => (
                 <span key={copy}>{glyphs}</span>
@@ -264,7 +268,7 @@ function ActiveRouteLabel({
                 'sidebar-glyph-track sidebar-glyph-track-binary',
                 reduceMotion && 'sidebar-glyph-track-static',
               )}
-              style={{ animationDelay: glyphAnimationDelay }}
+              style={{ animationDelay: tickerAnimationDelay }}
             >
               {[0, 1, 2, 3].map((copy) => (
                 <span key={copy}>{binaryGlyphs}</span>
@@ -275,7 +279,7 @@ function ActiveRouteLabel({
       </AnimatePresence>
       <motion.span
         key="route-name"
-        layout={reduceMotion || centered ? false : 'position'}
+        layout={false}
         transition={{ layout: { duration: 0.24, ease: [0.23, 1, 0.32, 1] } }}
         className={cn(
           'sidebar-active-route-name',
@@ -318,7 +322,11 @@ function routeSection(location) {
 export default function Sidebar({ tutorialNavOnly = false }) {
   const { t, language } = useI18n();
   const [collapsed, setCollapsed] = useState(settings.get().sidebarCollapsed);
-  const [theme, setTheme] = useState(settings.get().theme);
+  const theme = useSyncExternalStore(
+    settings.subscribe,
+    () => settings.get().theme,
+    () => settings.get().theme,
+  );
   const [routeGlyphs] = useState(() => ({
     japanese: randomSidebarGlyphs(),
     chinese: randomSidebarChineseGlyphs(),
@@ -490,7 +498,6 @@ export default function Sidebar({ tutorialNavOnly = false }) {
     () =>
       settings.subscribe((s) => {
         setCollapsed(s.sidebarCollapsed);
-        setTheme(s.theme);
       }),
     [],
   );
@@ -502,7 +509,7 @@ export default function Sidebar({ tutorialNavOnly = false }) {
       initial={false}
       animate={{ width: Math.round((collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.default) * scale) }}
       transition={sidebarTransition}
-      className="relative z-20 h-full flex flex-col border-r border-sidebar-border/70 bg-sidebar overflow-visible"
+      className="sidebar-view-transition relative z-20 h-full flex flex-col border-r border-sidebar-border/70 bg-sidebar overflow-visible"
     >
       <div
         className="relative flex shrink-0 items-center overflow-hidden border-b border-border/70"
@@ -718,7 +725,13 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                         transitionTimingFunction: 'cubic-bezier(0.77, 0, 0.175, 1)',
                       }}
                     >
-                      {!collapsed && <ActiveRouteLabel label={t(item.label)} active={isVisualActive} centered />}
+                      {!collapsed && (
+                        <ActiveRouteLabel
+                          label={t(item.label)}
+                          active={isVisualActive}
+                          centered
+                        />
+                      )}
                     </motion.span>
                   </>
                 ) : (
@@ -778,15 +791,11 @@ export default function Sidebar({ tutorialNavOnly = false }) {
           aria-hidden="true"
           className="sidebar-glyph-viewport sidebar-active-route-glyph-ribbon z-[1]"
           initial={false}
-          animate={{
-            opacity: activeRouteIndex >= 0 && !collapsed ? 0.68 : 0,
-          }}
+          animate={{ opacity: activeRouteIndex >= 0 && !collapsed ? 0.68 : 0 }}
           transition={
             reduceMotion || theme === 'chainsaw-man'
               ? { duration: 0 }
-              : {
-                  opacity: { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 },
-                }
+              : { opacity: { duration: 0.22, ease: CONTENT_EASE, delay: collapsed ? 0 : 0.08 } }
           }
           style={{
             top: `${navigationPadding + routeVerticalPadding + Math.round((routeIconSize - routeLabelHeight) / 2)}px`,
@@ -794,10 +803,12 @@ export default function Sidebar({ tutorialNavOnly = false }) {
             right: `${navigationPadding + routeHorizontalPadding}px`,
             bottom: 'auto',
             height: `${routeLabelHeight}px`,
+            fontSize: '0.82rem',
             transform: `translate3d(0, ${Math.max(0, activeRouteIndex) * (routeHeight + navigationGap)}px, 0)`,
           }}
         >
           <span
+            key={`active-route-glyphs-${sidebarGlyphLanguage}`}
             className={cn(
               `sidebar-glyph-track sidebar-glyph-track-${sidebarGlyphLanguage}`,
               reduceMotion && 'sidebar-glyph-track-static',
@@ -883,8 +894,9 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                     <span className="sidebar-active-users-label min-w-0 truncate">{activeUsersStatus}</span>
                     <span aria-hidden="true" className="sidebar-active-users-glyphs">
                       <span
+                        key={`active-users-glyphs-${sidebarGlyphLanguage}`}
                         className={cn(`sidebar-glyph-track sidebar-glyph-track-${sidebarGlyphLanguage}`, reduceMotion && 'sidebar-glyph-track-static')}
-                        style={{ animationDelay: glyphAnimationDelay }}
+                        style={{ animationDelay: '0s' }}
                       >
                         {[0, 1, 2, 3].map((copy) => (
                           <span key={copy}>{sidebarGlyphs}</span>
@@ -982,7 +994,6 @@ export default function Sidebar({ tutorialNavOnly = false }) {
                     glyphs={sidebarGlyphs}
                     glyphLanguage={sidebarGlyphLanguage}
                     binaryGlyphs={routeGlyphs.binary}
-                    glyphAnimationDelay={glyphAnimationDelay}
                     glyphViewportHeight={routeLabelHeight}
                   />
                 )}

@@ -1962,6 +1962,19 @@ export default function Settings({
         />
         <Row
           scale={scale}
+          title={t('Desactivar animación de entrada')}
+          desc={t('Abre Cytlex directamente sin mostrar el logo al iniciar.')}
+          right={
+            <Switch
+              on={s.disableSplashAnimation}
+              onChange={(disableSplashAnimation) => setAppearance({ disableSplashAnimation })}
+              label="Desactivar animación de entrada"
+              scale={scale}
+            />
+          }
+        />
+        <Row
+          scale={scale}
           title={t('Modo rendimiento')}
           desc={t('Detiene las animaciones continuas sin bloquear los cambios de la interfaz.')}
           right={

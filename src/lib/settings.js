@@ -36,6 +36,7 @@ const defaults = {
   notifyBaseline: {},
   tutorialSeen: false,
   donationSeen: false,
+  disableSplashAnimation: false,
   performanceMode: false
 };
 
@@ -61,6 +62,7 @@ function normalize(s) {
   if (!MODE_IDS.includes(mode)) mode = 'system';
   if (!['system', 'es', 'en'].includes(rest.language)) rest.language = 'system';
   rest.performanceMode = rest.performanceMode === true;
+  rest.disableSplashAnimation = rest.disableSplashAnimation === true;
   return { ...rest, theme, mode };
 }
 
