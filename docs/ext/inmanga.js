@@ -322,7 +322,7 @@ export default function createSource({ fetchText, fetchPostText, parse }) {
       .map((image) => clean(image.id))
       .filter((value) => /^[\w-]+$/.test(value))
       .filter((value, index, values) => values.indexOf(value) === index);
-    const pageIds = imagePageIds.length ? imagePageIds : listedPageIds;
+    const pageIds = listedPageIds.length ? listedPageIds : imagePageIds;
     const imageReferer = mangaSlug && chapterNumber
       ? `${BASE}/ver/manga/${encodeURIComponent(mangaSlug)}/${encodeURIComponent(chapterNumber)}/${encodeURIComponent(chapterUuid)}`
       : `${BASE}/`;

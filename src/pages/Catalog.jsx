@@ -936,8 +936,8 @@ const Catalog = memo(function Catalog({ locationOverride, tutorialPreview = fals
           >
             <div className="relative min-w-0 flex-1">
               <Input
-                className="bg-card border-border/70"
-                placeholder={tr('Buscar en todas las extensiones...')}
+                className="bg-card border-border/70 text-ellipsis"
+                placeholder={tr('Buscar en todas las extensiones')}
                 value={q}
                 onChange={(e) => { setQ(e.target.value); lastSearch.q = e.target.value; }}
                 enterKeyHint="search"

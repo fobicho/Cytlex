@@ -43,7 +43,10 @@ export async function fetchChapterPages(chapterUrl, sourceId, signal, { retryFre
   if (canUseOptimizedLoader && sourceId === 'mangaoni') {
     try { chapter = await fetchMangaOniChapter(chapterUrl, signal); } catch (error) { if (signal?.aborted) throw error; optimizedError = error; }
   }
-  if (canUseOptimizedLoader && sourceId === 'komiwa') chapter = await fetchKomiwaChapter(chapterUrl, signal);
+  if (canUseOptimizedLoader && sourceId === 'komiwa') {
+    try { chapter = await fetchKomiwaChapter(chapterUrl, signal); }
+    catch (error) { if (signal?.aborted) throw error; optimizedError = error; }
+  }
 
   if (!chapter) chapter = await api.chapter(chapterUrl, sourceId);
   if (!chapter?.pages?.length && retryFresh) chapter = await api.chapter(chapterUrl, sourceId, { fresh: true });
